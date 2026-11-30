@@ -1,0 +1,35 @@
+.git
+.venv
+.env
+**/__pycache__
+**/*.pyc
+agent_data
+data
+logs
+tests
+eval
+# 服务器端一键评测（第 5.2 步，scripts/run_eval.py）需要的文件：评测脚本、基线、正式开发集。测试集（tests/testset/）不进镜像。
+!eval/devset_eval.py
+!eval/agent_eval.py
+!eval/agent_repeat.py
+!eval/evalkit.py
+tests/testset
+docs
+survey
+web/node_modules
+web/dist
+web/test-results
+web/playwright-report
+retrieval_migration/v2/ocr_cache
+retrieval_migration/v2/embed_cache.json
+retrieval_migration
+retrieval/logs
+*.pdf
+# 演示数据脚本只在本机使用，不进部署镜像
+scripts/seed_demo.py
+# 图纸：开发用图纸、本机 LibreDWG 二进制不进镜像（镜像内从 deploy/vendor/ 的源码包编译）
+tools
+*.dwg
+
+!eval/llm_judge
+!tests/devset/devset_v2.2.json

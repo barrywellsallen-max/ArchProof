@@ -1,0 +1,121 @@
+{
+ "_note": "文字内容来自替身（不调用模型），结构与线上相同",
+ "session_id": "d7d3e8de5388497faddc6f097eb96489",
+ "turn_id": 2,
+ "turn_index": 0,
+ "original_question": "楼梯梯段净宽最小是多少",
+ "rewritten_question": "楼梯梯段净宽最小是多少",
+ "tools": [
+  {
+   "name": "regulation_qa",
+   "args": {
+    "question": "楼梯梯段净宽最小是多少"
+   },
+   "status": "ok",
+   "ms": 6,
+   "mode": "FULL",
+   "stages_ms": {
+    "router": 1,
+    "retrieval": 0,
+    "judge": 0,
+    "audit": 0
+   }
+  }
+ ],
+ "project_info": {},
+ "project_updates": [],
+ "timings": {
+  "agent_ms": 1,
+  "project_ms": 0,
+  "tool_ms": 6,
+  "render_ms": 0,
+  "total_ms": 21,
+  "summary_ms": 0
+ },
+ "tokens": {
+  "agent": 0,
+  "tool": 0,
+  "project": 0
+ },
+ "answer": "【简要回答】\n\n1. 官方库规范《既有建筑鉴定与加固通用规范》对该项另有规定 [c1]\n\n【规范依据】\n\n[c1]《既有建筑鉴定与加固通用规范》GB 55021-2021，条文 6.6.1\n“示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值：1示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。2示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。”\n原文定位：D06.C.6.6.1；PDF文件页码：26",
+ "answer_mode": "FULL",
+ "route": "DIRECT_RETRIEVAL",
+ "citations": [
+  {
+   "tier": "official",
+   "doc_id": "",
+   "tier_labels": [],
+   "citation_id": "c1",
+   "standard_code": "GB 55021-2021",
+   "standard_name": "既有建筑鉴定与加固通用规范",
+   "clause_id": "6.6.1",
+   "quote": "示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值：1示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。2示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。",
+   "status": "现行有效",
+   "mandatory": "全部条文强制（据所附Word）",
+   "deprecation": {
+    "deprecated": false,
+    "scope": "",
+    "basis": "",
+    "date": "",
+    "note": ""
+   },
+   "figures": [],
+   "related_appendices": [],
+   "page": "26",
+   "audit": "passed",
+   "audit_reason": "PASS",
+   "audit_note": "",
+   "used": true,
+   "figure_urls": [],
+   "figure_info": []
+  }
+ ],
+ "deprecation_notices": [],
+ "outline": [],
+ "folded_groups": [],
+ "folded_items": [],
+ "clause": null,
+ "search": null,
+ "removed_items": [],
+ "structured": {
+  "kind": "qa",
+  "prefix": "",
+  "points": [
+   {
+    "text": "官方库规范《既有建筑鉴定与加固通用规范》对该项另有规定",
+    "cites": [
+     "c1"
+    ],
+    "abolished_cites": [],
+    "pending": [],
+    "personal_note": "",
+    "no": 1
+   }
+  ],
+  "folded_count": 0,
+  "plain": "",
+  "unconfirmed": {
+   "missing": [],
+   "failed": [],
+   "limited_note": false
+  },
+  "reasons": [],
+  "error": false
+ },
+ "lead": "",
+ "notice": "",
+ "fallback_from": "",
+ "fallback_error": "",
+ "drawing": null,
+ "clarification": {
+  "message": "",
+  "missing_information": []
+ },
+ "degraded": [],
+ "prefetch": null,
+ "scope": {
+  "scope": "official",
+  "personal_docs": 0
+ },
+ "project_notice": ""
+}

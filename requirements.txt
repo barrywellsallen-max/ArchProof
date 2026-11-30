@@ -1,0 +1,15 @@
+numpy==2.5.4
+jieba==0.42.1
+rank-bm25==0.2.2
+requests==2.34.2
+pyyaml==6.0.3
+openpyxl==3.1.5
+pymupdf==1.28.2
+python-docx==1.2.0
+fastapi==0.149.0
+uvicorn==0.54.0
+httpx==0.28.1
+ezdxf==1.4.5
+shapely==2.1.2
+python-multipart==0.0.32
+pillow==13.0.0

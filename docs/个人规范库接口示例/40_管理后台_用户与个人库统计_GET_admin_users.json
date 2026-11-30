@@ -1,0 +1,58 @@
+{
+  "users": [
+    {
+      "uid": "U001",
+      "major": "",
+      "years": "",
+      "org": "",
+      "code_tail": "A3ZR",
+      "disabled": false,
+      "created_at": 1793949274.7995036,
+      "used_today": 3,
+      "turns": 3,
+      "up": 0,
+      "down": 0,
+      "good_rate": {
+        "num": 0,
+        "den": 0,
+        "rate": null,
+        "small": true
+      },
+      "last_active": 1793949279.7531796,
+      "drawing_turns": 0,
+      "personal_library": {
+        "docs": 6,
+        "pages": 31,
+        "ocr_pages": 12,
+        "by_status": {
+          "ready": 1,
+          "in_official": 1,
+          "pending_confirm": 3,
+          "failed": 1
+        }
+      }
+    }
+  ],
+  "choices": {
+    "major": [
+      "建筑",
+      "结构",
+      "给排水",
+      "暖通",
+      "电气",
+      "其他"
+    ],
+    "years": [
+      "3 年以下",
+      "3–5 年",
+      "5–10 年",
+      "10 年以上"
+    ],
+    "org": [
+      "设计院",
+      "施工",
+      "咨询",
+      "其他"
+    ]
+  }
+}

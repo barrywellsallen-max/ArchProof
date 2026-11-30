@@ -1,0 +1,305 @@
+{
+  "docs": [
+    {
+      "doc_id": "882a3b526933",
+      "file_name": "测试规范.pdf",
+      "size": 8214,
+      "pages": 6,
+      "status": "pending_confirm",
+      "status_label": "待确认",
+      "stage": "",
+      "progress": {
+        "done": 6,
+        "total": 6,
+        "percent": 100
+      },
+      "created_at": 1793949277.6730514,
+      "finished_at": 1793949277.8726022,
+      "confirmed_at": null,
+      "error": null,
+      "info": {
+        "name": "测试建筑设计规范",
+        "code": "",
+        "implement_date": "2020-10-01"
+      },
+      "relation": {
+        "kind": "none",
+        "abolished": false,
+        "official": null,
+        "status_text": "时效未知",
+        "messages": [],
+        "citation_tags": [
+          "你上传的文件 · 未经校对 · 时效未知"
+        ],
+        "code_recognized": false
+      },
+      "notices": [],
+      "clause_count": 9,
+      "suspect_count": 0,
+      "needs_code": true,
+      "actions": {
+        "confirm": false,
+        "edit": true,
+        "retry": false,
+        "view": true,
+        "reocr": false
+      }
+    },
+    {
+      "doc_id": "84f3e9a47adc",
+      "file_name": "测试规范.pdf",
+      "size": 20307544,
+      "pages": 6,
+      "status": "pending_confirm",
+      "status_label": "待确认",
+      "stage": "",
+      "progress": {
+        "done": 6,
+        "total": 6,
+        "percent": 100
+      },
+      "created_at": 1793949276.774968,
+      "finished_at": 1793949277.5740552,
+      "confirmed_at": null,
+      "error": null,
+      "info": {
+        "name": "测试建筑设计规范",
+        "code": "GB 59999-2020",
+        "implement_date": "2020-10-01"
+      },
+      "relation": {
+        "kind": "none",
+        "abolished": false,
+        "official": null,
+        "status_text": "时效未知",
+        "messages": [],
+        "citation_tags": [
+          "你上传的文件 · 未经校对 · 时效未知"
+        ],
+        "code_recognized": true
+      },
+      "notices": [],
+      "clause_count": 9,
+      "suspect_count": 0,
+      "needs_code": false,
+      "actions": {
+        "confirm": true,
+        "edit": true,
+        "retry": false,
+        "view": true,
+        "reocr": false
+      }
+    },
+    {
+      "doc_id": "3b6dd8f751bf",
+      "file_name": "测试规范.pdf",
+      "size": 1406,
+      "pages": 1,
+      "status": "failed",
+      "status_label": "失败",
+      "stage": "",
+      "progress": {
+        "done": 1,
+        "total": 1,
+        "percent": 100
+      },
+      "created_at": 1793949276.4824064,
+      "finished_at": 1793949276.5027058,
+      "confirmed_at": null,
+      "error": "没有识别出条文（未找到形如 1.0.1、4.2.1 的条文号）",
+      "info": {
+        "name": "",
+        "code": "",
+        "implement_date": ""
+      },
+      "relation": {
+        "kind": "none",
+        "abolished": false,
+        "official": null,
+        "status_text": "时效未知",
+        "messages": [],
+        "citation_tags": [
+          "你上传的文件 · 未经校对 · 时效未知"
+        ],
+        "code_recognized": false
+      },
+      "notices": [],
+      "clause_count": 0,
+      "suspect_count": 0,
+      "needs_code": false,
+      "actions": {
+        "confirm": false,
+        "edit": false,
+        "retry": true,
+        "view": false,
+        "reocr": false
+      }
+    },
+    {
+      "doc_id": "a97c3dea4f42",
+      "file_name": "测试规范.pdf",
+      "size": 8604,
+      "pages": 6,
+      "status": "pending_confirm",
+      "status_label": "待确认",
+      "stage": "",
+      "progress": {
+        "done": 6,
+        "total": 6,
+        "percent": 100
+      },
+      "created_at": 1793949276.2304018,
+      "finished_at": 1793949276.4412847,
+      "confirmed_at": null,
+      "error": null,
+      "info": {
+        "name": "老年人居住建筑设计标准",
+        "code": "GB 50340-2003",
+        "implement_date": "2020-10-01"
+      },
+      "relation": {
+        "kind": "other_edition",
+        "abolished": true,
+        "official": {
+          "code": "GB 50340-2016",
+          "name": "老年人居住建筑设计规范",
+          "year": "2016",
+          "status": "已废止",
+          "searchable": false
+        },
+        "status_text": "该规范已整本废止",
+        "messages": [
+          "官方库收录的是 2016 年版",
+          "该规范已整本废止"
+        ],
+        "citation_tags": [
+          "你上传的文件 · 未经校对 · 时效未知",
+          "非官方收录版本"
+        ],
+        "code_recognized": true,
+        "abolish_info": {
+          "被哪本规范废止": "所附Word未注明",
+          "自何日起": "所附Word未注明",
+          "范围": "整本",
+          "说明": "版本时效性校验样本；不参与问答检索，仍可通过条文精确查询查到"
+        }
+      },
+      "notices": [
+        "官方库收录的是 2016 年版",
+        "该规范已整本废止"
+      ],
+      "clause_count": 9,
+      "suspect_count": 0,
+      "needs_code": false,
+      "actions": {
+        "confirm": true,
+        "edit": true,
+        "retry": false,
+        "view": true,
+        "reocr": false
+      }
+    },
+    {
+      "doc_id": "565e64c5dff2",
+      "file_name": "测试规范.pdf",
+      "size": 8566,
+      "pages": 6,
+      "status": "in_official",
+      "status_label": "已收录于官方库",
+      "stage": "",
+      "progress": {
+        "done": 6,
+        "total": 6,
+        "percent": 100
+      },
+      "created_at": 1793949276.096552,
+      "finished_at": 1793949276.1356802,
+      "confirmed_at": null,
+      "error": null,
+      "info": {
+        "name": "住宅设计规范",
+        "code": "GB 50096-2011",
+        "implement_date": "2020-10-01"
+      },
+      "relation": {
+        "kind": "duplicate",
+        "abolished": false,
+        "official": {
+          "code": "GB 50096-2011",
+          "name": "住宅设计规范",
+          "year": "2011",
+          "status": "现行有效",
+          "searchable": true
+        },
+        "status_text": "时效未知",
+        "messages": [
+          "官方库已收录此规范，将使用已校对版本"
+        ],
+        "citation_tags": [
+          "你上传的文件 · 未经校对 · 时效未知"
+        ],
+        "code_recognized": true
+      },
+      "notices": [
+        "官方库已收录此规范，将使用已校对版本"
+      ],
+      "clause_count": 0,
+      "suspect_count": 0,
+      "needs_code": false,
+      "actions": {
+        "confirm": false,
+        "edit": true,
+        "retry": false,
+        "view": false,
+        "reocr": false
+      }
+    },
+    {
+      "doc_id": "35cffdb0c3e4",
+      "file_name": "测试规范.pdf",
+      "size": 20307544,
+      "pages": 6,
+      "status": "ready",
+      "status_label": "可用",
+      "stage": "",
+      "progress": {
+        "done": 6,
+        "total": 6,
+        "percent": 100
+      },
+      "created_at": 1793949275.1421328,
+      "finished_at": 1793949275.9788523,
+      "confirmed_at": 1793949276.0238433,
+      "error": null,
+      "info": {
+        "name": "测试建筑设计规范",
+        "code": "GB 59999-2020",
+        "implement_date": "2020-10-01"
+      },
+      "relation": {
+        "kind": "none",
+        "abolished": false,
+        "official": null,
+        "status_text": "时效未知",
+        "messages": [],
+        "citation_tags": [
+          "你上传的文件 · 未经校对 · 时效未知"
+        ],
+        "code_recognized": true
+      },
+      "notices": [],
+      "clause_count": 9,
+      "suspect_count": 0,
+      "needs_code": false,
+      "actions": {
+        "confirm": false,
+        "edit": true,
+        "retry": false,
+        "view": true,
+        "reocr": false
+      }
+    }
+  ],
+  "used": 5,
+  "max_docs": 10
+}

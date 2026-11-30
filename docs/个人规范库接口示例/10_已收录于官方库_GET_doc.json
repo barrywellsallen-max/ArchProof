@@ -1,0 +1,70 @@
+{
+  "_note": "与官方库同一规范同一年版：识别出编号后即停止处理、不建索引",
+  "doc_id": "565e64c5dff2",
+  "file_name": "测试规范.pdf",
+  "size": 8566,
+  "pages": 6,
+  "status": "in_official",
+  "status_label": "已收录于官方库",
+  "stage": "",
+  "progress": {
+    "done": 6,
+    "total": 6,
+    "percent": 100
+  },
+  "created_at": 1793949276.096552,
+  "finished_at": 1793949276.1356802,
+  "confirmed_at": null,
+  "error": null,
+  "info": {
+    "name": "住宅设计规范",
+    "code": "GB 50096-2011",
+    "implement_date": "2020-10-01"
+  },
+  "relation": {
+    "kind": "duplicate",
+    "abolished": false,
+    "official": {
+      "code": "GB 50096-2011",
+      "name": "住宅设计规范",
+      "year": "2011",
+      "status": "现行有效",
+      "searchable": true
+    },
+    "status_text": "时效未知",
+    "messages": [
+      "官方库已收录此规范，将使用已校对版本"
+    ],
+    "citation_tags": [
+      "你上传的文件 · 未经校对 · 时效未知"
+    ],
+    "code_recognized": true
+  },
+  "notices": [
+    "官方库已收录此规范，将使用已校对版本"
+  ],
+  "clause_count": 0,
+  "suspect_count": 0,
+  "needs_code": false,
+  "actions": {
+    "confirm": false,
+    "edit": true,
+    "retry": false,
+    "view": false,
+    "reocr": false
+  },
+  "info_guess": {
+    "name": "住宅设计规范",
+    "code": "GB 50096-2011",
+    "implement_date": "2020-10-01"
+  },
+  "usage": {
+    "ocr_pages": 0,
+    "ocr_fix_calls": 0,
+    "figure_scan_pages": 0,
+    "locate_calls": 0,
+    "embed_texts": 0,
+    "models": {}
+  },
+  "review": null
+}

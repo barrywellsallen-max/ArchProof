@@ -1,0 +1,35 @@
+{
+  "doc_id": "35cffdb0c3e4",
+  "file_name": "测试规范.pdf",
+  "size": 20307544,
+  "pages": 6,
+  "status": "queued",
+  "status_label": "排队中",
+  "stage": "排队中",
+  "progress": {
+    "done": 0,
+    "total": 6,
+    "percent": 0
+  },
+  "created_at": 1793949275.1421328,
+  "finished_at": null,
+  "confirmed_at": null,
+  "error": null,
+  "info": {
+    "name": "",
+    "code": "",
+    "implement_date": ""
+  },
+  "relation": null,
+  "notices": [],
+  "clause_count": 0,
+  "suspect_count": 0,
+  "needs_code": false,
+  "actions": {
+    "confirm": false,
+    "edit": false,
+    "retry": false,
+    "view": false,
+    "reocr": false
+  }
+}

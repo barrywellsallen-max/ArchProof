@@ -1,0 +1,31 @@
+{
+  "_说明": "V0.4 虚线修改建议（docs/图纸自查规则_V0.4.md 第六节）的量法参数。这里不是规范限值：限值一律取自规则层。只影响建议怎么画，不影响判定。",
+  "round_mm": 10,
+  "door": {
+    "default_wall_mm": 200,
+    "band_mm": 400,
+    "parallel_deg": 3,
+    "jamb_margin_mm": 30,
+    "cover_gap_mm": 50,
+    "min_pier_mm": 100,
+    "_说明": "门洞加宽：沿门方向找墙段。band_mm 为门中线两侧找墙面的范围；jamb_margin_mm 以内的垂直线算现有洞口边线；cover_gap_mm 以内的缺口算同一段墙；加宽后距墙角、相邻门洞、柱至少留 min_pier_mm（V0.4.1 暂定 100 mm：实际做法通常 100–120 mm 以上，便于安装门框，项目开发者答复后可调）。"
+  },
+  "wall": {
+    "min_edge_mm": 800,
+    "max_move_mm": 1500,
+    "max_schemes": 2,
+    "probe_mm": 600,
+    "corner_inset_mm": 100,
+    "min_cover": 0.8,
+    "min_neighbor_width_mm": 600,
+    "same_dir": 0.9,
+    "fixed_pattern": "楼梯|电梯|管井|风井|水井|烟道|设备|强电|弱电|配电|机房|井道",
+    "_说明": "移墙试算：长度不小于 min_edge_mm 的边才试；墙外 probe_mm 内找隔壁房间，边两端各让开 corner_inset_mm；隔壁房间覆盖不到边长 min_cover 的算外墙或墙外未围合，不移；隔壁名称命中 fixed_pattern 的不移（楼梯间、管井等）；移动距离超过 max_move_mm 的不画；隔壁没有规则可判时，移动后最窄处也不得小于 min_neighbor_width_mm。"
+  },
+  "merge_marks": {
+    "gap_mm": 1000,
+    "max_span_mm": 20000,
+    "min_count": 2,
+    "_说明": "前端打磨第三轮 Q4（11/08）：同一编号（同一原因合并的一组）在同一图名上、批注框之间的距离不大于 gap_mm 的多处，在图上合成一个框 + 一个标签\"编号 共 N 处\"（页面、批注 DXF、批注 PDF 一致）；合成后的框边长不超过 max_span_mm，不足 min_count 处不合成。只影响图上怎么画，不影响编号、问题清单、修订清单与判定。"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "code": "file_too_large",
+  "detail": "文件超过 1 MB 上限",
+  "max_mb": 1
+}

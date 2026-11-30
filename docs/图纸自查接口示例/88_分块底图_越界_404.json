@@ -1,0 +1,5 @@
+{
+  "_note": "GET /api/drawing/check/{task_id}/tiles/{z}/{x}/{y}.svg 越界（含 z 超过 max_zoom）返回 404 tile_not_found；没有图元的块返回 204（无正文）",
+  "code": "tile_not_found",
+  "detail": "没有这一块底图"
+}

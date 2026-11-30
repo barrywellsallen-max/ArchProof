@@ -1,0 +1,22 @@
+{
+  "_说明": "V0.3 疏散规则 R13–R16 的限值与误差带（docs/图纸自查规则_V0.3.md）。条文原文一律由 get_clause 取得，这里只有数值。",
+  "tolerance": {"distance_m": 0.20, "area_abs_m2": 0.05, "area_rel": 0.01, "width_m": 0.02},
+  "r13": {
+    "max_single_area_m2": 650,
+    "height_mid_m": 27,
+    "height_high_m": 54,
+    "distance_low_m": 15,
+    "distance_mid_m": 10,
+    "split_area_rel": 0.05
+  },
+  "r14": {
+    "smoke_area_m2": 4.5,
+    "shared_area_m2": 6.0,
+    "fire_area_m2": 6.0,
+    "short_side_m": 2.4,
+    "rect_ratio": 0.95
+  },
+  "r15": {"refuge_pattern": "避难"},
+  "r16": {"min_width_m": 1.10},
+  "not_applicable": {"max_height_m": 27, "max_storeys": 3}
+}

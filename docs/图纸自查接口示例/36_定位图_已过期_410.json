@@ -1,0 +1,5 @@
+{
+  "_note": "GET /api/drawing/check/{task_id}/figures/{figure_id}.svg 在任务过期后的返回",
+  "code": "expired",
+  "detail": "图纸文件已超过保留时长（7 天）被删除，定位图不可用；检查结果仍可查看"
+}

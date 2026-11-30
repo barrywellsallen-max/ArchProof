@@ -1,0 +1,207 @@
+{
+ "doc_id": "a97c3dea4f42",
+ "file_name": "测试规范.pdf",
+ "size": 8604,
+ "pages": 6,
+ "status": "pending_confirm",
+ "status_label": "待确认",
+ "stage": "",
+ "progress": {
+  "done": 6,
+  "total": 6,
+  "percent": 100
+ },
+ "created_at": 1793949276.2304018,
+ "finished_at": 1793949276.4412847,
+ "confirmed_at": null,
+ "error": null,
+ "info": {
+  "name": "老年人居住建筑设计标准",
+  "code": "GB 50340-2003",
+  "implement_date": "2020-10-01"
+ },
+ "relation": {
+  "kind": "other_edition",
+  "abolished": true,
+  "official": {
+   "code": "GB 50340-2016",
+   "name": "老年人居住建筑设计规范",
+   "year": "2016",
+   "status": "已废止",
+   "searchable": false
+  },
+  "status_text": "该规范已整本废止",
+  "messages": [
+   "官方库收录的是 2016 年版",
+   "该规范已整本废止"
+  ],
+  "citation_tags": [
+   "你上传的文件 · 未经校对 · 时效未知",
+   "非官方收录版本"
+  ],
+  "code_recognized": true,
+  "abolish_info": {
+   "被哪本规范废止": "所附Word未注明",
+   "自何日起": "所附Word未注明",
+   "范围": "整本",
+   "说明": "版本时效性校验样本；不参与问答检索，仍可通过条文精确查询查到"
+  }
+ },
+ "notices": [
+  "官方库收录的是 2016 年版",
+  "该规范已整本废止"
+ ],
+ "clause_count": 9,
+ "suspect_count": 0,
+ "needs_code": false,
+ "actions": {
+  "confirm": true,
+  "edit": true,
+  "retry": false,
+  "view": true,
+  "reocr": true
+ },
+ "info_guess": {
+  "name": "老年人居住建筑设计标准",
+  "code": "GB 50340-2003",
+  "implement_date": "2020-10-01"
+ },
+ "usage": {
+  "ocr_pages": 0,
+  "ocr_fix_calls": 0,
+  "figure_scan_pages": 2,
+  "locate_calls": 1,
+  "embed_texts": 9,
+  "models": {
+   "qwen3-vl-plus": {
+    "calls": 3,
+    "input_tokens": 5000,
+    "output_tokens": 115
+   },
+   "text-embedding-v4": {
+    "calls": 1
+   }
+  }
+ },
+ "review": {
+  "toc": [
+   {
+    "编号": "1",
+    "标题": "总则",
+    "记录ID": "Pa97c3dea4f42.HEADING.Pa97c3dea4f42_003_L001",
+    "节": []
+   },
+   {
+    "编号": "2",
+    "标题": "基本规定",
+    "记录ID": "Pa97c3dea4f42.HEADING.Pa97c3dea4f42_003_L005",
+    "节": [
+     {
+      "编号": "2.1",
+      "标题": "一般规定",
+      "记录ID": "Pa97c3dea4f42.HEADING.Pa97c3dea4f42_003_L006"
+     },
+     {
+      "编号": "2.2",
+      "标题": "计算规定",
+      "记录ID": "Pa97c3dea4f42.HEADING.Pa97c3dea4f42_004_L001"
+     }
+    ]
+   }
+  ],
+  "clause_count": 9,
+  "counts": {
+   "clauses": 9,
+   "records": 13,
+   "with_figures": 2,
+   "pages_text": 6,
+   "pages_ocr": 0,
+   "pages_blank": 0,
+   "pages_ocr_failed": 0,
+   "pages_ocr_fixed": 0,
+   "excluded_pages": [
+    5,
+    6
+   ],
+   "figure_shots": 2,
+   "figure_full_pages": 0,
+   "fallback_start": false
+  },
+  "suspect_pages": [],
+  "toc_check": {
+   "has_toc": false,
+   "toc_pages": [],
+   "missing": [],
+   "title_mismatch": [],
+   "per_chapter": []
+  },
+  "incomplete": [],
+  "incomplete_text": "",
+  "reocr": {
+   "used": 0,
+   "limit": 10,
+   "remaining": 10,
+   "history": []
+  },
+  "preview": [
+   {
+    "record_id": "Pa97c3dea4f42.C.1.0.1",
+    "type": "规范条文",
+    "clause_id": "1.0.1",
+    "pages": "3",
+    "text": "1.0.1为统一测试建筑的设计要求，保证安全与卫生，制定本规范。",
+    "layout": "普通文字",
+    "figures": []
+   },
+   {
+    "record_id": "Pa97c3dea4f42.C.1.0.2",
+    "type": "规范条文",
+    "clause_id": "1.0.2",
+    "pages": "3",
+    "text": "1.0.2本规范适用于新建测试建筑的设计。",
+    "layout": "普通文字",
+    "figures": []
+   },
+   {
+    "record_id": "Pa97c3dea4f42.C.1.0.3",
+    "type": "规范条文",
+    "clause_id": "1.0.3",
+    "pages": "3",
+    "text": "1.0.3测试建筑的设计应同时符合示例补充规定。",
+    "layout": "普通文字",
+    "figures": []
+   },
+   {
+    "record_id": "Pa97c3dea4f42.C.2.1.1",
+    "type": "规范条文",
+    "clause_id": "2.1.1",
+    "pages": "3",
+    "text": "2.1.1测试建筑的层高不应低于3.00m。",
+    "layout": "普通文字",
+    "figures": []
+   },
+   {
+    "record_id": "Pa97c3dea4f42.C.2.1.2",
+    "type": "规范条文",
+    "clause_id": "2.1.2",
+    "pages": "3",
+    "text": "2.1.2测试用房的最小使用面积应符合表2.1.2的规定。\n表2.1.2测试用房最小使用面积\n房间|面积（m）\n卧室| 9.0\n厨房| 5.0",
+    "layout": "需结合原页",
+    "figures": [
+     "/api/library/docs/a97c3dea4f42/figures/Pa97c3dea4f42.C.2.1.2_1.png"
+    ]
+   },
+   {
+    "record_id": "Pa97c3dea4f42.C.2.2.1",
+    "type": "规范条文",
+    "clause_id": "2.2.1",
+    "pages": "4",
+    "text": "2.2.1通风开口面积应按下式计算：\nA = S × 0.05\n式中：A——通风开口面积；S——地板面积。",
+    "layout": "需结合原页",
+    "figures": [
+     "/api/library/docs/a97c3dea4f42/figures/Pa97c3dea4f42.C.2.2.1_1.png"
+    ]
+   }
+  ]
+ }
+}

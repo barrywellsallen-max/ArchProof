@@ -1,0 +1,187 @@
+[
+ {
+  "url": "https://qwen.example/v1/embeddings",
+  "headers": {
+   "Authorization": "Bearer sk-test-0000",
+   "Content-Type": "application/json"
+  },
+  "json": {
+   "model": "text-embedding-v4",
+   "input": [
+    "文本0",
+    "文本1",
+    "文本2",
+    "文本3",
+    "文本4",
+    "文本5",
+    "文本6",
+    "文本7",
+    "文本8",
+    "文本9"
+   ],
+   "encoding_format": "float"
+  },
+  "timeout": 60,
+  "stream": false
+ },
+ {
+  "url": "https://qwen.example/v1/embeddings",
+  "headers": {
+   "Authorization": "Bearer sk-test-0000",
+   "Content-Type": "application/json"
+  },
+  "json": {
+   "model": "text-embedding-v4",
+   "input": [
+    "文本10",
+    "文本11",
+    "文本12",
+    "文本13",
+    "文本14",
+    "文本15",
+    "文本16",
+    "文本17",
+    "文本18",
+    "文本19"
+   ],
+   "encoding_format": "float"
+  },
+  "timeout": 60,
+  "stream": false
+ },
+ {
+  "url": "https://qwen.example/v1/embeddings",
+  "headers": {
+   "Authorization": "Bearer sk-test-0000",
+   "Content-Type": "application/json"
+  },
+  "json": {
+   "model": "text-embedding-v4",
+   "input": [
+    "文本20",
+    "文本21",
+    "文本22",
+    "文本23",
+    "文本24"
+   ],
+   "encoding_format": "float"
+  },
+  "timeout": 60,
+  "stream": false
+ },
+ {
+  "url": "https://dashscope.aliyuncs.com/compatible-api/v1/reranks",
+  "headers": {
+   "Authorization": "Bearer sk-test-0000",
+   "Content-Type": "application/json"
+  },
+  "json": {
+   "model": "qwen3-rerank",
+   "query": "问题",
+   "documents": [
+    "甲",
+    "乙",
+    "丙"
+   ],
+   "top_n": 3
+  },
+  "timeout": 60,
+  "stream": false
+ },
+ {
+  "url": "https://qwen.example/v1/chat/completions",
+  "headers": {
+   "Authorization": "Bearer sk-test-0000",
+   "Content-Type": "application/json"
+  },
+  "json": {
+   "model": "qwen3.8-flash",
+   "messages": [
+    {
+     "role": "system",
+     "content": "系统提示"
+    },
+    {
+     "role": "user",
+     "content": "用户输入"
+    }
+   ],
+   "temperature": 0,
+   "enable_thinking": false,
+   "response_format": {
+    "type": "json_schema",
+    "json_schema": {
+     "name": "query_understanding",
+     "schema": {
+      "type": "object",
+      "properties": {
+       "a": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "a"
+      ],
+      "additionalProperties": false
+     },
+     "strict": true
+    }
+   }
+  },
+  "timeout": [
+   10,
+   120
+  ],
+  "stream": false
+ },
+ {
+  "url": "https://qwen.example/v1/chat/completions",
+  "headers": {
+   "Authorization": "Bearer sk-test-0000",
+   "Content-Type": "application/json"
+  },
+  "json": {
+   "model": "qwen3.8-flash",
+   "messages": [
+    {
+     "role": "system",
+     "content": "系统提示"
+    },
+    {
+     "role": "user",
+     "content": "用户输入"
+    }
+   ],
+   "temperature": 0,
+   "enable_thinking": false,
+   "response_format": {
+    "type": "json_schema",
+    "json_schema": {
+     "name": "evidence_judge",
+     "schema": {
+      "type": "object",
+      "properties": {
+       "a": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "a"
+      ],
+      "additionalProperties": false
+     },
+     "strict": true
+    }
+   },
+   "stream": true,
+   "stream_options": {
+    "include_usage": true
+   }
+  },
+  "timeout": [
+   10,
+   33
+  ],
+  "stream": true
+ }
+]

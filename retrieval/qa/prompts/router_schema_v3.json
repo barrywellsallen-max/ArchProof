@@ -1,0 +1,51 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "clarification_message": {
+      "description": "当 route 为 CLARIFY 时，向用户明确说明需要补充哪些信息；其他路由返回空字符串。",
+      "type": "string"
+    },
+    "missing_information": {
+      "description": "当 route 为 CLARIFY 时，列出为了可靠检索仍缺失的关键条件；其他路由返回空数组。",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "normalized_query": {
+      "description": "在不改变用户原始意图的前提下，对用户 Query 进行规范化后的检索表达。",
+      "type": "string"
+    },
+    "route": {
+      "description": "Query 的后续处理路由。CLARIFY 表示需要用户补充关键信息；DIRECT_RETRIEVAL 表示可直接进行一次知识检索；DECOMPOSE 表示需要拆分为多个子问题后分别检索。 OUTLINE 表示问题过于宽泛，先返回相关章节目录由用户选择方向。",
+      "enum": [
+        "CLARIFY",
+        "DIRECT_RETRIEVAL",
+        "DECOMPOSE",
+        "OUTLINE"
+      ],
+      "type": "string"
+    },
+    "routing_reason": {
+      "description": "简要说明选择当前 route 的原因，用于调试和 Badcase 分析。",
+      "type": "string"
+    },
+    "sub_queries": {
+      "description": "当 route 为 DECOMPOSE 时生成的检索子问题，最多5个；其他路由返回空数组。",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 5,
+      "type": "array"
+    }
+  },
+  "required": [
+    "route",
+    "normalized_query",
+    "missing_information",
+    "clarification_message",
+    "sub_queries",
+    "routing_reason"
+  ],
+  "type": "object"
+}

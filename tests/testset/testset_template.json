@@ -1,0 +1,28 @@
+{
+ "version": "test-1.0",
+ "author": "项目开发者（独立出题）",
+ "status": "模板，待填写",
+ "rules": [
+  "开发过程中不得读取本目录下的题目与结果；只在版本验收时运行",
+  "格式与开发集 tests/devset/devset_v2.0_draft.json 相同，可只填问题与预期，标注条文可请开发侧起草后由出题人审核"
+ ],
+ "questions": [
+  {
+   "id": "T001",
+   "type": "",
+   "question": "",
+   "dialog": null,
+   "expect_routes": [],
+   "expect_tool": "regulation_qa",
+   "expect_modes": [],
+   "should_refuse": false,
+   "involves_abolished": false,
+   "expect_figure": false,
+   "expect_appendix_hint": false,
+   "required_citation_groups": [],
+   "acceptable_citations": [],
+   "answer_points": [],
+   "notes": ""
+  }
+ ]
+}

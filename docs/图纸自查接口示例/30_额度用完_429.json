@@ -1,0 +1,10 @@
+{
+  "code": "drawing_daily_limit",
+  "detail": "今天的图纸自查次数已用完（每个邀请码每天最多 2 份），北京时间明天零点恢复。",
+  "daily_limit": 2,
+  "unlimited": false,
+  "used_today": 0,
+  "pending": 2,
+  "remaining": 0,
+  "reset_at": "2026-11-23T00:00:00+08:00"
+}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <script>
+      // 首屏应用缓存；管理后台始终保留默认外观。
+      try {
+        if (!location.pathname.startsWith('/admin')) {
+          var a = JSON.parse(localStorage.getItem('jz-appearance') || 'null');
+          if (a && ['xuanzhi','qingzhuan','tonglv','zitan'].includes(a.palette) && ['light','dark','system'].includes(a.mode)) {
+            if (a.palette !== 'xuanzhi') document.documentElement.dataset.palette = a.palette;
+            if (a.mode === 'dark' || (a.mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.scheme = 'dark';
+            else if (a.palette !== 'xuanzhi') document.documentElement.dataset.scheme = 'light';
+          }
+        }
+      } catch (_) {}
+    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23b68235'/%3E%3Cpath d='M8 24V9h10a4 4 0 0 1 0 8H8M8 17h12a4 4 0 0 1 0 7H8' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E" />
+    <title>建筑规范智能检索助手</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

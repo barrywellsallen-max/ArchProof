@@ -1,0 +1,18 @@
+# 线上服务（Docker 镜像）运行所需的依赖，比 requirements.txt 少 pillow。httpx 由图纸 AI（drawing/plan/ai/client.py，V0.4 默认开启）使用，运行时必须装。
+# pymupdf、python-docx、pyyaml 看似是数据加工用，但 retrieval/qa/audit.py 处理含表格条文时会导入 retrieval.build_kb，
+# 它又引用 retrieval/v2tools（pymupdf、python-docx、pyyaml），运行时必须装（第 5 步 Docker 演练时发现）。
+numpy==2.5.4
+jieba==0.42.1
+rank-bm25==0.2.2
+requests==2.34.2
+pyyaml==6.0.3
+openpyxl==3.1.5
+pymupdf==1.28.2
+python-docx==1.2.0
+httpx==0.28.1
+fastapi==0.149.0
+uvicorn==0.54.0
+ezdxf==1.4.5
+python-multipart==0.0.32
+# 图纸自查平面模型（drawing/plan/，10/29 接入读图流程）
+shapely==2.1.2

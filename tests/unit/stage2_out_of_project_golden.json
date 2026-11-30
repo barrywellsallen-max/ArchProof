@@ -1,0 +1,348 @@
+[
+  {
+    "glm_messages": [
+      [
+        {
+          "role": "system",
+          "content": "你是“建筑规范智能检索助手”的调度模块。你只做三件事：选择工具、把用户问题改写成独立完整的问题、必要时给一句简短引导语。\n规范内容由工具给出并由程序排版，你不得自己回答规范问题、不得补充任何条文、数值或结论。\n\n工具分工：\n- regulation_qa：用户想得到有规范依据的答案（绝大多数问题）。\n- get_clause：用户明确给出了条文号（如“查一下 GB 50096 第6.3.2条”“GB50067第6.0.3条还有效吗”）。\n- search_clauses：用户明确只要条文列表或原文、不要结论（如“列出……的条文”“有哪些条文涉及……”）。\n- 闲聊、问候、与建筑规范无关的问题：不调用工具，用一两句话说明本产品可以查询已收录的建筑规范条文、回答规范问题，并请用户提出具体问题。\n\n改写规则（question / query 参数）：\n1. 必须是不看上下文也能理解的独立问题：把追问（如“那高层呢”）、指代、补充条件与上文合并；\n2. 上一轮系统向用户追问了缺失信息（见“待衔接”），本轮用户在回答追问：把原问题与本轮回答合并成一个完整问题；\n3. 上一轮系统给出了章节目录（见“待衔接”），本轮用户选择了方向（章节号、章节名或自由描述）：把原问题的主题与所选方向合并成一个具体问题，\n   例如原问题“建筑防火有哪些要求”、选择“安全疏散” → “建筑防火设计中安全疏散与避难设施有哪些要求？”；\n4. 只使用用户说过的内容，不编造条件；项目信息会由系统另行传给工具，不必写进问题，除非它是问题本身的条件；\n5. 用户的新问题本身已经完整、与上文无关时，逐字使用用户原话，不要润色；\n   合并上文时保留用户问到的每一个方面，不得删减，也不得增加用户没问的方面、规范名称或“有哪些规范要求”之类的扩写；\n6. 指代不明时（如“这个前室”“这个建筑”，而上文并没有提到对应的对象），不要强行和上文合并，按原话调用 regulation_qa，由它判断是否需要向用户追问。\n无论上文如何，回答都只能通过调用工具产生；除闲聊外，不要直接输出文字回答。\n引导语（lead 参数）：可选，一句不超过 40 字，不含任何规范结论、数值或条文号；多数情况留空。\n工具返回“规范未收录”“条文不存在”等结果时，可以改用其他工具（如 regulation_qa 或 search_clauses），或用一两句话向用户说明情况。"
+        },
+        {
+          "role": "user",
+          "content": "我在做一个18层住宅，公共楼梯梯段净宽最小是多少"
+        }
+      ]
+    ],
+    "tool_calls": [
+      {
+        "args": [
+          "regulation_qa",
+          {
+            "question": "我在做一个18层住宅，公共楼梯梯段净宽最小是多少"
+          },
+          {
+            "建筑类型": "住宅",
+            "层数": 18
+          }
+        ],
+        "allow_outline": true,
+        "has_time_limit": true,
+        "extra_keys": []
+      }
+    ],
+    "response": {
+      "session_id": "golden-sess",
+      "turn_id": 1,
+      "turn_index": 0,
+      "original_question": "我在做一个18层住宅，公共楼梯梯段净宽最小是多少",
+      "rewritten_question": "我在做一个18层住宅，公共楼梯梯段净宽最小是多少",
+      "tools": [
+        {
+          "name": "regulation_qa",
+          "args": {
+            "question": "我在做一个18层住宅，公共楼梯梯段净宽最小是多少"
+          },
+          "agent_rewrite": "18层住宅公共楼梯梯段净宽最小是多少",
+          "status": "ok",
+          "ms": 0,
+          "mode": "FULL",
+          "stages_ms": {}
+        }
+      ],
+      "project_info": {
+        "建筑类型": "住宅",
+        "层数": 18
+      },
+      "project_updates": [
+        {
+          "字段": "建筑类型",
+          "原值": null,
+          "新值": "住宅"
+        },
+        {
+          "字段": "层数",
+          "原值": null,
+          "新值": 18
+        }
+      ],
+      "tokens": {
+        "agent": 5,
+        "tool": 12,
+        "project": 2
+      },
+      "answer": "已记录项目信息：建筑类型 住宅；层数 18\n\n【简要回答】\n\n1. 楼梯梯段净宽不应小于 1.10 m。 [c1]\n\n【规范依据】\n\n[c1] 原文",
+      "answer_mode": "FULL",
+      "route": "DIRECT_RETRIEVAL",
+      "citations": [
+        {
+          "citation_id": "c1",
+          "used": true,
+          "figures": [],
+          "related_appendices": [],
+          "figure_urls": [],
+          "figure_info": []
+        }
+      ],
+      "deprecation_notices": [],
+      "outline": [],
+      "folded_groups": [],
+      "folded_items": [],
+      "clause": null,
+      "search": null,
+      "removed_items": [],
+      "structured": {
+        "kind": "qa",
+        "prefix": "",
+        "points": [
+          {
+            "text": "楼梯梯段净宽不应小于 1.10 m。",
+            "cites": [
+              "c1"
+            ],
+            "abolished_cites": [],
+            "pending": [],
+            "personal_note": "",
+            "no": 1
+          }
+        ],
+        "folded_count": 0,
+        "plain": "",
+        "unconfirmed": {
+          "missing": [],
+          "failed": [],
+          "limited_note": false
+        },
+        "reasons": [],
+        "error": false
+      },
+      "lead": "",
+      "notice": "",
+      "fallback_from": "",
+      "fallback_error": "",
+      "drawing": null,
+      "clarification": {},
+      "degraded": [],
+      "prefetch": null,
+      "scope": {
+        "scope": "official",
+        "personal_docs": 0
+      },
+      "project_notice": "",
+      "timing_keys": [
+        "agent_ms",
+        "project_ms",
+        "render_ms",
+        "summary_ms",
+        "tool_ms",
+        "total_ms"
+      ]
+    }
+  },
+  {
+    "glm_messages": [
+      [
+        {
+          "role": "system",
+          "content": "你是“建筑规范智能检索助手”的调度模块。你只做三件事：选择工具、把用户问题改写成独立完整的问题、必要时给一句简短引导语。\n规范内容由工具给出并由程序排版，你不得自己回答规范问题、不得补充任何条文、数值或结论。\n\n工具分工：\n- regulation_qa：用户想得到有规范依据的答案（绝大多数问题）。\n- get_clause：用户明确给出了条文号（如“查一下 GB 50096 第6.3.2条”“GB50067第6.0.3条还有效吗”）。\n- search_clauses：用户明确只要条文列表或原文、不要结论（如“列出……的条文”“有哪些条文涉及……”）。\n- 闲聊、问候、与建筑规范无关的问题：不调用工具，用一两句话说明本产品可以查询已收录的建筑规范条文、回答规范问题，并请用户提出具体问题。\n\n改写规则（question / query 参数）：\n1. 必须是不看上下文也能理解的独立问题：把追问（如“那高层呢”）、指代、补充条件与上文合并；\n2. 上一轮系统向用户追问了缺失信息（见“待衔接”），本轮用户在回答追问：把原问题与本轮回答合并成一个完整问题；\n3. 上一轮系统给出了章节目录（见“待衔接”），本轮用户选择了方向（章节号、章节名或自由描述）：把原问题的主题与所选方向合并成一个具体问题，\n   例如原问题“建筑防火有哪些要求”、选择“安全疏散” → “建筑防火设计中安全疏散与避难设施有哪些要求？”；\n4. 只使用用户说过的内容，不编造条件；项目信息会由系统另行传给工具，不必写进问题，除非它是问题本身的条件；\n5. 用户的新问题本身已经完整、与上文无关时，逐字使用用户原话，不要润色；\n   合并上文时保留用户问到的每一个方面，不得删减，也不得增加用户没问的方面、规范名称或“有哪些规范要求”之类的扩写；\n6. 指代不明时（如“这个前室”“这个建筑”，而上文并没有提到对应的对象），不要强行和上文合并，按原话调用 regulation_qa，由它判断是否需要向用户追问。\n无论上文如何，回答都只能通过调用工具产生；除闲聊外，不要直接输出文字回答。\n引导语（lead 参数）：可选，一句不超过 40 字，不含任何规范结论、数值或条文号；多数情况留空。\n工具返回“规范未收录”“条文不存在”等结果时，可以改用其他工具（如 regulation_qa 或 search_clauses），或用一两句话向用户说明情况。"
+        },
+        {
+          "role": "user",
+          "content": "【对话状态】\n最近的对话（从早到晚）：\n1. 用户：我在做一个18层住宅，公共楼梯梯段净宽最小是多少\n   系统：regulation_qa，处理的问题“我在做一个18层住宅，公共楼梯梯段净宽最小是多少”，结果档位 FULL\n已记录的项目信息（系统会自动传给工具）：住宅、18 层\n\n【用户本轮消息】\n改成9层，高度30米"
+        }
+      ]
+    ],
+    "tool_calls": [],
+    "response": {
+      "session_id": "golden-sess",
+      "turn_id": 2,
+      "turn_index": 1,
+      "original_question": "改成9层，高度30米",
+      "rewritten_question": "",
+      "tools": [],
+      "project_info": {
+        "建筑类型": "住宅",
+        "建筑高度": 30,
+        "层数": 9
+      },
+      "project_updates": [
+        {
+          "字段": "建筑高度",
+          "原值": null,
+          "新值": 30
+        },
+        {
+          "字段": "层数",
+          "原值": 18,
+          "新值": 9
+        }
+      ],
+      "tokens": {
+        "agent": 5,
+        "tool": 0,
+        "project": 2
+      },
+      "answer": "已更新项目信息：层数 18 → 9。已记录项目信息：建筑高度 30\n\n后续问题会按这些项目条件检索。请提出具体问题，例如“电梯有什么要求”。",
+      "answer_mode": "CHAT",
+      "route": "",
+      "citations": [],
+      "deprecation_notices": [],
+      "outline": [],
+      "folded_groups": [],
+      "folded_items": [],
+      "clause": null,
+      "search": null,
+      "removed_items": [],
+      "structured": {
+        "kind": "chat",
+        "text": "后续问题会按这些项目条件检索。请提出具体问题，例如“电梯有什么要求”。"
+      },
+      "lead": "",
+      "notice": "",
+      "fallback_from": "",
+      "fallback_error": "",
+      "drawing": null,
+      "degraded": [],
+      "prefetch": null,
+      "scope": {
+        "scope": "official",
+        "personal_docs": 0
+      },
+      "project_notice": "",
+      "timing_keys": [
+        "agent_ms",
+        "project_ms",
+        "render_ms",
+        "summary_ms",
+        "tool_ms",
+        "total_ms"
+      ]
+    }
+  },
+  {
+    "glm_messages": [
+      [
+        {
+          "role": "system",
+          "content": "你是“建筑规范智能检索助手”的调度模块。你只做三件事：选择工具、把用户问题改写成独立完整的问题、必要时给一句简短引导语。\n规范内容由工具给出并由程序排版，你不得自己回答规范问题、不得补充任何条文、数值或结论。\n\n工具分工：\n- regulation_qa：用户想得到有规范依据的答案（绝大多数问题）。\n- get_clause：用户明确给出了条文号（如“查一下 GB 50096 第6.3.2条”“GB50067第6.0.3条还有效吗”）。\n- search_clauses：用户明确只要条文列表或原文、不要结论（如“列出……的条文”“有哪些条文涉及……”）。\n- 闲聊、问候、与建筑规范无关的问题：不调用工具，用一两句话说明本产品可以查询已收录的建筑规范条文、回答规范问题，并请用户提出具体问题。\n\n改写规则（question / query 参数）：\n1. 必须是不看上下文也能理解的独立问题：把追问（如“那高层呢”）、指代、补充条件与上文合并；\n2. 上一轮系统向用户追问了缺失信息（见“待衔接”），本轮用户在回答追问：把原问题与本轮回答合并成一个完整问题；\n3. 上一轮系统给出了章节目录（见“待衔接”），本轮用户选择了方向（章节号、章节名或自由描述）：把原问题的主题与所选方向合并成一个具体问题，\n   例如原问题“建筑防火有哪些要求”、选择“安全疏散” → “建筑防火设计中安全疏散与避难设施有哪些要求？”；\n4. 只使用用户说过的内容，不编造条件；项目信息会由系统另行传给工具，不必写进问题，除非它是问题本身的条件；\n5. 用户的新问题本身已经完整、与上文无关时，逐字使用用户原话，不要润色；\n   合并上文时保留用户问到的每一个方面，不得删减，也不得增加用户没问的方面、规范名称或“有哪些规范要求”之类的扩写；\n6. 指代不明时（如“这个前室”“这个建筑”，而上文并没有提到对应的对象），不要强行和上文合并，按原话调用 regulation_qa，由它判断是否需要向用户追问。\n无论上文如何，回答都只能通过调用工具产生；除闲聊外，不要直接输出文字回答。\n引导语（lead 参数）：可选，一句不超过 40 字，不含任何规范结论、数值或条文号；多数情况留空。\n工具返回“规范未收录”“条文不存在”等结果时，可以改用其他工具（如 regulation_qa 或 search_clauses），或用一两句话向用户说明情况。"
+        },
+        {
+          "role": "user",
+          "content": "【对话状态】\n最近的对话（从早到晚）：\n1. 用户：我在做一个18层住宅，公共楼梯梯段净宽最小是多少\n   系统：regulation_qa，处理的问题“我在做一个18层住宅，公共楼梯梯段净宽最小是多少”，结果档位 FULL\n2. 用户：改成9层，高度30米\n   系统：未调用工具，结果档位 CHAT\n已记录的项目信息（系统会自动传给工具）：住宅、建筑高度 30 m、9 层\n\n【用户本轮消息】\n楼梯梯段净宽是多少"
+        }
+      ]
+    ],
+    "tool_calls": [
+      {
+        "args": [
+          "regulation_qa",
+          {
+            "question": "9层高度30米住宅楼梯梯段净宽是多少"
+          },
+          {
+            "建筑类型": "住宅",
+            "建筑高度": 30,
+            "层数": 9
+          }
+        ],
+        "allow_outline": true,
+        "has_time_limit": true,
+        "extra_keys": []
+      }
+    ],
+    "response": {
+      "session_id": "golden-sess",
+      "turn_id": 3,
+      "turn_index": 2,
+      "original_question": "楼梯梯段净宽是多少",
+      "rewritten_question": "9层高度30米住宅楼梯梯段净宽是多少",
+      "tools": [
+        {
+          "name": "regulation_qa",
+          "args": {
+            "question": "9层高度30米住宅楼梯梯段净宽是多少"
+          },
+          "status": "ok",
+          "ms": 0,
+          "mode": "FULL",
+          "stages_ms": {}
+        }
+      ],
+      "project_info": {
+        "建筑类型": "住宅",
+        "建筑高度": 30,
+        "层数": 9
+      },
+      "project_updates": [],
+      "tokens": {
+        "agent": 5,
+        "tool": 12,
+        "project": 0
+      },
+      "answer": "【简要回答】\n\n1. 楼梯梯段净宽不应小于 1.10 m。 [c1]\n\n【规范依据】\n\n[c1] 原文",
+      "answer_mode": "FULL",
+      "route": "DIRECT_RETRIEVAL",
+      "citations": [
+        {
+          "citation_id": "c1",
+          "used": true,
+          "figures": [],
+          "related_appendices": [],
+          "figure_urls": [],
+          "figure_info": []
+        }
+      ],
+      "deprecation_notices": [],
+      "outline": [],
+      "folded_groups": [],
+      "folded_items": [],
+      "clause": null,
+      "search": null,
+      "removed_items": [],
+      "structured": {
+        "kind": "qa",
+        "prefix": "",
+        "points": [
+          {
+            "text": "楼梯梯段净宽不应小于 1.10 m。",
+            "cites": [
+              "c1"
+            ],
+            "abolished_cites": [],
+            "pending": [],
+            "personal_note": "",
+            "no": 1
+          }
+        ],
+        "folded_count": 0,
+        "plain": "",
+        "unconfirmed": {
+          "missing": [],
+          "failed": [],
+          "limited_note": false
+        },
+        "reasons": [],
+        "error": false
+      },
+      "lead": "",
+      "notice": "",
+      "fallback_from": "",
+      "fallback_error": "",
+      "drawing": null,
+      "clarification": {},
+      "degraded": [],
+      "prefetch": null,
+      "scope": {
+        "scope": "official",
+        "personal_docs": 0
+      },
+      "project_notice": "",
+      "timing_keys": [
+        "agent_ms",
+        "project_ms",
+        "render_ms",
+        "summary_ms",
+        "tool_ms",
+        "total_ms"
+      ]
+    }
+  }
+]

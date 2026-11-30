@@ -1,0 +1,38 @@
+.env
+__pycache__/
+.venv/
+# 运行日志：含用户提问，不入库
+retrieval/logs/
+# 项目开发者审核用的临时截图与打包文件，不入库
+eval/results/review_images/
+eval/results/*.zip
+# 替代对照候选生成时的嵌入缓存（可重算）
+retrieval_migration/v2/embed_cache.json
+
+# Agent 会话与问答日志库（含用户提问）
+agent_data/
+
+# Docker 部署的数据库与日志（挂载目录）
+/data/
+/logs/
+
+# 图纸自查：tests/drawing/ 下的 DWG 默认不入库（测试集图纸、临时副本），只放行开发集（网络公开图纸）；
+# 上传件在 drawing_uploads/ 与 agent_data/；LibreDWG 本机二进制不入库
+tests/drawing/**/*.dwg
+!tests/drawing/开发集原图/**/*.dwg
+!tests/drawing/开发集埋错/**/*.dwg
+!tests/drawing/整图问题样本/**/*.dwg
+!tests/drawing/AC1032样本/**/*.dwg
+tests/drawing/*测试集*/
+drawing_uploads/
+tools/
+# 读图明细 JSON（含图纸文字摘录、体积大，可由 eval/drawing_read_report.py 重新生成）
+eval/results/图纸读图明细_*.json
+
+# 测试集：由项目开发者独立出题，题目与结果不入库；只保留说明与模板
+tests/testset/*
+!tests/testset/README.md
+!tests/testset/testset_template.json
+
+# 平面模型 AI 辅助识别实验：模型请求与响应缓存（可重放，不入库）
+eval/ai_cache/

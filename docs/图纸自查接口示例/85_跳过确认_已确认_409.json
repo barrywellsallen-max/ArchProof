@@ -1,0 +1,5 @@
+{
+  "_note": "已提交过确认后再调用 confirm/skip 返回 409 already_confirmed",
+  "code": "already_confirmed",
+  "detail": "已经提交过确认，不能跳过确认"
+}

@@ -1,0 +1,5 @@
+# 统一 LF：提示词与 Dify 代码节点副本必须与原文逐字一致，检出时不得转成 CRLF
+* text=auto eol=lf
+*.xlsx binary
+*.dwg binary
+*.npy binary

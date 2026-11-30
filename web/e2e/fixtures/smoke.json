@@ -1,0 +1,4694 @@
+[
+ {
+  "case": "追问衔接（CLARIFY）",
+  "request": {
+   "session_id": "9d154ceecbf946c4809e2acad47708a7",
+   "message": "这个前室的面积要求是多少"
+  },
+  "response": {
+   "session_id": "9d154ceecbf946c4809e2acad47708a7",
+   "turn_id": 14,
+   "turn_index": 0,
+   "original_question": "这个前室的面积要求是多少",
+   "rewritten_question": "这个前室的面积要求是多少",
+   "tools": [
+    {
+     "name": "regulation_qa",
+     "args": {
+      "question": "这个前室的面积要求是多少"
+     },
+     "prefetch": "hit",
+     "prefetch_wait_ms": 0,
+     "status": "ok",
+     "ms": 4591,
+     "mode": "CLARIFY",
+     "stages_ms": {
+      "router": 4561
+     }
+    }
+   ],
+   "project_info": {},
+   "project_updates": [],
+   "timings": {
+    "agent_ms": 8295,
+    "project_ms": 0,
+    "tool_ms": 4591,
+    "render_ms": 0,
+    "summary_ms": 0,
+    "total_ms": 8308
+   },
+   "tokens": {
+    "agent": 1499,
+    "tool": 4169,
+    "project": 0
+   },
+   "answer": "【回答】\n\n请补充前室类型及所在建筑类型。例如：高层公共建筑的消防电梯前室。",
+   "answer_mode": "CLARIFY",
+   "route": "CLARIFY",
+   "citations": [],
+   "deprecation_notices": [],
+   "outline": [],
+   "folded_groups": [],
+   "folded_items": [],
+   "clause": null,
+   "search": null,
+   "removed_items": [],
+   "clarification": {
+    "message": "请补充前室类型及所在建筑类型。例如：高层公共建筑的消防电梯前室。",
+    "missing_information": [
+     "前室类型",
+     "所在建筑类型"
+    ]
+   },
+   "degraded": [],
+   "prefetch": "hit",
+   "lead": "",
+   "notice": "",
+   "fallback_from": "",
+   "fallback_error": "",
+   "structured": {
+    "kind": "qa",
+    "prefix": "",
+    "points": [],
+    "folded_count": 0,
+    "plain": "请补充前室类型及所在建筑类型。例如：高层公共建筑的消防电梯前室。",
+    "unconfirmed": {
+     "missing": [],
+     "failed": [],
+     "limited_note": false
+    },
+    "reasons": [],
+    "error": false
+   }
+  }
+ },
+ {
+  "case": "追问衔接（CLARIFY）",
+  "request": {
+   "session_id": "9d154ceecbf946c4809e2acad47708a7",
+   "message": "消防电梯前室"
+  },
+  "response": {
+   "session_id": "9d154ceecbf946c4809e2acad47708a7",
+   "turn_id": 15,
+   "turn_index": 1,
+   "original_question": "消防电梯前室",
+   "rewritten_question": "消防电梯前室的面积要求是多少？",
+   "tools": [
+    {
+     "name": "regulation_qa",
+     "args": {
+      "lead": "根据你补充的前室类型：",
+      "question": "消防电梯前室的面积要求是多少？"
+     },
+     "status": "ok",
+     "ms": 15419,
+     "mode": "FULL",
+     "stages_ms": {
+      "router": 2918,
+      "retrieval": 2848,
+      "judge": 9627,
+      "audit": 4
+     }
+    }
+   ],
+   "project_info": {},
+   "project_updates": [],
+   "timings": {
+    "agent_ms": 8026,
+    "project_ms": 0,
+    "tool_ms": 15419,
+    "render_ms": 1,
+    "summary_ms": 0,
+    "total_ms": 23454
+   },
+   "tokens": {
+    "agent": 1635,
+    "tool": 11312,
+    "project": 0
+   },
+   "answer": "根据你补充的前室类型：\n\n【简要回答】\n\n1. 消防电梯的虚构展示采用示例卡片，演示区域显示青色占位标识。 [c1]\n\n2. 示例房间的示例尺寸不应小于示例值。 [c1]\n\n3. 示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。 [c1]\n\n4. 示例构件应设置示例标识。 [c1]\n\n【规范依据】\n\n[c1]《建筑防火通用规范》GB 55037-2022，条文 2.2.8\n“消防电梯的前室应符合下列规定：示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识：1示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。2示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。3示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。”\n原文定位：D03.C.2.2.8；PDF文件页码：10",
+   "answer_mode": "FULL",
+   "route": "DIRECT_RETRIEVAL",
+   "citations": [
+    {
+     "citation_id": "c1",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "2.2.8",
+     "quote": "消防电梯的前室应符合下列规定：示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识：1示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。2示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。3示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "10",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    }
+   ],
+   "deprecation_notices": [],
+   "outline": [],
+   "folded_groups": [],
+   "folded_items": [],
+   "clause": null,
+   "search": null,
+   "removed_items": [],
+   "clarification": {
+    "message": "",
+    "missing_information": []
+   },
+   "degraded": [],
+   "prefetch": null,
+   "lead": "根据你补充的前室类型：",
+   "notice": "",
+   "fallback_from": "",
+   "fallback_error": "",
+   "structured": {
+    "kind": "qa",
+    "prefix": "",
+    "points": [
+     {
+      "text": "消防电梯的虚构展示采用示例卡片，演示区域显示青色占位标识。",
+      "cites": [
+       "c1"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 1
+     },
+     {
+      "text": "示例房间的示例尺寸不应小于示例值。",
+      "cites": [
+       "c1"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 2
+     },
+     {
+      "text": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。",
+      "cites": [
+       "c1"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 3
+     },
+     {
+      "text": "示例构件应设置示例标识。",
+      "cites": [
+       "c1"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 4
+     }
+    ],
+    "folded_count": 0,
+    "plain": "",
+    "unconfirmed": {
+     "missing": [],
+     "failed": [],
+     "limited_note": false
+    },
+    "reasons": [],
+    "error": false
+   }
+  }
+ },
+ {
+  "case": "目录衔接（OUTLINE）",
+  "request": {
+   "session_id": "3fe6e20aaaff4f6889aeb8686c0b197a",
+   "message": "建筑防火有哪些要求"
+  },
+  "response": {
+   "session_id": "3fe6e20aaaff4f6889aeb8686c0b197a",
+   "turn_id": 16,
+   "turn_index": 0,
+   "original_question": "建筑防火有哪些要求",
+   "rewritten_question": "建筑防火有哪些要求",
+   "tools": [
+    {
+     "name": "regulation_qa",
+     "args": {
+      "question": "建筑防火有哪些要求"
+     },
+     "prefetch": "hit",
+     "prefetch_wait_ms": 1286,
+     "status": "ok",
+     "ms": 7346,
+     "mode": "OUTLINE",
+     "stages_ms": {
+      "router": 4426,
+      "outline": 2919
+     }
+    }
+   ],
+   "project_info": {},
+   "project_updates": [],
+   "timings": {
+    "agent_ms": 6060,
+    "project_ms": 0,
+    "tool_ms": 7346,
+    "render_ms": 0,
+    "summary_ms": 0,
+    "total_ms": 7354
+   },
+   "tokens": {
+    "agent": 1452,
+    "tool": 4146,
+    "project": 0
+   },
+   "answer": "【目录】\n\n以下为虚构演示目录，请点击示例章节继续。",
+   "answer_mode": "OUTLINE",
+   "route": "OUTLINE",
+   "citations": [],
+   "deprecation_notices": [],
+   "outline": [
+    {
+     "standard_name": "建筑防火通用规范",
+     "standard_code": "GB 55037-2022",
+     "chapter": "2 基本规定",
+     "sections": [
+      "2.1 目标与功能",
+      "2.2 消防救援设施"
+     ],
+     "score": 0.7273
+    },
+    {
+     "standard_name": "建筑防火通用规范",
+     "standard_code": "GB 55037-2022",
+     "chapter": "3 建筑总平面布局",
+     "sections": [
+      "3.1 一般规定",
+      "3.2 工业建筑",
+      "3.3 民用建筑",
+      "3.4 消防车道与消防车登高操作场地"
+     ],
+     "score": 0.7273
+    },
+    {
+     "standard_name": "建筑防火通用规范",
+     "standard_code": "GB 55037-2022",
+     "chapter": "4 建筑平面布置与防火分隔",
+     "sections": [
+      "4.1 一般规定",
+      "4.2 工业建筑",
+      "4.3 民用建筑",
+      "4.4 其他工程"
+     ],
+     "score": 0.7273
+    },
+    {
+     "standard_name": "建筑防火通用规范",
+     "standard_code": "GB 55037-2022",
+     "chapter": "5 建筑结构耐火",
+     "sections": [
+      "5.1 一般规定",
+      "5.2 工业建筑",
+      "5.3 民用建筑",
+      "5.4 其他工程"
+     ],
+     "score": 0.7273
+    },
+    {
+     "standard_name": "建筑防火通用规范",
+     "standard_code": "GB 55037-2022",
+     "chapter": "6 建筑构造与装修",
+     "sections": [
+      "6.1 防火墙",
+      "6.2 防火隔墙与幕墙",
+      "6.3 竖井、管线防火和防火封堵",
+      "6.4 防火门、防火窗、防火卷帘和防火玻璃墙",
+      "6.5 建筑的内部和外部装修",
+      "6.6 建筑保温"
+     ],
+     "score": 0.7273
+    },
+    {
+     "standard_name": "建筑防火通用规范",
+     "standard_code": "GB 55037-2022",
+     "chapter": "7 安全疏散与避难设施",
+     "sections": [
+      "7.1 一般规定",
+      "7.2 工业建筑",
+      "7.3 住宅建筑",
+      "7.4 公共建筑",
+      "7.5 其他工程"
+     ],
+     "score": 0.7273
+    },
+    {
+     "standard_name": "建筑防火通用规范",
+     "standard_code": "GB 55037-2022",
+     "chapter": "8 消防设施",
+     "sections": [
+      "8.1 消防给水和灭火设施",
+      "8.2 防烟与排烟",
+      "8.3 火灾自动报警系统"
+     ],
+     "score": 0.7273
+    },
+    {
+     "standard_name": "建筑防火通用规范",
+     "standard_code": "GB 55037-2022",
+     "chapter": "9 供暖、通风和空气调节系统",
+     "sections": [
+      "9.1 一般规定",
+      "9.2 供暖系统",
+      "9.3 通风和空气调节系统"
+     ],
+     "score": 0.7273
+    },
+    {
+     "standard_name": "建筑防火通用规范",
+     "standard_code": "GB 55037-2022",
+     "chapter": "10 电气",
+     "sections": [
+      "10.1 消防电气",
+      "10.2 非消防电气线路与设备"
+     ],
+     "score": 0.7273
+    },
+    {
+     "standard_name": "建筑防火通用规范",
+     "standard_code": "GB 55037-2022",
+     "chapter": "11 建筑施工",
+     "sections": [],
+     "score": 0.7273
+    },
+    {
+     "standard_name": "建筑防火通用规范",
+     "standard_code": "GB 55037-2022",
+     "chapter": "12 使用与维护",
+     "sections": [],
+     "score": 0.7273
+    }
+   ],
+   "folded_groups": [],
+   "folded_items": [],
+   "clause": null,
+   "search": null,
+   "removed_items": [],
+   "clarification": {
+    "message": "",
+    "missing_information": []
+   },
+   "degraded": [],
+   "prefetch": "hit",
+   "lead": "",
+   "notice": "",
+   "fallback_from": "",
+   "fallback_error": "",
+   "structured": {
+    "kind": "qa",
+    "prefix": "",
+    "points": [],
+    "folded_count": 0,
+    "plain": "",
+    "unconfirmed": {
+     "missing": [],
+     "failed": [],
+     "limited_note": false
+    },
+    "reasons": [],
+    "error": false
+   }
+  }
+ },
+ {
+  "case": "目录衔接（OUTLINE）",
+  "request": {
+   "session_id": "3fe6e20aaaff4f6889aeb8686c0b197a",
+   "message": "安全疏散"
+  },
+  "response": {
+   "session_id": "3fe6e20aaaff4f6889aeb8686c0b197a",
+   "turn_id": 17,
+   "turn_index": 1,
+   "original_question": "安全疏散",
+   "rewritten_question": "建筑防火设计中安全疏散与避难设施有哪些要求？",
+   "tools": [
+    {
+     "name": "regulation_qa",
+     "args": {
+      "lead": "根据你选择的方向：",
+      "question": "建筑防火设计中安全疏散与避难设施有哪些要求？"
+     },
+     "status": "ok",
+     "ms": 49855,
+     "mode": "LIMITED",
+     "stages_ms": {
+      "router": 3441,
+      "retrieval": 1621,
+      "judge": 44633,
+      "audit": 159
+     }
+    }
+   ],
+   "project_info": {},
+   "project_updates": [],
+   "timings": {
+    "agent_ms": 8255,
+    "project_ms": 0,
+    "tool_ms": 49855,
+    "render_ms": 0,
+    "summary_ms": 0,
+    "total_ms": 58119
+   },
+   "tokens": {
+    "agent": 1805,
+    "tool": 14295,
+    "project": 0
+   },
+   "answer": "根据你选择的方向：\n\n【简要回答】\n\n1. 示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。 [c1]\n\n2. 示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。 [c2]\n\n3. 示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。 [c3]\n\n4. 示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。 [c4]\n\n5. 示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。 [c5]\n\n6. 示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。 [c6]\n\n7. 示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。 [c7]\n\n8. 示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。 [c8]\n\n9. 示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。 [c9]\n\n10. 示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。 [c10]\n\n另有 15 条相关规定（已折叠，可继续追问）：第 7.1 节 一般规定（7 条）、第 7.4 节 公共建筑（8 条）\n\n【尚无法确认】\n\n当前 Evidence 尚不足以确认：\n- 示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定\n- 示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施\n\n【废止提示】\n\n- 汽车库、修车库、停车场设计防火规范 GB 50067-2014 第 6.0.3 条已废止（依据 GB 55037-2022，自 2023-06-01 起），现行条文为 GB 55037-2022 第 7.1.17 条，结论以现行条文为准。\n- 汽车库、修车库、停车场设计防火规范 GB 50067-2014 第 6.0.6 条已废止（依据 GB 55037-2022，自 2023-06-01 起），现行条文为 GB 55037-2022 第 7.1.18 条，结论以现行条文为准。\n\n【规范依据】\n\n[c1]《建筑防火通用规范》GB 55037-2022，条文 7.1.1\n“示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。”\n原文定位：D03.C.7.1.1；PDF文件页码：37\n\n[c2]《建筑防火通用规范》GB 55037-2022，条文 7.1.2\n“示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求：1示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施；2示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。”\n原文定位：D03.C.7.1.2；PDF文件页码：37\n\n[c3]《建筑防火通用规范》GB 55037-2022，条文 7.1.3\n“示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识：1示例对象应满足示例要求；2示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。”\n原文定位：D03.C.7.1.3；PDF文件页码：37\n\n[c4]《建筑防火通用规范》GB 55037-2022，条文 7.1.4\n“示例房间的示例尺寸不应小于示例值：1示例构件应设置示例标识，示例区域内不应设置示例设施;2示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求;3示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定；4示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。”\n原文定位：D03.C.7.1.4；PDF文件页码：37,38\n\n[c5]《建筑防火通用规范》GB 55037-2022，条文 7.1.5\n“示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。”\n原文定位：D03.C.7.1.5；PDF文件页码：38\n\n[c6]《建筑防火通用规范》GB 55037-2022，条文 7.1.6\n“示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施：1示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。”\n原文定位：D03.C.7.1.6；PDF文件页码：38\n\n[c7]《建筑防火通用规范》GB 55037-2022，条文 7.1.7\n“示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。”\n原文定位：D03.C.7.1.7；PDF文件页码：38\n\n[c8]《建筑防火通用规范》GB 55037-2022，条文 7.1.8\n“示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。”\n原文定位：D03.C.7.1.8；PDF文件页码：38,39\n\n[c9]《建筑防火通用规范》GB 55037-2022，条文 7.1.9\n“示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。”\n原文定位：D03.C.7.1.9；PDF文件页码：39\n\n[c10]《建筑防火通用规范》GB 55037-2022，条文 7.1.10\n“示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施：1示例房间的示例尺寸不应小于示例值；2示例构件应设置示例标识，示例区域内不应设置示例设施；3示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定；4示例通道的示例宽度不应大于示例限值。”\n原文定位：D03.C.7.1.10；PDF文件页码：39,40",
+   "answer_mode": "LIMITED",
+   "route": "DIRECT_RETRIEVAL",
+   "citations": [
+    {
+     "citation_id": "c1",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.1.1",
+     "quote": "示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "37",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c2",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.1.2",
+     "quote": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求：1示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施；2示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "37",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c3",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.1.3",
+     "quote": "示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识：1示例对象应满足示例要求；2示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "37",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c4",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.1.4",
+     "quote": "示例房间的示例尺寸不应小于示例值：1示例构件应设置示例标识，示例区域内不应设置示例设施;2示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求;3示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定；4示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "37,38",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c5",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.1.5",
+     "quote": "示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "38",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c6",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.1.6",
+     "quote": "示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施：1示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "38",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c7",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.1.7",
+     "quote": "示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "38",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c8",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.1.8",
+     "quote": "示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "38,39",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c9",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.1.9",
+     "quote": "示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "39",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c10",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.1.10",
+     "quote": "示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施：1示例房间的示例尺寸不应小于示例值；2示例构件应设置示例标识，示例区域内不应设置示例设施；3示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定；4示例通道的示例宽度不应大于示例限值。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "39,40",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c11",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.1.11",
+     "quote": "示例房间的示例尺寸不应小于示例值：1示例构件应设置示例标识，示例区域内不应设置示例设施；2示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定；3示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "40",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c12",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.1.12",
+     "quote": "示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "40",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c13",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.1.13",
+     "quote": "示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "40",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c14",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.1.14",
+     "quote": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "40",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c15",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.1.15",
+     "quote": "示例房间的示例尺寸不应小于示例值：1示例构件应设置示例标识，示例区域内不应设置示例设施。2示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。3示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。4示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。5示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。6示例场所应采取示例措施，示例对象应满足示例要求。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "40,41",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c16",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.1.16",
+     "quote": "示例房间的示例尺寸不应小于示例值：1示例构件应设置示例标识，示例区域内不应设置示例设施；2示例区域内不应设置示例设施；3示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级；4示例设备应符合示例规定，示例部位的示例性能不应低于示例等级；5示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求；6示例场所应采取示例措施，示例对象应满足示例要求；7示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值；8示例房间的示例尺寸不应小于示例值。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "41",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c17",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.1.17",
+     "quote": "示例对象应满足示例要求：1示例房间的示例尺寸不应小于示例值；2示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "41,42",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c18",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.1.18",
+     "quote": "示例设备应符合示例规定：1示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。2示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "42",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c19",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.4.1",
+     "quote": "示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级：1示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级；2示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [
+      "GB55037-2022/图表/D03.C.7.4.1_1.png"
+     ],
+     "related_appendices": [],
+     "page": "43,44",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [
+      "/figures/GB55037-2022/图表/D03.C.7.4.1_1.png"
+     ],
+     "figure_info": [
+      {
+       "path": "GB55037-2022/图表/D03.C.7.4.1_1.png",
+       "owner_clause": "7.4.1",
+       "owner_source": "data",
+       "abolished_no_match": false,
+       "url": "/figures/GB55037-2022/图表/D03.C.7.4.1_1.png"
+      }
+     ]
+    },
+    {
+     "citation_id": "c20",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.4.2",
+     "quote": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识:1示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求;2示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值;3示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值；4示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识；5示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识;6示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "44,45",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c21",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.4.3",
+     "quote": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "45",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c22",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.4.4",
+     "quote": "示例通道的示例宽度不应大于示例限值：1示例设备应符合示例规定；2示例部位的示例性能不应低于示例等级。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "45",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c23",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.4.5",
+     "quote": "示例场所应采取示例措施，示例对象应满足示例要求：1示例对象应满足示例要求；2示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识；3示例构件应设置示例标识；4示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "45",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c24",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.4.6",
+     "quote": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "45",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c25",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.4.7",
+     "quote": "示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施：1示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [
+      "GB55037-2022/图表/D03.C.7.4.7_1.png"
+     ],
+     "related_appendices": [],
+     "page": "45,46",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [
+      "/figures/GB55037-2022/图表/D03.C.7.4.7_1.png"
+     ],
+     "figure_info": [
+      {
+       "path": "GB55037-2022/图表/D03.C.7.4.7_1.png",
+       "owner_clause": "7.4.7",
+       "owner_source": "data",
+       "abolished_no_match": false,
+       "url": "/figures/GB55037-2022/图表/D03.C.7.4.7_1.png"
+      }
+     ]
+    },
+    {
+     "citation_id": "c26",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "7.4.8",
+     "quote": "示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "46",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    }
+   ],
+   "deprecation_notices": [
+    {
+     "standard_code": "GB 50067-2014",
+     "clause_ids": [
+      "6.0.3"
+     ],
+     "scope": "全条",
+     "basis": "GB 55037-2022",
+     "date": "2023-06-01",
+     "replacements": [
+      {
+       "standard_code": "GB 55037-2022",
+       "standard_name": "建筑防火通用规范",
+       "clause_id": "7.1.17",
+       "text": "7.1.17示例区域内不应设置示例设施：\n1示例通道的示例宽度不应大于示例限值；\n2示例设备应符合示例规定；\n3示例部位的示例性能不应低于示例等级；\n4示例场所应采取示例措施，示例对象应满足示例要求。"
+      }
+     ],
+     "no_direct_match": false,
+     "figures": [],
+     "text": "汽车库、修车库、停车场设计防火规范 GB 50067-2014 第 6.0.3 条已废止（依据 GB 55037-2022，自 2023-06-01 起），现行条文为 GB 55037-2022 第 7.1.17 条，结论以现行条文为准。"
+    },
+    {
+     "standard_code": "GB 50067-2014",
+     "clause_ids": [
+      "6.0.6"
+     ],
+     "scope": "全条",
+     "basis": "GB 55037-2022",
+     "date": "2023-06-01",
+     "replacements": [
+      {
+       "standard_code": "GB 55037-2022",
+       "standard_name": "建筑防火通用规范",
+       "clause_id": "7.1.18",
+       "text": "7.1.18示例部位的示例性能不应低于示例等级\n示例值示：\n1示例对象应满足示例要求\n示例房间的示例尺寸不应小于示例值。\n2示例构件应设置示例标识，示例区域内不应设置示例设施\n示例区域内不应设置示例设施。"
+      }
+     ],
+     "no_direct_match": false,
+     "figures": [],
+     "text": "汽车库、修车库、停车场设计防火规范 GB 50067-2014 第 6.0.6 条已废止（依据 GB 55037-2022，自 2023-06-01 起），现行条文为 GB 55037-2022 第 7.1.18 条，结论以现行条文为准。"
+    }
+   ],
+   "outline": [],
+   "folded_groups": [
+    {
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "section": "7.1",
+     "title": "一般规定",
+     "count": 7,
+     "item_ids": [
+      "a11",
+      "a12",
+      "a13",
+      "a14",
+      "a15",
+      "a16",
+      "a17"
+     ]
+    },
+    {
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "section": "7.4",
+     "title": "公共建筑",
+     "count": 8,
+     "item_ids": [
+      "a18",
+      "a19",
+      "a20",
+      "a21",
+      "a22",
+      "a23",
+      "a24",
+      "a25"
+     ]
+    }
+   ],
+   "folded_items": [
+    {
+     "item_id": "a11",
+     "text": "示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。",
+     "citation_ids": [
+      "c11"
+     ],
+     "pending": [],
+     "section": "7.1 一般规定",
+     "standard_code": "GB 55037-2022"
+    },
+    {
+     "item_id": "a12",
+     "text": "示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。",
+     "citation_ids": [
+      "c12",
+      "c13"
+     ],
+     "pending": [],
+     "section": "7.1 一般规定",
+     "standard_code": "GB 55037-2022"
+    },
+    {
+     "item_id": "a13",
+     "text": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。",
+     "citation_ids": [
+      "c14"
+     ],
+     "pending": [],
+     "section": "7.1 一般规定",
+     "standard_code": "GB 55037-2022"
+    },
+    {
+     "item_id": "a14",
+     "text": "示例房间的示例尺寸不应小于示例值：1示例构件应设置示例标识，示例区域内不应设置示例设施。2示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。3示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。4示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。5示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。6示例场所应采取示例措施，示例对象应满足示例要求。",
+     "citation_ids": [
+      "c15"
+     ],
+     "pending": [],
+     "section": "7.1 一般规定",
+     "standard_code": "GB 55037-2022"
+    },
+    {
+     "item_id": "a15",
+     "text": "示例房间的示例尺寸不应小于示例值：1示例构件应设置示例标识，示例区域内不应设置示例设施；2示例区域内不应设置示例设施；3示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级；4示例设备应符合示例规定，示例部位的示例性能不应低于示例等级；5示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求；6示例场所应采取示例措施，示例对象应满足示例要求；7示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值；8示例房间的示例尺寸不应小于示例值。",
+     "citation_ids": [
+      "c16"
+     ],
+     "pending": [],
+     "section": "7.1 一般规定",
+     "standard_code": "GB 55037-2022"
+    },
+    {
+     "item_id": "a16",
+     "text": "示例对象应满足示例要求：1示例房间的示例尺寸不应小于示例值；2示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+     "citation_ids": [
+      "c17"
+     ],
+     "pending": [],
+     "section": "7.1 一般规定",
+     "standard_code": "GB 55037-2022"
+    },
+    {
+     "item_id": "a17",
+     "text": "示例设备应符合示例规定：1示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。2示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。",
+     "citation_ids": [
+      "c18"
+     ],
+     "pending": [],
+     "section": "7.1 一般规定",
+     "standard_code": "GB 55037-2022"
+    },
+    {
+     "item_id": "a18",
+     "text": "示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施：1示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施；2示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+     "citation_ids": [
+      "c19"
+     ],
+     "pending": [],
+     "section": "7.4 公共建筑",
+     "standard_code": "GB 55037-2022"
+    },
+    {
+     "item_id": "a19",
+     "text": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识:1示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求;2示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值;3示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值；4示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识；5示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识;6示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+     "citation_ids": [
+      "c20"
+     ],
+     "pending": [],
+     "section": "7.4 公共建筑",
+     "standard_code": "GB 55037-2022"
+    },
+    {
+     "item_id": "a20",
+     "text": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+     "citation_ids": [
+      "c21"
+     ],
+     "pending": [],
+     "section": "7.4 公共建筑",
+     "standard_code": "GB 55037-2022"
+    },
+    {
+     "item_id": "a21",
+     "text": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+     "citation_ids": [
+      "c22"
+     ],
+     "pending": [],
+     "section": "7.4 公共建筑",
+     "standard_code": "GB 55037-2022"
+    },
+    {
+     "item_id": "a22",
+     "text": "示例场所应采取示例措施，示例对象应满足示例要求：1示例对象应满足示例要求；2示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识；3示例构件应设置示例标识；4示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+     "citation_ids": [
+      "c23"
+     ],
+     "pending": [],
+     "section": "7.4 公共建筑",
+     "standard_code": "GB 55037-2022"
+    },
+    {
+     "item_id": "a23",
+     "text": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。",
+     "citation_ids": [
+      "c24"
+     ],
+     "pending": [],
+     "section": "7.4 公共建筑",
+     "standard_code": "GB 55037-2022"
+    },
+    {
+     "item_id": "a24",
+     "text": "示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。",
+     "citation_ids": [
+      "c25"
+     ],
+     "pending": [],
+     "section": "7.4 公共建筑",
+     "standard_code": "GB 55037-2022"
+    },
+    {
+     "item_id": "a25",
+     "text": "示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。",
+     "citation_ids": [
+      "c26"
+     ],
+     "pending": [],
+     "section": "7.4 公共建筑",
+     "standard_code": "GB 55037-2022"
+    }
+   ],
+   "clause": null,
+   "search": null,
+   "removed_items": [],
+   "clarification": {
+    "message": "",
+    "missing_information": []
+   },
+   "degraded": [],
+   "prefetch": null,
+   "lead": "根据你选择的方向：",
+   "notice": "",
+   "fallback_from": "",
+   "fallback_error": "",
+   "structured": {
+    "kind": "qa",
+    "prefix": "",
+    "points": [
+     {
+      "text": "示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+      "cites": [
+       "c1"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 1
+     },
+     {
+      "text": "示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+      "cites": [
+       "c2"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 2
+     },
+     {
+      "text": "示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。",
+      "cites": [
+       "c3"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 3
+     },
+     {
+      "text": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。",
+      "cites": [
+       "c4"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 4
+     },
+     {
+      "text": "示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。",
+      "cites": [
+       "c5"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 5
+     },
+     {
+      "text": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。",
+      "cites": [
+       "c6"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 6
+     },
+     {
+      "text": "示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。",
+      "cites": [
+       "c7"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 7
+     },
+     {
+      "text": "示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。",
+      "cites": [
+       "c8"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 8
+     },
+     {
+      "text": "示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。",
+      "cites": [
+       "c9"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 9
+     },
+     {
+      "text": "示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。",
+      "cites": [
+       "c10"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 10
+     }
+    ],
+    "folded_count": 15,
+    "plain": "",
+    "unconfirmed": {
+     "missing": [
+      "示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定",
+      "示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施"
+     ],
+     "failed": [],
+     "limited_note": false
+    },
+    "reasons": [],
+    "error": false
+   }
+  }
+ },
+ {
+  "case": "项目信息：记录、使用、更新",
+  "request": {
+   "session_id": "a8dc876b107b435a95ee349c6fd77a6d",
+   "message": "我在做一个18层住宅"
+  },
+  "response": {
+   "session_id": "a8dc876b107b435a95ee349c6fd77a6d",
+   "turn_id": 18,
+   "turn_index": 0,
+   "original_question": "我在做一个18层住宅",
+   "rewritten_question": "",
+   "tools": [],
+   "project_info": {
+    "建筑类型": "住宅",
+    "层数": 18
+   },
+   "project_updates": [
+    {
+     "字段": "建筑类型",
+     "原值": null,
+     "新值": "住宅"
+    },
+    {
+     "字段": "层数",
+     "原值": null,
+     "新值": 18
+    }
+   ],
+   "timings": {
+    "agent_ms": 11445,
+    "project_ms": 2889,
+    "tool_ms": 0,
+    "render_ms": 1,
+    "summary_ms": 0,
+    "total_ms": 11456
+   },
+   "tokens": {
+    "agent": 1753,
+    "tool": 0,
+    "project": 415
+   },
+   "answer": "已记录项目信息：建筑类型 住宅；层数 18\n\n后续问题会按这些项目条件检索。请提出具体问题，例如“电梯有什么要求”。",
+   "answer_mode": "CHAT",
+   "route": "",
+   "citations": [],
+   "deprecation_notices": [],
+   "outline": [],
+   "folded_groups": [],
+   "folded_items": [],
+   "clause": null,
+   "search": null,
+   "removed_items": [],
+   "degraded": [],
+   "prefetch": "miss",
+   "lead": "",
+   "notice": "",
+   "fallback_from": "",
+   "fallback_error": "",
+   "structured": {
+    "kind": "chat",
+    "text": "后续问题会按这些项目条件检索。请提出具体问题，例如“电梯有什么要求”。"
+   }
+  }
+ },
+ {
+  "case": "项目信息：记录、使用、更新",
+  "request": {
+   "session_id": "a8dc876b107b435a95ee349c6fd77a6d",
+   "message": "电梯有什么要求"
+  },
+  "response": {
+   "session_id": "a8dc876b107b435a95ee349c6fd77a6d",
+   "turn_id": 19,
+   "turn_index": 1,
+   "original_question": "电梯有什么要求",
+   "rewritten_question": "18层住宅的电梯有什么要求？",
+   "tools": [
+    {
+     "name": "regulation_qa",
+     "args": {
+      "lead": "根据你提供的项目条件：",
+      "question": "18层住宅的电梯有什么要求？"
+     },
+     "status": "ok",
+     "ms": 25694,
+     "mode": "FULL",
+     "stages_ms": {
+      "router": 5267,
+      "retrieval": 1220,
+      "judge": 19202,
+      "audit": 2
+     }
+    }
+   ],
+   "project_info": {
+    "建筑类型": "住宅",
+    "层数": 18
+   },
+   "project_updates": [],
+   "timings": {
+    "agent_ms": 7975,
+    "project_ms": 0,
+    "tool_ms": 25694,
+    "render_ms": 0,
+    "summary_ms": 0,
+    "total_ms": 33676
+   },
+   "tokens": {
+    "agent": 1572,
+    "tool": 10568,
+    "project": 0
+   },
+   "answer": "结合你的项目条件（住宅、18 层）检索\n\n【简要回答】\n\n1. 示例构件应设置示例标识，示例区域内不应设置示例设施。 [c1]\n\n2. 示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。 [c1]\n\n3. 示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。 [c2]\n\n4. 示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。 [c3]\n\n5. 示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。 [c4]\n\n6. 示例场所应采取示例措施，示例对象应满足示例要求。 [c5]\n\n7. 示例构件应设置示例标识，示例区域内不应设置示例设施。 [c6]\n\n8. 示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。 [c7]\n\n9. 示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。 [c8]\n\n【废止提示】\n\n- 住宅设计规范 GB 50096-2011 第 6.4.1 条已废止（依据 GB 55038-2025，自 2025-05-01 起），现行条文为 GB 55038-2025 第 4.2.4 条，结论以现行条文为准。\n- 住宅设计规范 GB 50096-2011 第 6.4.7 条已废止（依据 GB 55038-2025，自 2025-05-01 起），现行条文为 GB 55038-2025 第 4.2.3 条、GB 55038-2025 第 6.1.1 条，结论以现行条文为准。\n\n【规范依据】\n\n[c1]《住宅项目规范》GB 55038-2025，条文 4.2.4\n“新建住宅建筑电梯设置应符合下列规定：1示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。2示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。3示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。4示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。”\n原文定位：D11.C.4.2.4；PDF文件页码：15\n\n[c2]《住宅设计规范》GB 50096-2011，条文 6.4.3\n“示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。”\n原文定位：D12.C.6.4.3\n\n[c3]《住宅设计规范》GB 50096-2011，条文 6.4.4\n“示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。”\n原文定位：D12.C.6.4.4\n\n[c4]《住宅设计规范》GB 50096-2011，条文 6.4.5\n“示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。”\n原文定位：D12.C.6.4.5\n\n[c5]《住宅设计规范》GB 50096-2011，条文 6.4.6\n“示例场所应采取示例措施，示例对象应满足示例要求。”\n原文定位：D12.C.6.4.6\n\n[c6]《住宅项目规范》GB 55038-2025，条文 4.2.3\n“示例构件应设置示例标识，示例区域内不应设置示例设施。”\n原文定位：D11.C.4.2.3；PDF文件页码：15\n\n[c7]《住宅项目规范》GB 55038-2025，条文 4.2.6\n“示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。”\n原文定位：D11.C.4.2.6；PDF文件页码：15\n\n[c8]《住宅项目规范》GB 55038-2025，条文 4.2.9\n“示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。”\n原文定位：D11.C.4.2.9；PDF文件页码：16",
+   "answer_mode": "FULL",
+   "route": "DIRECT_RETRIEVAL",
+   "citations": [
+    {
+     "citation_id": "c1",
+     "standard_code": "GB 55038-2025",
+     "standard_name": "住宅项目规范",
+     "clause_id": "4.2.4",
+     "quote": "新建住宅建筑电梯设置应符合下列规定：1示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。2示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。3示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。4示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "15",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c2",
+     "standard_code": "GB 50096-2011",
+     "standard_name": "住宅设计规范",
+     "clause_id": "6.4.3",
+     "quote": "示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c3",
+     "standard_code": "GB 50096-2011",
+     "standard_name": "住宅设计规范",
+     "clause_id": "6.4.4",
+     "quote": "示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c4",
+     "standard_code": "GB 50096-2011",
+     "standard_name": "住宅设计规范",
+     "clause_id": "6.4.5",
+     "quote": "示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c5",
+     "standard_code": "GB 50096-2011",
+     "standard_name": "住宅设计规范",
+     "clause_id": "6.4.6",
+     "quote": "示例场所应采取示例措施，示例对象应满足示例要求。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c6",
+     "standard_code": "GB 55038-2025",
+     "standard_name": "住宅项目规范",
+     "clause_id": "4.2.3",
+     "quote": "示例构件应设置示例标识，示例区域内不应设置示例设施。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "15",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c7",
+     "standard_code": "GB 55038-2025",
+     "standard_name": "住宅项目规范",
+     "clause_id": "4.2.6",
+     "quote": "示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "15",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c8",
+     "standard_code": "GB 55038-2025",
+     "standard_name": "住宅项目规范",
+     "clause_id": "4.2.9",
+     "quote": "示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "16",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    }
+   ],
+   "deprecation_notices": [
+    {
+     "standard_code": "GB 50096-2011",
+     "clause_ids": [
+      "6.4.1"
+     ],
+     "scope": "全条",
+     "basis": "GB 55038-2025",
+     "date": "2025-05-01",
+     "replacements": [
+      {
+       "standard_code": "GB 55038-2025",
+       "standard_name": "住宅项目规范",
+       "clause_id": "4.2.4",
+       "text": "4.2.4示例区域内不应设置示例设施：\n1示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。\n2示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。\n3示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。\n4示例场所应采取示例措施，示例对象应满足示例要求。"
+      }
+     ],
+     "no_direct_match": false,
+     "figures": [],
+     "text": "住宅设计规范 GB 50096-2011 第 6.4.1 条已废止（依据 GB 55038-2025，自 2025-05-01 起），现行条文为 GB 55038-2025 第 4.2.4 条，结论以现行条文为准。"
+    },
+    {
+     "standard_code": "GB 50096-2011",
+     "clause_ids": [
+      "6.4.7"
+     ],
+     "scope": "全条",
+     "basis": "GB 55038-2025",
+     "date": "2025-05-01",
+     "replacements": [
+      {
+       "standard_code": "GB 55038-2025",
+       "standard_name": "住宅项目规范",
+       "clause_id": "4.2.3",
+       "text": "4.2.3示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。"
+      },
+      {
+       "standard_code": "GB 55038-2025",
+       "standard_name": "住宅项目规范",
+       "clause_id": "6.1.1",
+       "text": "6.1.1示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。\n示例房间的示例尺寸不应小于示例值\n示例构件应设置示例标识，示例区域内不应设置示例设施\n示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值\n示例通道的示例宽度不应大于示例限值\n示例设备应符合示例规定"
+      }
+     ],
+     "no_direct_match": false,
+     "figures": [],
+     "text": "住宅设计规范 GB 50096-2011 第 6.4.7 条已废止（依据 GB 55038-2025，自 2025-05-01 起），现行条文为 GB 55038-2025 第 4.2.3 条、GB 55038-2025 第 6.1.1 条，结论以现行条文为准。"
+    }
+   ],
+   "outline": [],
+   "folded_groups": [],
+   "folded_items": [],
+   "clause": null,
+   "search": null,
+   "removed_items": [],
+   "clarification": {
+    "message": "",
+    "missing_information": []
+   },
+   "degraded": [],
+   "prefetch": null,
+   "lead": "",
+   "notice": "",
+   "fallback_from": "",
+   "fallback_error": "",
+   "structured": {
+    "kind": "qa",
+    "prefix": "住宅、18 层",
+    "points": [
+     {
+      "text": "示例构件应设置示例标识，示例区域内不应设置示例设施。",
+      "cites": [
+       "c1"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 1
+     },
+     {
+      "text": "示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。",
+      "cites": [
+       "c1"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 2
+     },
+     {
+      "text": "示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。",
+      "cites": [
+       "c2"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 3
+     },
+     {
+      "text": "示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。",
+      "cites": [
+       "c3"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 4
+     },
+     {
+      "text": "示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。",
+      "cites": [
+       "c4"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 5
+     },
+     {
+      "text": "示例场所应采取示例措施，示例对象应满足示例要求。",
+      "cites": [
+       "c5"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 6
+     },
+     {
+      "text": "示例构件应设置示例标识，示例区域内不应设置示例设施。",
+      "cites": [
+       "c6"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 7
+     },
+     {
+      "text": "示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。",
+      "cites": [
+       "c7"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 8
+     },
+     {
+      "text": "示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。",
+      "cites": [
+       "c8"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 9
+     }
+    ],
+    "folded_count": 0,
+    "plain": "",
+    "unconfirmed": {
+     "missing": [],
+     "failed": [],
+     "limited_note": false
+    },
+    "reasons": [],
+    "error": false
+   }
+  }
+ },
+ {
+  "case": "项目信息：记录、使用、更新",
+  "request": {
+   "session_id": "a8dc876b107b435a95ee349c6fd77a6d",
+   "message": "楼梯呢"
+  },
+  "response": {
+   "session_id": "a8dc876b107b435a95ee349c6fd77a6d",
+   "turn_id": 20,
+   "turn_index": 2,
+   "original_question": "楼梯呢",
+   "rewritten_question": "18层住宅的楼梯有什么要求？",
+   "tools": [
+    {
+     "name": "regulation_qa",
+     "args": {
+      "lead": "根据你提供的项目条件：",
+      "question": "18层住宅的楼梯有什么要求？"
+     },
+     "status": "ok",
+     "ms": 26032,
+     "mode": "FULL",
+     "stages_ms": {
+      "router": 4866,
+      "retrieval": 1379,
+      "judge": 19784,
+      "audit": 2
+     }
+    }
+   ],
+   "project_info": {
+    "建筑类型": "住宅",
+    "层数": 18
+   },
+   "project_updates": [],
+   "timings": {
+    "agent_ms": 7777,
+    "project_ms": 0,
+    "tool_ms": 26032,
+    "render_ms": 1,
+    "summary_ms": 0,
+    "total_ms": 33819
+   },
+   "tokens": {
+    "agent": 1612,
+    "tool": 13639,
+    "project": 0
+   },
+   "answer": "结合你的项目条件（住宅、18 层）检索\n\n【简要回答】\n\n1. 示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。 [c1]\n\n2. 示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。 [c1]\n\n3. 示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。 [c1]\n\n4. 示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。 [c1]\n\n5. 示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求：1示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级；2示例设备应符合示例规定。 [c2]\n\n6. 示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。 [c3]（所引[c3]为已废止的原强制性条文，见废止提示）\n\n7. 示例通道的示例宽度不应大于示例限值。 [c4]（所引[c4]为已废止的原强制性条文，见废止提示）\n\n8. 示例通道的示例宽度不应大于示例限值。 [c5]（所引[c5]为已废止的原强制性条文，见废止提示）\n\n9. 示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。 [c6]\n\n10. 示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。 [c7]\n\n【废止提示】\n\n- 住宅设计规范 GB 50096-2011 第 6.2.2、6.2.4、6.2.5 条已废止（依据 GB 55038-2025，自 2025-05-01 起）；该强制性条文已废止，新规范中未找到直接对应条文。\n- 住宅设计规范 GB 50096-2011 第 6.3.1、6.3.2、6.3.5 条已废止（依据 GB 55038-2025，自 2025-05-01 起），现行条文为 GB 55038-2025 第 4.2.2 条，结论以现行条文为准。\n- 民用建筑设计统一标准 GB 50352-2019 第 6.8.6 条已废止（依据 GB 55031-2022，自 2023-03-01 起），现行条文为 GB 55031-2022 第 5.3.7 条，结论以现行条文为准。\n\n【规范依据】\n\n[c1]《住宅项目规范》GB 55038-2025，条文 4.2.2\n“示例楼梯梯段净宽不应小于1.10m；：1示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。2示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。3示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。4示例构件应设置示例标识，示例区域内不应设置示例设施。”\n原文定位：D11.C.4.2.2；PDF文件页码：14,15\n\n[c2]《住宅设计规范》GB 50096-2011，条文 6.2.7\n“示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求：1示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级；2示例设备应符合示例规定。”\n原文定位：D12.C.6.2.7\n\n[c3]《住宅设计规范》GB 50096-2011，条文 6.2.2\n“示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。”\n原文定位：D12.C.6.2.2\n\n[c4]《住宅设计规范》GB 50096-2011，条文 6.2.4\n“示例通道的示例宽度不应大于示例限值。”\n原文定位：D12.C.6.2.4\n\n[c5]《住宅设计规范》GB 50096-2011，条文 6.2.5\n“示例通道的示例宽度不应大于示例限值。”\n原文定位：D12.C.6.2.5\n\n[c6]《住宅设计规范》GB 50096-2011，条文 6.3.3\n“示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。”\n原文定位：D12.C.6.3.3\n\n[c7]《民用建筑通用规范》GB 55031-2022，条文 5.3.7\n“示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。”\n原文定位：D08.C.5.3.7；PDF文件页码：15",
+   "answer_mode": "FULL",
+   "route": "DIRECT_RETRIEVAL",
+   "citations": [
+    {
+     "citation_id": "c1",
+     "standard_code": "GB 55038-2025",
+     "standard_name": "住宅项目规范",
+     "clause_id": "4.2.2",
+     "quote": "示例楼梯梯段净宽不应小于1.10m；：1示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。2示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。3示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。4示例构件应设置示例标识，示例区域内不应设置示例设施。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "14,15",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c2",
+     "standard_code": "GB 50096-2011",
+     "standard_name": "住宅设计规范",
+     "clause_id": "6.2.7",
+     "quote": "示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求：1示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级；2示例设备应符合示例规定。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c3",
+     "standard_code": "GB 50096-2011",
+     "standard_name": "住宅设计规范",
+     "clause_id": "6.2.2",
+     "quote": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。",
+     "status": "现行有效",
+     "mandatory": "原强制性条文已废止；依据GB 55038-2025，自2025-05-01起（据所附Word）",
+     "deprecation": {
+      "deprecated": true,
+      "scope": "全条",
+      "basis": "GB 55038-2025",
+      "date": "2025-05-01",
+      "note": "本条原为强制性条文，已由GB 55038-2025自2025-05-01起废止"
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c4",
+     "standard_code": "GB 50096-2011",
+     "standard_name": "住宅设计规范",
+     "clause_id": "6.2.4",
+     "quote": "示例通道的示例宽度不应大于示例限值。",
+     "status": "现行有效",
+     "mandatory": "原强制性条文已废止；依据GB 55038-2025，自2025-05-01起（据所附Word）",
+     "deprecation": {
+      "deprecated": true,
+      "scope": "全条",
+      "basis": "GB 55038-2025",
+      "date": "2025-05-01",
+      "note": "本条原为强制性条文，已由GB 55038-2025自2025-05-01起废止"
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c5",
+     "standard_code": "GB 50096-2011",
+     "standard_name": "住宅设计规范",
+     "clause_id": "6.2.5",
+     "quote": "示例通道的示例宽度不应大于示例限值。",
+     "status": "现行有效",
+     "mandatory": "原强制性条文已废止；依据GB 55038-2025，自2025-05-01起（据所附Word）",
+     "deprecation": {
+      "deprecated": true,
+      "scope": "全条",
+      "basis": "GB 55038-2025",
+      "date": "2025-05-01",
+      "note": "本条原为强制性条文，已由GB 55038-2025自2025-05-01起废止"
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c6",
+     "standard_code": "GB 50096-2011",
+     "standard_name": "住宅设计规范",
+     "clause_id": "6.3.3",
+     "quote": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c7",
+     "standard_code": "GB 55031-2022",
+     "standard_name": "民用建筑通用规范",
+     "clause_id": "5.3.7",
+     "quote": "示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "15",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    }
+   ],
+   "deprecation_notices": [
+    {
+     "standard_code": "GB 50096-2011",
+     "clause_ids": [
+      "6.2.2",
+      "6.2.4",
+      "6.2.5"
+     ],
+     "scope": "全条",
+     "basis": "GB 55038-2025",
+     "date": "2025-05-01",
+     "replacements": [],
+     "no_direct_match": true,
+     "figures": [],
+     "text": "住宅设计规范 GB 50096-2011 第 6.2.2、6.2.4、6.2.5 条已废止（依据 GB 55038-2025，自 2025-05-01 起）；该强制性条文已废止，新规范中未找到直接对应条文。"
+    },
+    {
+     "standard_code": "GB 50096-2011",
+     "clause_ids": [
+      "6.3.1",
+      "6.3.2",
+      "6.3.5"
+     ],
+     "scope": "全条",
+     "basis": "GB 55038-2025",
+     "date": "2025-05-01",
+     "replacements": [
+      {
+       "standard_code": "GB 55038-2025",
+       "standard_name": "住宅项目规范",
+       "clause_id": "4.2.2",
+       "text": "4.2.2示例部位的示例性能不应低于示例等级：\n1示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。\n2示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。\n3示例房间的示例尺寸不应小于示例值\n示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。\n4示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。"
+      }
+     ],
+     "no_direct_match": false,
+     "figures": [],
+     "text": "住宅设计规范 GB 50096-2011 第 6.3.1、6.3.2、6.3.5 条已废止（依据 GB 55038-2025，自 2025-05-01 起），现行条文为 GB 55038-2025 第 4.2.2 条，结论以现行条文为准。"
+    },
+    {
+     "standard_code": "GB 50352-2019",
+     "clause_ids": [
+      "6.8.6"
+     ],
+     "scope": "全条",
+     "basis": "GB 55031-2022",
+     "date": "2023-03-01",
+     "replacements": [
+      {
+       "standard_code": "GB 55031-2022",
+       "standard_name": "民用建筑通用规范",
+       "clause_id": "5.3.7",
+       "text": "5.3.7示例区域内不应设置示例设施\n示例通道的示例宽度不应大于示例限值。"
+      }
+     ],
+     "no_direct_match": false,
+     "figures": [],
+     "text": "民用建筑设计统一标准 GB 50352-2019 第 6.8.6 条已废止（依据 GB 55031-2022，自 2023-03-01 起），现行条文为 GB 55031-2022 第 5.3.7 条，结论以现行条文为准。"
+    }
+   ],
+   "outline": [],
+   "folded_groups": [],
+   "folded_items": [],
+   "clause": null,
+   "search": null,
+   "removed_items": [],
+   "clarification": {
+    "message": "",
+    "missing_information": []
+   },
+   "degraded": [],
+   "prefetch": null,
+   "lead": "",
+   "notice": "",
+   "fallback_from": "",
+   "fallback_error": "",
+   "structured": {
+    "kind": "qa",
+    "prefix": "住宅、18 层",
+    "points": [
+     {
+      "text": "示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。",
+      "cites": [
+       "c1"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 1
+     },
+     {
+      "text": "示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+      "cites": [
+       "c1"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 2
+     },
+     {
+      "text": "示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。",
+      "cites": [
+       "c1"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 3
+     },
+     {
+      "text": "示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。",
+      "cites": [
+       "c1"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 4
+     },
+     {
+      "text": "示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求：1示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级；2示例设备应符合示例规定。",
+      "cites": [
+       "c2"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 5
+     },
+     {
+      "text": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。",
+      "cites": [
+       "c3"
+      ],
+      "abolished_cites": [
+       "c3"
+      ],
+      "pending": [],
+      "no": 6
+     },
+     {
+      "text": "示例通道的示例宽度不应大于示例限值。",
+      "cites": [
+       "c4"
+      ],
+      "abolished_cites": [
+       "c4"
+      ],
+      "pending": [],
+      "no": 7
+     },
+     {
+      "text": "示例通道的示例宽度不应大于示例限值。",
+      "cites": [
+       "c5"
+      ],
+      "abolished_cites": [
+       "c5"
+      ],
+      "pending": [],
+      "no": 8
+     },
+     {
+      "text": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。",
+      "cites": [
+       "c6"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 9
+     },
+     {
+      "text": "示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。",
+      "cites": [
+       "c7"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 10
+     }
+    ],
+    "folded_count": 0,
+    "plain": "",
+    "unconfirmed": {
+     "missing": [],
+     "failed": [],
+     "limited_note": false
+    },
+    "reasons": [],
+    "error": false
+   }
+  }
+ },
+ {
+  "case": "项目信息：记录、使用、更新",
+  "request": {
+   "session_id": "a8dc876b107b435a95ee349c6fd77a6d",
+   "message": "改成9层"
+  },
+  "response": {
+   "session_id": "a8dc876b107b435a95ee349c6fd77a6d",
+   "turn_id": 21,
+   "turn_index": 3,
+   "original_question": "改成9层",
+   "rewritten_question": "改成9层",
+   "tools": [
+    {
+     "name": "regulation_qa",
+     "args": {
+      "question": "改成9层"
+     },
+     "status": "ok",
+     "ms": 5345,
+     "mode": "CLARIFY",
+     "stages_ms": {
+      "router": 5344
+     }
+    }
+   ],
+   "project_info": {
+    "建筑类型": "住宅",
+    "层数": 9
+   },
+   "project_updates": [
+    {
+     "字段": "层数",
+     "原值": 18,
+     "新值": 9
+    }
+   ],
+   "timings": {
+    "agent_ms": 0,
+    "project_ms": 3239,
+    "tool_ms": 5345,
+    "render_ms": 1,
+    "summary_ms": 0,
+    "total_ms": 51583
+   },
+   "tokens": {
+    "agent": 0,
+    "tool": 4221,
+    "project": 526
+   },
+   "answer": "已更新项目信息：层数 18 → 9\n\n【回答】\n\n示例条件已更新，请输入下一条演示问题。",
+   "answer_mode": "CLARIFY",
+   "route": "CLARIFY",
+   "citations": [],
+   "deprecation_notices": [],
+   "outline": [],
+   "folded_groups": [],
+   "folded_items": [],
+   "clause": null,
+   "search": null,
+   "removed_items": [],
+   "clarification": {
+    "message": "示例条件已更新，请指定下一项演示查询主题。",
+    "missing_information": [
+     "演示查询主题"
+    ]
+   },
+   "degraded": [
+    "调度模型调用失败，按规则选择工具：模型接口读取超时（示例文案）"
+   ],
+   "prefetch": null,
+   "lead": "",
+   "notice": "",
+   "fallback_from": "",
+   "fallback_error": "",
+   "structured": {
+    "kind": "qa",
+    "prefix": "",
+    "points": [],
+    "folded_count": 0,
+    "plain": "示例条件已更新，请指定下一项演示查询主题。",
+    "unconfirmed": {
+     "missing": [],
+     "failed": [],
+     "limited_note": false
+    },
+    "reasons": [],
+    "error": false
+   }
+  }
+ },
+ {
+  "case": "项目条件与适用条件不得推断等同（判定 v3）",
+  "request": {
+   "session_id": "b3e326c44c814b6b8b9fdbca164f6f03",
+   "message": "18层住宅的楼梯有什么要求"
+  },
+  "response": {
+   "session_id": "b3e326c44c814b6b8b9fdbca164f6f03",
+   "turn_id": 22,
+   "turn_index": 0,
+   "original_question": "18层住宅的楼梯有什么要求",
+   "rewritten_question": "18层住宅的楼梯有什么要求",
+   "tools": [
+    {
+     "name": "regulation_qa",
+     "args": {
+      "lead": "按18层住宅的条件为你查询：",
+      "question": "18层住宅的楼梯有什么要求"
+     },
+     "agent_rewrite": "18层住宅的楼梯有什么要求？",
+     "prefetch": "hit",
+     "prefetch_wait_ms": 17755,
+     "status": "ok",
+     "ms": 23615,
+     "mode": "LIMITED",
+     "stages_ms": {
+      "router": 3049,
+      "retrieval": 1221,
+      "judge": 19341,
+      "audit": 3
+     }
+    }
+   ],
+   "project_info": {},
+   "project_updates": [],
+   "timings": {
+    "agent_ms": 11396,
+    "project_ms": 5536,
+    "tool_ms": 23615,
+    "render_ms": 0,
+    "summary_ms": 0,
+    "total_ms": 29158
+   },
+   "tokens": {
+    "agent": 1566,
+    "tool": 13996,
+    "project": 475
+   },
+   "answer": "【简要回答】\n\n1. 示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。 [c1]\n\n2. 示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。 [c1]\n\n3. 示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。 [c1]\n\n4. 示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。 [c1]\n\n5. 示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。 [c2]\n\n6. 示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。 [c3]\n\n7. 示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求：1示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级；2示例设备应符合示例规定。 [c4]\n\n8. 示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。 [c5]\n\n9. 示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。 [c6]\n\n10. 示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。 [c7]\n\n另有 5 条相关规定（已折叠，可继续追问）：第 5.3 节 楼梯、走廊（5 条）\n\n【尚无法确认】\n\n当前 Evidence 尚不足以确认：\n- 示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值\n- 示例区域内不应设置示例设施\n\n【废止提示】\n\n- 住宅设计规范 GB 50096-2011 第 6.3.1、6.3.2、6.3.5 条已废止（依据 GB 55038-2025，自 2025-05-01 起），现行条文为 GB 55038-2025 第 4.2.2 条，结论以现行条文为准。\n- 民用建筑设计统一标准 GB 50352-2019 第 6.8.6 条已废止（依据 GB 55031-2022，自 2023-03-01 起），现行条文为 GB 55031-2022 第 5.3.7 条，结论以现行条文为准。\n\n【规范依据】\n\n[c1]《住宅项目规范》GB 55038-2025，条文 4.2.2\n“示例楼梯梯段净宽不应小于1.10m；：1示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。2示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。3示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。4示例构件应设置示例标识，示例区域内不应设置示例设施。”\n原文定位：D11.C.4.2.2；PDF文件页码：14,15\n\n[c2]《住宅设计规范》GB 50096-2011，条文 6.3.3\n“示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。”\n原文定位：D12.C.6.3.3\n\n[c3]《住宅项目规范》GB 55038-2025，条文 4.2.9\n“示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。”\n原文定位：D11.C.4.2.9；PDF文件页码：16\n\n[c4]《住宅设计规范》GB 50096-2011，条文 6.2.7\n“示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求：1示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级；2示例设备应符合示例规定。”\n原文定位：D12.C.6.2.7\n\n[c5]《民用建筑通用规范》GB 55031-2022，条文 5.3.2\n“示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。”\n原文定位：D08.C.5.3.2；PDF文件页码：14\n\n[c6]《民用建筑通用规范》GB 55031-2022，条文 5.3.4\n“示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。”\n原文定位：D08.C.5.3.4；PDF文件页码：15\n\n[c7]《民用建筑通用规范》GB 55031-2022，条文 5.3.5\n“示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。”\n原文定位：D08.C.5.3.5；PDF文件页码：15",
+   "answer_mode": "LIMITED",
+   "route": "DIRECT_RETRIEVAL",
+   "citations": [
+    {
+     "citation_id": "c1",
+     "standard_code": "GB 55038-2025",
+     "standard_name": "住宅项目规范",
+     "clause_id": "4.2.2",
+     "quote": "示例楼梯梯段净宽不应小于1.10m；：1示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。2示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。3示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。4示例构件应设置示例标识，示例区域内不应设置示例设施。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "14,15",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c2",
+     "standard_code": "GB 50096-2011",
+     "standard_name": "住宅设计规范",
+     "clause_id": "6.3.3",
+     "quote": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c3",
+     "standard_code": "GB 55038-2025",
+     "standard_name": "住宅项目规范",
+     "clause_id": "4.2.9",
+     "quote": "示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "16",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c4",
+     "standard_code": "GB 50096-2011",
+     "standard_name": "住宅设计规范",
+     "clause_id": "6.2.7",
+     "quote": "示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求：1示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级；2示例设备应符合示例规定。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c5",
+     "standard_code": "GB 55031-2022",
+     "standard_name": "民用建筑通用规范",
+     "clause_id": "5.3.2",
+     "quote": "示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "14",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c6",
+     "standard_code": "GB 55031-2022",
+     "standard_name": "民用建筑通用规范",
+     "clause_id": "5.3.4",
+     "quote": "示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "15",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c7",
+     "standard_code": "GB 55031-2022",
+     "standard_name": "民用建筑通用规范",
+     "clause_id": "5.3.5",
+     "quote": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "15",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c8",
+     "standard_code": "GB 55031-2022",
+     "standard_name": "民用建筑通用规范",
+     "clause_id": "5.3.6",
+     "quote": "示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "15",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c9",
+     "standard_code": "GB 55031-2022",
+     "standard_name": "民用建筑通用规范",
+     "clause_id": "5.3.7",
+     "quote": "示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "15",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c10",
+     "standard_code": "GB 55031-2022",
+     "standard_name": "民用建筑通用规范",
+     "clause_id": "5.3.8",
+     "quote": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "15",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c11",
+     "standard_code": "GB 55031-2022",
+     "standard_name": "民用建筑通用规范",
+     "clause_id": "5.3.9",
+     "quote": "示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [
+      "GB55031-2022/图表/D08.C.5.3.9_1.png"
+     ],
+     "related_appendices": [],
+     "page": "15",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [
+      "/figures/GB55031-2022/图表/D08.C.5.3.9_1.png"
+     ],
+     "figure_info": [
+      {
+       "path": "GB55031-2022/图表/D08.C.5.3.9_1.png",
+       "owner_clause": "5.3.9",
+       "owner_source": "data",
+       "abolished_no_match": false,
+       "url": "/figures/GB55031-2022/图表/D08.C.5.3.9_1.png"
+      }
+     ]
+    },
+    {
+     "citation_id": "c12",
+     "standard_code": "GB 55031-2022",
+     "standard_name": "民用建筑通用规范",
+     "clause_id": "5.3.10",
+     "quote": "示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "15",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    }
+   ],
+   "deprecation_notices": [
+    {
+     "standard_code": "GB 50096-2011",
+     "clause_ids": [
+      "6.3.1",
+      "6.3.2",
+      "6.3.5"
+     ],
+     "scope": "全条",
+     "basis": "GB 55038-2025",
+     "date": "2025-05-01",
+     "replacements": [
+      {
+       "standard_code": "GB 55038-2025",
+       "standard_name": "住宅项目规范",
+       "clause_id": "4.2.2",
+       "text": "4.2.2示例部位的示例性能不应低于示例等级：\n1示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。\n2示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。\n3示例房间的示例尺寸不应小于示例值\n示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。\n4示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。"
+      }
+     ],
+     "no_direct_match": false,
+     "figures": [],
+     "text": "住宅设计规范 GB 50096-2011 第 6.3.1、6.3.2、6.3.5 条已废止（依据 GB 55038-2025，自 2025-05-01 起），现行条文为 GB 55038-2025 第 4.2.2 条，结论以现行条文为准。"
+    },
+    {
+     "standard_code": "GB 50352-2019",
+     "clause_ids": [
+      "6.8.6"
+     ],
+     "scope": "全条",
+     "basis": "GB 55031-2022",
+     "date": "2023-03-01",
+     "replacements": [
+      {
+       "standard_code": "GB 55031-2022",
+       "standard_name": "民用建筑通用规范",
+       "clause_id": "5.3.7",
+       "text": "5.3.7示例区域内不应设置示例设施\n示例通道的示例宽度不应大于示例限值。"
+      }
+     ],
+     "no_direct_match": false,
+     "figures": [],
+     "text": "民用建筑设计统一标准 GB 50352-2019 第 6.8.6 条已废止（依据 GB 55031-2022，自 2023-03-01 起），现行条文为 GB 55031-2022 第 5.3.7 条，结论以现行条文为准。"
+    }
+   ],
+   "outline": [],
+   "folded_groups": [
+    {
+     "standard_code": "GB 55031-2022",
+     "standard_name": "民用建筑通用规范",
+     "section": "5.3",
+     "title": "楼梯、走廊",
+     "count": 5,
+     "item_ids": [
+      "a11",
+      "a12",
+      "a13",
+      "a14",
+      "a15"
+     ]
+    }
+   ],
+   "folded_items": [
+    {
+     "item_id": "a11",
+     "text": "示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。",
+     "citation_ids": [
+      "c8"
+     ],
+     "pending": [],
+     "section": "5.3 楼梯、走廊",
+     "standard_code": "GB 55031-2022"
+    },
+    {
+     "item_id": "a12",
+     "text": "示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。",
+     "citation_ids": [
+      "c9"
+     ],
+     "pending": [],
+     "section": "5.3 楼梯、走廊",
+     "standard_code": "GB 55031-2022"
+    },
+    {
+     "item_id": "a13",
+     "text": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+     "citation_ids": [
+      "c10"
+     ],
+     "pending": [],
+     "section": "5.3 楼梯、走廊",
+     "standard_code": "GB 55031-2022"
+    },
+    {
+     "item_id": "a14",
+     "text": "示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。",
+     "citation_ids": [
+      "c11"
+     ],
+     "pending": [],
+     "section": "5.3 楼梯、走廊",
+     "standard_code": "GB 55031-2022"
+    },
+    {
+     "item_id": "a15",
+     "text": "示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。",
+     "citation_ids": [
+      "c12"
+     ],
+     "pending": [],
+     "section": "5.3 楼梯、走廊",
+     "standard_code": "GB 55031-2022"
+    }
+   ],
+   "clause": null,
+   "search": null,
+   "removed_items": [],
+   "clarification": {
+    "message": "",
+    "missing_information": []
+   },
+   "degraded": [],
+   "prefetch": "hit",
+   "lead": "",
+   "notice": "",
+   "fallback_from": "",
+   "fallback_error": "",
+   "structured": {
+    "kind": "qa",
+    "prefix": "",
+    "points": [
+     {
+      "text": "示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。",
+      "cites": [
+       "c1"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 1
+     },
+     {
+      "text": "示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+      "cites": [
+       "c1"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 2
+     },
+     {
+      "text": "示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。",
+      "cites": [
+       "c1"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 3
+     },
+     {
+      "text": "示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。",
+      "cites": [
+       "c1"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 4
+     },
+     {
+      "text": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。",
+      "cites": [
+       "c2"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 5
+     },
+     {
+      "text": "示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。",
+      "cites": [
+       "c3"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 6
+     },
+     {
+      "text": "示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求：1示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级；2示例设备应符合示例规定。",
+      "cites": [
+       "c4"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 7
+     },
+     {
+      "text": "示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。",
+      "cites": [
+       "c5"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 8
+     },
+     {
+      "text": "示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。",
+      "cites": [
+       "c6"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 9
+     },
+     {
+      "text": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。",
+      "cites": [
+       "c7"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 10
+     }
+    ],
+    "folded_count": 5,
+    "plain": "",
+    "unconfirmed": {
+     "missing": [
+      "示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值",
+      "示例区域内不应设置示例设施"
+     ],
+     "failed": [],
+     "limited_note": false
+    },
+    "reasons": [],
+    "error": false
+   }
+  }
+ },
+ {
+  "case": "条文号查询",
+  "request": {
+   "session_id": "83e94b72eb4c448ea8f801975ac7bddf",
+   "message": "帮我查一下GB 50096第6.3.2条"
+  },
+  "response": {
+   "session_id": "83e94b72eb4c448ea8f801975ac7bddf",
+   "turn_id": 23,
+   "turn_index": 0,
+   "original_question": "帮我查一下GB 50096第6.3.2条",
+   "rewritten_question": "GB 50096 第 6.3.2 条",
+   "tools": [
+    {
+     "name": "get_clause",
+     "args": {
+      "clause_id": "6.3.2",
+      "standard": "GB 50096"
+     },
+     "status": "ok",
+     "ms": 0,
+     "mode": "GET_CLAUSE",
+     "stages_ms": {}
+    }
+   ],
+   "project_info": {},
+   "project_updates": [],
+   "timings": {
+    "agent_ms": 5601,
+    "project_ms": 3730,
+    "tool_ms": 0,
+    "render_ms": 0,
+    "summary_ms": 0,
+    "total_ms": 5615
+   },
+   "tokens": {
+    "agent": 1419,
+    "tool": 0,
+    "project": 462
+   },
+   "answer": "【条文查询】住宅设计规范（GB 50096-2011）第 6.3.2 条\n注意：本条原为强制性条文，已由GB 55038-2025自2025-05-01起废止\n\n“6.3.2示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识\n示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施\n示例值示例。”\n\n规范状态：现行有效；强制性：原强制性条文已废止；依据GB 55038-2025，自2025-05-01起（据所附Word）\n\n【废止提示】\n\n- 本条原强制性条文已由 GB 55038-2025 自 2025-05-01 起废止，现行条文为 GB 55038-2025 第 4.2.2 条，结论以现行条文为准。\n\n现行条文：住宅项目规范（GB 55038-2025）第 4.2.2 条\n“4.2.2示例部位的示例性能不应低于示例等级：\n1示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。\n2示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。\n3示例房间的示例尺寸不应小于示例值\n示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。\n4示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。”",
+   "answer_mode": "GET_CLAUSE",
+   "route": "",
+   "citations": [],
+   "deprecation_notices": [],
+   "outline": [],
+   "folded_groups": [],
+   "folded_items": [],
+   "clause": {
+    "status": "找到",
+    "message": "本条原为强制性条文，已由GB 55038-2025自2025-05-01起废止",
+    "standard_name": "住宅设计规范",
+    "standard_code": "GB 50096-2011",
+    "standard_status": "现行有效",
+    "clause_id": "6.3.2",
+    "record_id": "D12.C.6.3.2",
+    "text": "6.3.2示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识\n示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施\n示例值示例。",
+    "page": "",
+    "page_note": "页码来自非官方版本，不显示",
+    "mandatory": "原强制性条文已废止；依据GB 55038-2025，自2025-05-01起（据所附Word）",
+    "deprecation": {
+     "deprecated": true,
+     "scope": "全条",
+     "basis": "GB 55038-2025",
+     "date": "2025-05-01",
+     "note": "本条原为强制性条文，已由GB 55038-2025自2025-05-01起废止"
+    },
+    "replacements": [
+     {
+      "standard_code": "GB 55038-2025",
+      "standard_name": "住宅项目规范",
+      "clause_id": "4.2.2",
+      "text": "4.2.2示例部位的示例性能不应低于示例等级：\n1示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。\n2示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。\n3示例房间的示例尺寸不应小于示例值\n示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。\n4示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。"
+     }
+    ],
+    "replacement_note": "",
+    "figures": [],
+    "related_appendices": [],
+    "figure_urls": [],
+    "figure_info": []
+   },
+   "search": null,
+   "removed_items": [],
+   "degraded": [],
+   "prefetch": "miss",
+   "lead": "",
+   "notice": "",
+   "fallback_from": "",
+   "fallback_error": "",
+   "structured": null
+  }
+ },
+ {
+  "case": "只要条文列表",
+  "request": {
+   "session_id": "78b0a468d0b74b5ba0eb4062cefc9b52",
+   "message": "列出消防电梯前室相关的条文，只要条文列表"
+  },
+  "response": {
+   "session_id": "78b0a468d0b74b5ba0eb4062cefc9b52",
+   "turn_id": 24,
+   "turn_index": 0,
+   "original_question": "列出消防电梯前室相关的条文，只要条文列表",
+   "rewritten_question": "消防电梯前室相关的条文",
+   "tools": [
+    {
+     "name": "search_clauses",
+     "args": {
+      "query": "消防电梯前室相关的条文",
+      "top_k": 10
+     },
+     "status": "ok",
+     "ms": 1214,
+     "mode": "SEARCH",
+     "stages_ms": {}
+    }
+   ],
+   "project_info": {},
+   "project_updates": [],
+   "timings": {
+    "agent_ms": 12684,
+    "project_ms": 0,
+    "tool_ms": 1214,
+    "render_ms": 0,
+    "summary_ms": 0,
+    "total_ms": 13909
+   },
+   "tokens": {
+    "agent": 1410,
+    "tool": 0,
+    "project": 0
+   },
+   "answer": "【相关条文】（只列出检索到的条文原文，不作结论）\n\n1. 建筑防火通用规范（GB 55037-2022）第 2.2.8 条\n“2.2.8消防电梯的前室应符合下列规定：示例构件应设置示例标识\n示例区域内不应设置示例设施\n示例通道的示例宽度不应大于示例限值：\n1示例设备应符合示例规定\n示例部位的示例性能不应低于示例等级。\n2示例场所应采取示例措施，示例对象应满足示例要求\n示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。\n3示例房间的示例尺寸不应小于示例值\n示例构件应设置示例标识，示例区域内不应设置示例设施\n示例区域内不应设置示例设施\n示例通道的示例宽度不应大于示例限值。”\n\n2. 建筑防火通用规范（GB 55037-2022）第 7.1.13 条\n“7.1.13示例通道的示例宽度不应大于示例限值\n示例设备应符合示例规定。”\n\n3. 建筑防火通用规范（GB 55037-2022）第 2.2.10 条\n“2.2.10示例部位的示例性能不应低于示例等级：\n1示例场所应采取示例措施；\n2示例对象应满足示例要求;\n3示例房间的示例尺寸不应小于示例值\n示例构件应设置示例标识；\n4示例区域内不应设置示例设施\n示例通道的示例宽度不应大于示例限值；\n5示例设备应符合示例规定；\n6示例部位的示例性能不应低于示例等级\n示例值示例。”\n\n4. 建筑防火通用规范（GB 55037-2022）第 2.2.9 条\n“2.2.9示例区域内不应设置示例设施\n示例通道的示例宽度不应大于示例限值\n示例设备应符合示例规定，示例部位的示例性能不应低于示例等级\n示例部位的示例性能不应低于示例等级。”\n\n5. 建筑防火通用规范（GB 55037-2022）第 2.2.6 条\n“2.2.6示例设备应符合示例规定\n示例部位的示例性能不应低于示例等级，\n示例场所应采取示例措施：\n1示例对象应满足示例要求；\n2示例房间的示例尺寸不应小于示例值\n示例构件应设置示例标识；\n3示例区域内不应设置示例设施\n示例；\n4示例设备应符合示例规定；\n5示例部位的示例性能不应低于示例等级；\n6示例场所应采取示例措施，示例对象应满足示例要求\n示例对象应满足示例要求。”\n\n6. 民用建筑通用规范（GB 55031-2022）第 5.4.2 条\n“5.4.2示例场所应采取示例措施：\n1示例对象应满足示例要求\n示例值示；\n2示例构件应设置示例标识；\n3示例区域内不应设置示例设施\n示例通道的示例宽度不应大于示例限值；\n4示例设备应符合示例规定\n示例部位的示例性能不应低于示例等级。”",
+   "answer_mode": "SEARCH",
+   "route": "",
+   "citations": [],
+   "deprecation_notices": [],
+   "outline": [],
+   "folded_groups": [],
+   "folded_items": [],
+   "clause": null,
+   "search": {
+    "query": "消防电梯前室相关的条文",
+    "results": [
+     {
+      "standard_name": "建筑防火通用规范",
+      "standard_code": "GB 55037-2022",
+      "clause_id": "2.2.8",
+      "record_id": "D03.C.2.2.8",
+      "text": "2.2.8消防电梯的前室应符合下列规定：示例构件应设置示例标识\n示例区域内不应设置示例设施\n示例通道的示例宽度不应大于示例限值：\n1示例设备应符合示例规定\n示例部位的示例性能不应低于示例等级。\n2示例场所应采取示例措施，示例对象应满足示例要求\n示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。\n3示例房间的示例尺寸不应小于示例值\n示例构件应设置示例标识，示例区域内不应设置示例设施\n示例区域内不应设置示例设施\n示例通道的示例宽度不应大于示例限值。",
+      "score": 0.9583,
+      "standard_status": "现行有效",
+      "mandatory": "全部条文强制（据所附Word）",
+      "deprecation": {
+       "deprecated": false,
+       "scope": "",
+       "basis": "",
+       "date": "",
+       "note": ""
+      },
+      "page": "10",
+      "figures": [],
+      "figure_info": []
+     },
+     {
+      "standard_name": "建筑防火通用规范",
+      "standard_code": "GB 55037-2022",
+      "clause_id": "7.1.13",
+      "record_id": "D03.C.7.1.13",
+      "text": "7.1.13示例通道的示例宽度不应大于示例限值\n示例设备应符合示例规定。",
+      "score": 0.8638,
+      "standard_status": "现行有效",
+      "mandatory": "全部条文强制（据所附Word）",
+      "deprecation": {
+       "deprecated": false,
+       "scope": "",
+       "basis": "",
+       "date": "",
+       "note": ""
+      },
+      "page": "40",
+      "figures": [],
+      "figure_info": []
+     },
+     {
+      "standard_name": "建筑防火通用规范",
+      "standard_code": "GB 55037-2022",
+      "clause_id": "2.2.10",
+      "record_id": "D03.C.2.2.10",
+      "text": "2.2.10示例部位的示例性能不应低于示例等级：\n1示例场所应采取示例措施；\n2示例对象应满足示例要求;\n3示例房间的示例尺寸不应小于示例值\n示例构件应设置示例标识；\n4示例区域内不应设置示例设施\n示例通道的示例宽度不应大于示例限值；\n5示例设备应符合示例规定；\n6示例部位的示例性能不应低于示例等级\n示例值示例。",
+      "score": 0.6944,
+      "standard_status": "现行有效",
+      "mandatory": "全部条文强制（据所附Word）",
+      "deprecation": {
+       "deprecated": false,
+       "scope": "",
+       "basis": "",
+       "date": "",
+       "note": ""
+      },
+      "page": "10,11",
+      "figures": [],
+      "figure_info": []
+     },
+     {
+      "standard_name": "建筑防火通用规范",
+      "standard_code": "GB 55037-2022",
+      "clause_id": "2.2.9",
+      "record_id": "D03.C.2.2.9",
+      "text": "2.2.9示例区域内不应设置示例设施\n示例通道的示例宽度不应大于示例限值\n示例设备应符合示例规定，示例部位的示例性能不应低于示例等级\n示例部位的示例性能不应低于示例等级。",
+      "score": 0.6779,
+      "standard_status": "现行有效",
+      "mandatory": "全部条文强制（据所附Word）",
+      "deprecation": {
+       "deprecated": false,
+       "scope": "",
+       "basis": "",
+       "date": "",
+       "note": ""
+      },
+      "page": "10",
+      "figures": [],
+      "figure_info": []
+     },
+     {
+      "standard_name": "建筑防火通用规范",
+      "standard_code": "GB 55037-2022",
+      "clause_id": "2.2.6",
+      "record_id": "D03.C.2.2.6",
+      "text": "2.2.6示例设备应符合示例规定\n示例部位的示例性能不应低于示例等级，\n示例场所应采取示例措施：\n1示例对象应满足示例要求；\n2示例房间的示例尺寸不应小于示例值\n示例构件应设置示例标识；\n3示例区域内不应设置示例设施\n示例；\n4示例设备应符合示例规定；\n5示例部位的示例性能不应低于示例等级；\n6示例场所应采取示例措施，示例对象应满足示例要求\n示例对象应满足示例要求。",
+      "score": 0.5979,
+      "standard_status": "现行有效",
+      "mandatory": "全部条文强制（据所附Word）",
+      "deprecation": {
+       "deprecated": false,
+       "scope": "",
+       "basis": "",
+       "date": "",
+       "note": ""
+      },
+      "page": "9,10",
+      "figures": [],
+      "figure_info": []
+     },
+     {
+      "standard_name": "民用建筑通用规范",
+      "standard_code": "GB 55031-2022",
+      "clause_id": "5.4.2",
+      "record_id": "D08.C.5.4.2",
+      "text": "5.4.2示例场所应采取示例措施：\n1示例对象应满足示例要求\n示例值示；\n2示例构件应设置示例标识；\n3示例区域内不应设置示例设施\n示例通道的示例宽度不应大于示例限值；\n4示例设备应符合示例规定\n示例部位的示例性能不应低于示例等级。",
+      "score": 0.479,
+      "standard_status": "现行有效",
+      "mandatory": "全部条文强制（据所附Word）",
+      "deprecation": {
+       "deprecated": false,
+       "scope": "",
+       "basis": "",
+       "date": "",
+       "note": ""
+      },
+      "page": "16",
+      "figures": [],
+      "figure_info": []
+     }
+    ],
+    "filtered": []
+   },
+   "removed_items": [],
+   "degraded": [],
+   "prefetch": "miss",
+   "lead": "",
+   "notice": "",
+   "fallback_from": "",
+   "fallback_error": "",
+   "structured": null
+  }
+ },
+ {
+  "case": "闲聊",
+  "request": {
+   "session_id": "2f613358ab3040f0b8d96afdbc549ede",
+   "message": "你好，你是谁？"
+  },
+  "response": {
+   "session_id": "2f613358ab3040f0b8d96afdbc549ede",
+   "turn_id": 25,
+   "turn_index": 0,
+   "original_question": "你好，你是谁？",
+   "rewritten_question": "",
+   "tools": [],
+   "project_info": {},
+   "project_updates": [],
+   "timings": {
+    "agent_ms": 10464,
+    "project_ms": 0,
+    "tool_ms": 0,
+    "render_ms": 0,
+    "summary_ms": 0,
+    "total_ms": 10473
+   },
+   "tokens": {
+    "agent": 1440,
+    "tool": 0,
+    "project": 0
+   },
+   "answer": "我是建筑规范智能检索助手，此处展示虚构的问答交互示例。",
+   "answer_mode": "CHAT",
+   "route": "",
+   "citations": [],
+   "deprecation_notices": [],
+   "outline": [],
+   "folded_groups": [],
+   "folded_items": [],
+   "clause": null,
+   "search": null,
+   "removed_items": [],
+   "degraded": [],
+   "prefetch": "miss",
+   "lead": "",
+   "notice": "",
+   "fallback_from": "",
+   "fallback_error": "",
+   "structured": {
+    "kind": "chat",
+    "text": "我是建筑规范智能检索助手，此处展示虚构的问答交互示例。"
+   }
+  }
+ },
+ {
+  "case": "要点超过 10 条折叠",
+  "request": {
+   "session_id": "73239a97c2184e7d91b1830983b8948e",
+   "message": "数据中心的供电电源有什么要求"
+  },
+  "response": {
+   "session_id": "73239a97c2184e7d91b1830983b8948e",
+   "turn_id": 26,
+   "turn_index": 0,
+   "original_question": "数据中心的供电电源有什么要求",
+   "rewritten_question": "数据中心的供电电源有什么要求",
+   "tools": [
+    {
+     "name": "regulation_qa",
+     "args": {
+      "question": "数据中心的供电电源有什么要求"
+     },
+     "prefetch": "hit",
+     "prefetch_wait_ms": 12257,
+     "status": "ok",
+     "ms": 27843,
+     "mode": "FULL",
+     "stages_ms": {
+      "router": 3385,
+      "retrieval": 1284,
+      "judge": 23169,
+      "audit": 5
+     }
+    }
+   ],
+   "project_info": {},
+   "project_updates": [],
+   "timings": {
+    "agent_ms": 15586,
+    "project_ms": 0,
+    "tool_ms": 27843,
+    "render_ms": 1,
+    "summary_ms": 0,
+    "total_ms": 27852
+   },
+   "tokens": {
+    "agent": 1491,
+    "tool": 9866,
+    "project": 0
+   },
+   "answer": "【简要回答】\n\n1. 示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。 [c1]\n\n2. 示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。 [c2]\n\n3. 示例区域内不应设置示例设施。 [c3]\n\n4. 示例区域内不应设置示例设施。 [c4]\n\n5. 示例构件应设置示例标识，示例区域内不应设置示例设施。 [c5]\n\n6. 示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。 [c6]\n\n7. 示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。 [c7]\n\n8. 示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。 [c8]\n\n9. 示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。 [c9]\n\n10. 示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。 [c10]\n\n另有 11 条相关规定（已折叠，可继续追问）：第 8.1 节 供配电（10 条）、第 3.2 节 性能要求（1 条）\n\n【规范依据】\n\n[c1]《数据中心设计规范》GB 50174-2017，条文 8.1.1\n“示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。”\n原文定位：D04.C.8.1.1；PDF文件页码：28\n相关要求见附录A（附录截图 11 张：GB50174-2017/图表/D04.APPENDIX.P046_1.png 等）\n\n[c2]《数据中心设计规范》GB 50174-2017，条文 8.1.2\n“示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。”\n原文定位：D04.C.8.1.2；PDF文件页码：28\n相关要求见附录A（附录截图 11 张：GB50174-2017/图表/D04.APPENDIX.P046_1.png 等）\n\n[c3]《数据中心设计规范》GB 50174-2017，条文 8.1.3\n“示例区域内不应设置示例设施。”\n原文定位：D04.C.8.1.3；PDF文件页码：28\n\n[c4]《数据中心设计规范》GB 50174-2017，条文 8.1.4\n“示例区域内不应设置示例设施。”\n原文定位：D04.C.8.1.4；PDF文件页码：28\n\n[c5]《数据中心设计规范》GB 50174-2017，条文 8.1.5\n“示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。”\n原文定位：D04.C.8.1.5；PDF文件页码：28\n\n[c6]《数据中心设计规范》GB 50174-2017，条文 8.1.6\n“示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。”\n原文定位：D04.C.8.1.6；PDF文件页码：28\n\n[c7]《数据中心设计规范》GB 50174-2017，条文 8.1.7\n“示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。”\n原文定位：D04.C.8.1.7；PDF文件页码：28\n附图：GB50174-2017/图表/D04.C.8.1.7_1.png\n\n[c8]《数据中心设计规范》GB 50174-2017，条文 8.1.8\n“示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。”\n原文定位：D04.C.8.1.8；PDF文件页码：28\n\n[c9]《数据中心设计规范》GB 50174-2017，条文 8.1.9\n“示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。”\n原文定位：D04.C.8.1.9；PDF文件页码：29\n\n[c10]《数据中心设计规范》GB 50174-2017，条文 8.1.10\n“示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。”\n原文定位：D04.C.8.1.10；PDF文件页码：29",
+   "answer_mode": "FULL",
+   "route": "DIRECT_RETRIEVAL",
+   "citations": [
+    {
+     "citation_id": "c1",
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "clause_id": "8.1.1",
+     "quote": "示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [
+      {
+       "appendix": "附录A",
+       "note": "相关要求见附录A",
+       "figures": [
+        "GB50174-2017/图表/D04.APPENDIX.P046_1.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_2.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_3.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_4.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_5.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_6.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_7.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_8.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_9.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_10.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_11.png"
+       ],
+       "figure_urls": [
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_1.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_2.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_3.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_4.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_5.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_6.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_7.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_8.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_9.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_10.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_11.png"
+       ]
+      }
+     ],
+     "page": "28",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c2",
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "clause_id": "8.1.2",
+     "quote": "示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [
+      {
+       "appendix": "附录A",
+       "note": "相关要求见附录A",
+       "figures": [
+        "GB50174-2017/图表/D04.APPENDIX.P046_1.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_2.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_3.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_4.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_5.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_6.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_7.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_8.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_9.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_10.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_11.png"
+       ],
+       "figure_urls": [
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_1.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_2.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_3.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_4.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_5.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_6.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_7.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_8.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_9.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_10.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_11.png"
+       ]
+      }
+     ],
+     "page": "28",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c3",
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "clause_id": "8.1.3",
+     "quote": "示例区域内不应设置示例设施。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "28",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c4",
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "clause_id": "8.1.4",
+     "quote": "示例区域内不应设置示例设施。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "28",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c5",
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "clause_id": "8.1.5",
+     "quote": "示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "28",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c6",
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "clause_id": "8.1.6",
+     "quote": "示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "28",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c7",
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "clause_id": "8.1.7",
+     "quote": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [
+      "GB50174-2017/图表/D04.C.8.1.7_1.png"
+     ],
+     "related_appendices": [],
+     "page": "28",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [
+      "/figures/GB50174-2017/图表/D04.C.8.1.7_1.png"
+     ],
+     "figure_info": [
+      {
+       "path": "GB50174-2017/图表/D04.C.8.1.7_1.png",
+       "owner_clause": "8.1.7",
+       "owner_source": "data",
+       "abolished_no_match": false,
+       "url": "/figures/GB50174-2017/图表/D04.C.8.1.7_1.png"
+      }
+     ]
+    },
+    {
+     "citation_id": "c8",
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "clause_id": "8.1.8",
+     "quote": "示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "28",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c9",
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "clause_id": "8.1.9",
+     "quote": "示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "29",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c10",
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "clause_id": "8.1.10",
+     "quote": "示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "29",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c11",
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "clause_id": "8.1.11",
+     "quote": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "29",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c12",
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "clause_id": "8.1.12",
+     "quote": "示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "29",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c13",
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "clause_id": "8.1.13",
+     "quote": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "29",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c14",
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "clause_id": "8.1.14",
+     "quote": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "29",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c15",
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "clause_id": "8.1.15",
+     "quote": "示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [
+      {
+       "appendix": "附录A",
+       "note": "相关要求见附录A",
+       "figures": [
+        "GB50174-2017/图表/D04.APPENDIX.P046_1.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_2.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_3.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_4.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_5.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_6.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_7.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_8.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_9.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_10.png",
+        "GB50174-2017/图表/D04.APPENDIX.P046_11.png"
+       ],
+       "figure_urls": [
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_1.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_2.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_3.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_4.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_5.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_6.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_7.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_8.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_9.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_10.png",
+        "/figures/GB50174-2017/图表/D04.APPENDIX.P046_11.png"
+       ]
+      }
+     ],
+     "page": "29",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c16",
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "clause_id": "8.1.16",
+     "quote": "示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "29",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c17",
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "clause_id": "8.1.17",
+     "quote": "示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "29",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c18",
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "clause_id": "8.1.18",
+     "quote": "示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "29,30",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c19",
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "clause_id": "8.1.19",
+     "quote": "示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "30",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c20",
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "clause_id": "8.1.20",
+     "quote": "示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "30",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c21",
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "clause_id": "3.2.2",
+     "quote": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级：1示例设备应符合示例规定；2示例部位的示例性能不应低于示例等级；3示例场所应采取示例措施；4示例对象应满足示例要求；5示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "15,16",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    }
+   ],
+   "deprecation_notices": [],
+   "outline": [],
+   "folded_groups": [
+    {
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "section": "8.1",
+     "title": "供配电",
+     "count": 10,
+     "item_ids": [
+      "a11",
+      "a12",
+      "a13",
+      "a14",
+      "a15",
+      "a16",
+      "a17",
+      "a18",
+      "a19",
+      "a20"
+     ]
+    },
+    {
+     "standard_code": "GB 50174-2017",
+     "standard_name": "数据中心设计规范",
+     "section": "3.2",
+     "title": "性能要求",
+     "count": 1,
+     "item_ids": [
+      "a21"
+     ]
+    }
+   ],
+   "folded_items": [
+    {
+     "item_id": "a11",
+     "text": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+     "citation_ids": [
+      "c11"
+     ],
+     "pending": [],
+     "section": "8.1 供配电",
+     "standard_code": "GB 50174-2017"
+    },
+    {
+     "item_id": "a12",
+     "text": "示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。",
+     "citation_ids": [
+      "c12"
+     ],
+     "pending": [],
+     "section": "8.1 供配电",
+     "standard_code": "GB 50174-2017"
+    },
+    {
+     "item_id": "a13",
+     "text": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+     "citation_ids": [
+      "c13"
+     ],
+     "pending": [],
+     "section": "8.1 供配电",
+     "standard_code": "GB 50174-2017"
+    },
+    {
+     "item_id": "a14",
+     "text": "示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施。",
+     "citation_ids": [
+      "c14"
+     ],
+     "pending": [],
+     "section": "8.1 供配电",
+     "standard_code": "GB 50174-2017"
+    },
+    {
+     "item_id": "a15",
+     "text": "示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+     "citation_ids": [
+      "c15"
+     ],
+     "pending": [],
+     "section": "8.1 供配电",
+     "standard_code": "GB 50174-2017"
+    },
+    {
+     "item_id": "a16",
+     "text": "示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。",
+     "citation_ids": [
+      "c16"
+     ],
+     "pending": [],
+     "section": "8.1 供配电",
+     "standard_code": "GB 50174-2017"
+    },
+    {
+     "item_id": "a17",
+     "text": "示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。",
+     "citation_ids": [
+      "c17"
+     ],
+     "pending": [],
+     "section": "8.1 供配电",
+     "standard_code": "GB 50174-2017"
+    },
+    {
+     "item_id": "a18",
+     "text": "示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。",
+     "citation_ids": [
+      "c18"
+     ],
+     "pending": [],
+     "section": "8.1 供配电",
+     "standard_code": "GB 50174-2017"
+    },
+    {
+     "item_id": "a19",
+     "text": "示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。",
+     "citation_ids": [
+      "c19"
+     ],
+     "pending": [],
+     "section": "8.1 供配电",
+     "standard_code": "GB 50174-2017"
+    },
+    {
+     "item_id": "a20",
+     "text": "示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。",
+     "citation_ids": [
+      "c20"
+     ],
+     "pending": [],
+     "section": "8.1 供配电",
+     "standard_code": "GB 50174-2017"
+    },
+    {
+     "item_id": "a21",
+     "text": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。",
+     "citation_ids": [
+      "c21"
+     ],
+     "pending": [],
+     "section": "3.2 性能要求",
+     "standard_code": "GB 50174-2017"
+    }
+   ],
+   "clause": null,
+   "search": null,
+   "removed_items": [],
+   "clarification": {
+    "message": "",
+    "missing_information": []
+   },
+   "degraded": [],
+   "prefetch": "hit",
+   "lead": "",
+   "notice": "",
+   "fallback_from": "",
+   "fallback_error": "",
+   "structured": {
+    "kind": "qa",
+    "prefix": "",
+    "points": [
+     {
+      "text": "示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值。",
+      "cites": [
+       "c1"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 1
+     },
+     {
+      "text": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施。",
+      "cites": [
+       "c2"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 2
+     },
+     {
+      "text": "示例区域内不应设置示例设施。",
+      "cites": [
+       "c3"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 3
+     },
+     {
+      "text": "示例区域内不应设置示例设施。",
+      "cites": [
+       "c4"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 4
+     },
+     {
+      "text": "示例构件应设置示例标识，示例区域内不应设置示例设施。",
+      "cites": [
+       "c5"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 5
+     },
+     {
+      "text": "示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。",
+      "cites": [
+       "c6"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 6
+     },
+     {
+      "text": "示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。",
+      "cites": [
+       "c7"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 7
+     },
+     {
+      "text": "示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。",
+      "cites": [
+       "c8"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 8
+     },
+     {
+      "text": "示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。",
+      "cites": [
+       "c9"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 9
+     },
+     {
+      "text": "示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。",
+      "cites": [
+       "c10"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 10
+     }
+    ],
+    "folded_count": 11,
+    "plain": "",
+    "unconfirmed": {
+     "missing": [],
+     "failed": [],
+     "limited_note": false
+    },
+    "reasons": [],
+    "error": false
+   }
+  }
+ },
+ {
+  "case": "已废止无直接对应的表格条文",
+  "request": {
+   "session_id": "00f1e9879c3f4ec6b7bbafca679330f7",
+   "message": "汽车库和民用建筑的防火间距"
+  },
+  "response": {
+   "session_id": "00f1e9879c3f4ec6b7bbafca679330f7",
+   "turn_id": 27,
+   "turn_index": 0,
+   "original_question": "汽车库和民用建筑的防火间距",
+   "rewritten_question": "汽车库和民用建筑的防火间距",
+   "tools": [
+    {
+     "name": "regulation_qa",
+     "args": {
+      "question": "汽车库和民用建筑的防火间距"
+     },
+     "agent_rewrite": "汽车库和民用建筑之间的防火间距有什么要求？",
+     "prefetch": "hit",
+     "prefetch_wait_ms": 5919,
+     "status": "ok",
+     "ms": 22177,
+     "mode": "LIMITED",
+     "stages_ms": {
+      "router": 4093,
+      "retrieval": 2889,
+      "judge": 15191,
+      "audit": 2
+     }
+    }
+   ],
+   "project_info": {},
+   "project_updates": [],
+   "timings": {
+    "agent_ms": 16257,
+    "project_ms": 0,
+    "tool_ms": 22177,
+    "render_ms": 0,
+    "summary_ms": 0,
+    "total_ms": 22188
+   },
+   "tokens": {
+    "agent": 1560,
+    "tool": 8249,
+    "project": 0
+   },
+   "answer": "【简要回答】\n\n1. 示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。 [c1]（所引[c1]为已废止的原强制性条文，见废止提示）\n\n2. 示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。 [c2]\n\n3. 示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。 [c3]\n\n4. 示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。 [c4]\n\n5. 示例构件应设置示例标识，示例区域内不应设置示例设施。 [c5]\n\n【尚无法确认】\n\n当前 Evidence 尚不足以确认：\n- 示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识\n- 示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施\n\n【废止提示】\n\n- 汽车库、修车库、停车场设计防火规范 GB 50067-2014 第 4.2.1、4.2.4 条已废止（依据 GB 55037-2022，自 2023-06-01 起）；该强制性条文已废止，新规范中未找到直接对应条文。\n  附表截图（该条强制性条文已废止，新规范中无直接对应条文；表中数值仅供参考，不作为现行要求）：GB50067-2014/图表/D09.C.4.2.1_1.png；GB50067-2014/图表/D09.C.4.2.4_1.png\n- 汽车库、修车库、停车场设计防火规范 GB 50067-2014 第 4.2.5 条已废止（依据 GB 55037-2022，自 2023-06-01 起），现行条文为 GB 55037-2022 第 3.1.3 条，结论以现行条文为准。\n\n【规范依据】\n\n[c1]《汽车库、修车库、停车场设计防火规范》GB 50067-2014，条文 4.2.1\n“示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值”\n原文定位：D09.C.4.2.1；PDF文件页码：11,12\n附图：GB50067-2014/图表/D09.C.4.2.1_1.png\n\n[c2]《汽车库、修车库、停车场设计防火规范》GB 50067-2014，条文 4.2.2\n“防火间距可适当减少，但应符合下列规定：示例场所应采取示例措施，示例对象应满足示例要求：1示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定；2示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施”\n原文定位：D09.C.4.2.2；PDF文件页码：12\n附图：GB50067-2014/图表/D09.C.4.2.1_1.png\n\n[c3]《汽车库、修车库、停车场设计防火规范》GB 50067-2014，条文 4.2.3\n“示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。”\n原文定位：D09.C.4.2.3；PDF文件页码：12,13\n\n[c4]《建筑防火通用规范》GB 55037-2022，条文 3.1.3\n“示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。”\n原文定位：D03.C.3.1.3；PDF文件页码：13\n\n[c5]《汽车库、修车库、停车场设计防火规范》GB 50067-2014，条文 4.2.11\n“示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。”\n原文定位：D09.C.4.2.11；PDF文件页码：15",
+   "answer_mode": "LIMITED",
+   "route": "DIRECT_RETRIEVAL",
+   "citations": [
+    {
+     "citation_id": "c1",
+     "standard_code": "GB 50067-2014",
+     "standard_name": "汽车库、修车库、停车场设计防火规范",
+     "clause_id": "4.2.1",
+     "quote": "示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值",
+     "status": "现行有效",
+     "mandatory": "原强制性条文已废止；依据GB 55037-2022，自2023-06-01起（据所附Word）",
+     "deprecation": {
+      "deprecated": true,
+      "scope": "全条",
+      "basis": "GB 55037-2022",
+      "date": "2023-06-01",
+      "note": "本条原为强制性条文，已由GB 55037-2022自2023-06-01起废止"
+     },
+     "figures": [
+      "GB50067-2014/图表/D09.C.4.2.1_1.png"
+     ],
+     "related_appendices": [],
+     "page": "11,12",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [
+      "/figures/GB50067-2014/图表/D09.C.4.2.1_1.png"
+     ],
+     "figure_info": [
+      {
+       "path": "GB50067-2014/图表/D09.C.4.2.1_1.png",
+       "owner_clause": "4.2.1",
+       "owner_source": "data",
+       "abolished_no_match": true,
+       "url": "/figures/GB50067-2014/图表/D09.C.4.2.1_1.png"
+      }
+     ]
+    },
+    {
+     "citation_id": "c2",
+     "standard_code": "GB 50067-2014",
+     "standard_name": "汽车库、修车库、停车场设计防火规范",
+     "clause_id": "4.2.2",
+     "quote": "防火间距可适当减少，但应符合下列规定：示例场所应采取示例措施，示例对象应满足示例要求：1示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定；2示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [
+      "GB50067-2014/图表/D09.C.4.2.1_1.png"
+     ],
+     "related_appendices": [],
+     "page": "12",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [
+      "/figures/GB50067-2014/图表/D09.C.4.2.1_1.png"
+     ],
+     "figure_info": [
+      {
+       "path": "GB50067-2014/图表/D09.C.4.2.1_1.png",
+       "owner_clause": "4.2.1",
+       "owner_source": "data",
+       "abolished_no_match": true,
+       "url": "/figures/GB50067-2014/图表/D09.C.4.2.1_1.png"
+      }
+     ]
+    },
+    {
+     "citation_id": "c3",
+     "standard_code": "GB 50067-2014",
+     "standard_name": "汽车库、修车库、停车场设计防火规范",
+     "clause_id": "4.2.3",
+     "quote": "示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "12,13",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c4",
+     "standard_code": "GB 55037-2022",
+     "standard_name": "建筑防火通用规范",
+     "clause_id": "3.1.3",
+     "quote": "示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+     "status": "现行有效",
+     "mandatory": "全部条文强制（据所附Word）",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "13",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    },
+    {
+     "citation_id": "c5",
+     "standard_code": "GB 50067-2014",
+     "standard_name": "汽车库、修车库、停车场设计防火规范",
+     "clause_id": "4.2.11",
+     "quote": "示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。",
+     "status": "现行有效",
+     "mandatory": "所附Word未将本条列为强制性条文",
+     "deprecation": {
+      "deprecated": false,
+      "scope": "",
+      "basis": "",
+      "date": "",
+      "note": ""
+     },
+     "figures": [],
+     "related_appendices": [],
+     "page": "15",
+     "audit": "passed",
+     "audit_reason": "PASS",
+     "audit_note": "",
+     "used": true,
+     "figure_urls": [],
+     "figure_info": []
+    }
+   ],
+   "deprecation_notices": [
+    {
+     "standard_code": "GB 50067-2014",
+     "clause_ids": [
+      "4.2.1",
+      "4.2.4"
+     ],
+     "scope": "全条",
+     "basis": "GB 55037-2022",
+     "date": "2023-06-01",
+     "replacements": [],
+     "no_direct_match": true,
+     "figures": [
+      "GB50067-2014/图表/D09.C.4.2.1_1.png",
+      "GB50067-2014/图表/D09.C.4.2.4_1.png"
+     ],
+     "text": "汽车库、修车库、停车场设计防火规范 GB 50067-2014 第 4.2.1、4.2.4 条已废止（依据 GB 55037-2022，自 2023-06-01 起）；该强制性条文已废止，新规范中未找到直接对应条文。"
+    },
+    {
+     "standard_code": "GB 50067-2014",
+     "clause_ids": [
+      "4.2.5"
+     ],
+     "scope": "全条",
+     "basis": "GB 55037-2022",
+     "date": "2023-06-01",
+     "replacements": [
+      {
+       "standard_code": "GB 55037-2022",
+       "standard_name": "建筑防火通用规范",
+       "clause_id": "3.1.3",
+       "text": "3.1.3示例房间的示例尺寸不应小于示例值\n示例构件应设置示例标识，示例区域内不应设置示例设施\n示例区域内不应设置示例设施\n示例通道的示例宽度不应大于示例限值。"
+      }
+     ],
+     "no_direct_match": false,
+     "figures": [],
+     "text": "汽车库、修车库、停车场设计防火规范 GB 50067-2014 第 4.2.5 条已废止（依据 GB 55037-2022，自 2023-06-01 起），现行条文为 GB 55037-2022 第 3.1.3 条，结论以现行条文为准。"
+    }
+   ],
+   "outline": [],
+   "folded_groups": [],
+   "folded_items": [],
+   "clause": null,
+   "search": null,
+   "removed_items": [],
+   "clarification": {
+    "message": "",
+    "missing_information": []
+   },
+   "degraded": [],
+   "prefetch": "hit",
+   "lead": "",
+   "notice": "",
+   "fallback_from": "",
+   "fallback_error": "",
+   "structured": {
+    "kind": "qa",
+    "prefix": "",
+    "points": [
+     {
+      "text": "示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。",
+      "cites": [
+       "c1"
+      ],
+      "abolished_cites": [
+       "c1"
+      ],
+      "pending": [],
+      "no": 1
+     },
+     {
+      "text": "示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求。",
+      "cites": [
+       "c2"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 2
+     },
+     {
+      "text": "示例部位的示例性能不应低于示例等级，示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识。",
+      "cites": [
+       "c3"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 3
+     },
+     {
+      "text": "示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。",
+      "cites": [
+       "c4"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 4
+     },
+     {
+      "text": "示例构件应设置示例标识，示例区域内不应设置示例设施。",
+      "cites": [
+       "c5"
+      ],
+      "abolished_cites": [],
+      "pending": [],
+      "no": 5
+     }
+    ],
+    "folded_count": 0,
+    "plain": "",
+    "unconfirmed": {
+     "missing": [
+      "示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识",
+      "示例设备应符合示例规定，示例部位的示例性能不应低于示例等级，示例场所应采取示例措施"
+     ],
+     "failed": [],
+     "limited_note": false
+    },
+    "reasons": [],
+    "error": false
+   }
+  }
+ }
+]

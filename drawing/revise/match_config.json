@@ -1,0 +1,28 @@
+{
+  "_说明": "改后复查前置实验（spike/drawing-recheck-match）的对应容差；取值依据见 eval/results/图纸改后复查_对象对应实验_*.md 第 4 节",
+  "door": {
+    "_说明": "门：门洞在同一墙线上（方向夹角 ≤ angle_deg，门洞中点到对方墙线的垂距 ≤ perp_mm）且门洞有重叠；或门洞中点相距 ≤ center_mm。两侧房间按轮廓比：上一版每个侧房间都要与新版某个侧房间重叠占较小者 ≥ side_overlap_small（前室加长、房间缩小后仍是同一间）",
+    "angle_deg": 5,
+    "perp_mm": 150,
+    "center_mm": 300,
+    "side_overlap_small": 0.6
+  },
+  "space": {
+    "_说明": "房间 / 前室 / 走道 / 户：轮廓重叠面积占较小者 ≥ overlap_small 且占较大者 ≥ overlap_big：只挪一面墙时一方基本包含另一方（开发集 2460 对中 2458 对 ≥ 95%）；整翼平移后另一户同类房间只部分重叠（D5-E4 卫生间与原图主卫 80%），不对应。房间缩到原来的 1/4 仍能对应；没有轮廓时按点距",
+    "overlap_small": 0.9,
+    "overlap_big": 0.25,
+    "centroid_mm_no_outline": 600
+  },
+  "point": {
+    "_说明": "只有一个点的对象（楼梯、踏步标注、面积文字等）：点距容差（mm）",
+    "default": 600,
+    "R5": 300,
+    "R13": 5000
+  },
+  "handle": {
+    "_说明": "两版共有且单实例的门块句柄中位置不变的比例 ≥ trust_min（且共有数 ≥ trust_min_common）时才按句柄对应；按句柄对应时允许的最大位移 max_move_mm（门换墙等）",
+    "trust_min": 0.9,
+    "trust_min_common": 5,
+    "max_move_mm": 6000
+  }
+}

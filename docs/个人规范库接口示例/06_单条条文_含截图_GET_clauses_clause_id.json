@@ -1,0 +1,16 @@
+{
+  "items": [
+    {
+      "record_id": "P35cffdb0c3e4.C.2.1.2",
+      "type": "规范条文",
+      "clause_id": "2.1.2",
+      "pages": "3",
+      "text": "2.1.2测试用房的最小使用面积应符合表2.1.2的规定。\n表2.1.2测试用房最小使用面积\n房间|面积（m²）\n卧室| 9.0\n厨房| 5.0",
+      "layout": "需结合原页",
+      "figures": [
+        "/api/library/docs/35cffdb0c3e4/figures/P35cffdb0c3e4.C.2.1.2_1.png"
+      ]
+    }
+  ],
+  "total": 1
+}

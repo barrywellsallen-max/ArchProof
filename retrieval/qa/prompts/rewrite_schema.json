@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "keywords": {
+      "type": "array",
+      "description": "3～8 个建筑规范常用表述；不含条文号、规范编号和数值。",
+      "items": {"type": "string"},
+      "minItems": 3,
+      "maxItems": 8
+    }
+  },
+  "required": ["keywords"]
+}

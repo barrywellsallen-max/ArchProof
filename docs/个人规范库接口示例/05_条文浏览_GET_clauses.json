@@ -1,0 +1,52 @@
+{
+ "items": [
+  {
+   "record_id": "P35cffdb0c3e4.HEADING.P35cffdb0c3e4_003_L001",
+   "type": "章节标题",
+   "clause_id": null,
+   "pages": "3",
+   "text": "1总则",
+   "layout": "普通文字",
+   "figures": []
+  },
+  {
+   "record_id": "P35cffdb0c3e4.C.1.0.1",
+   "type": "规范条文",
+   "clause_id": "1.0.1",
+   "pages": "3",
+   "text": "1.0.1为统一测试建筑的设计要求，保证安全与卫生，制定本规范。",
+   "layout": "普通文字",
+   "figures": []
+  },
+  {
+   "record_id": "P35cffdb0c3e4.C.1.0.2",
+   "type": "规范条文",
+   "clause_id": "1.0.2",
+   "pages": "3",
+   "text": "1.0.2本规范适用于新建测试建筑的设计。",
+   "layout": "普通文字",
+   "figures": []
+  },
+  {
+   "record_id": "P35cffdb0c3e4.C.1.0.3",
+   "type": "规范条文",
+   "clause_id": "1.0.3",
+   "pages": "3",
+   "text": "1.0.3测试建筑的设计应同时符合示例补充规定。",
+   "layout": "普通文字",
+   "figures": []
+  },
+  {
+   "record_id": "P35cffdb0c3e4.HEADING.P35cffdb0c3e4_003_L005",
+   "type": "章节标题",
+   "clause_id": null,
+   "pages": "3",
+   "text": "2基本规定",
+   "layout": "普通文字",
+   "figures": []
+  }
+ ],
+ "total": 13,
+ "offset": 0,
+ "limit": 5
+}

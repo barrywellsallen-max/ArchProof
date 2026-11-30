@@ -1,0 +1,35 @@
+{
+  "status": "找到",
+  "message": "",
+  "standard_name": "测试建筑设计规范",
+  "standard_code": "GB 59999-2020",
+  "standard_status": "时效未知",
+  "clause_id": "2.1.2",
+  "record_id": "P35cffdb0c3e4.C.2.1.2",
+  "text": "2.1.2测试用房的最小使用面积应符合表2.1.2的规定。\n表2.1.2测试用房最小使用面积\n房间|面积（m²）\n卧室| 9.0\n厨房| 5.0",
+  "page": "3",
+  "page_note": "",
+  "mandatory": "用户上传文件，未认定强制性",
+  "deprecation": {
+    "deprecated": false,
+    "scope": "",
+    "basis": "",
+    "date": "",
+    "note": ""
+  },
+  "replacements": [],
+  "replacement_note": "",
+  "figures": [
+    "/api/library/docs/35cffdb0c3e4/figures/P35cffdb0c3e4.C.2.1.2_1.png"
+  ],
+  "related_appendices": [],
+  "tier": "personal",
+  "doc_id": "35cffdb0c3e4",
+  "tier_labels": [
+    "你上传的文件 · 未经校对 · 时效未知"
+  ],
+  "figure_urls": [
+    "/api/library/docs/35cffdb0c3e4/figures/P35cffdb0c3e4.C.2.1.2_1.png"
+  ],
+  "answer": "【条文查询】测试建筑设计规范（GB 59999-2020）第 2.1.2 条（你上传的文件 · 未经校对 · 时效未知）\n\n“2.1.2测试用房的最小使用面积应符合表2.1.2的规定。\n表2.1.2测试用房最小使用面积\n房间|面积（m²）\n卧室| 9.0\n厨房| 5.0”\n\n规范状态：时效未知；强制性：用户上传文件，未认定强制性；PDF 页码：3\n\n附图：/api/library/docs/35cffdb0c3e4/figures/P35cffdb0c3e4.C.2.1.2_1.png"
+}

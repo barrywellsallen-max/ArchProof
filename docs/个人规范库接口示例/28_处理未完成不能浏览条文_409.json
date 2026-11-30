@@ -1,0 +1,5 @@
+{
+  "_note": "GET /docs/{id}/clauses 在排队中、处理中、失败、已收录于官方库时的返回（固定内容）",
+  "code": "not_processed",
+  "detail": "文件还没有处理完成"
+}

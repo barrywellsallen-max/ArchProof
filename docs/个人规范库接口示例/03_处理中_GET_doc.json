@@ -1,0 +1,38 @@
+{
+  "doc_id": "35cffdb0c3e4",
+  "file_name": "测试规范.pdf",
+  "size": 20307544,
+  "pages": 6,
+  "status": "processing",
+  "status_label": "处理中",
+  "stage": "识别文字",
+  "progress": {
+    "done": 2,
+    "total": 6,
+    "percent": 33
+  },
+  "created_at": 1793949275.1421328,
+  "finished_at": null,
+  "confirmed_at": null,
+  "error": null,
+  "info": {
+    "name": "",
+    "code": "",
+    "implement_date": ""
+  },
+  "relation": null,
+  "notices": [],
+  "clause_count": 0,
+  "suspect_count": 0,
+  "needs_code": false,
+  "actions": {
+    "confirm": false,
+    "edit": false,
+    "retry": false,
+    "view": false,
+    "reocr": false
+  },
+  "info_guess": null,
+  "usage": {},
+  "review": null
+}

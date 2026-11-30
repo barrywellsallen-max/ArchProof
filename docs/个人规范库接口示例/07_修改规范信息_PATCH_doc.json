@@ -1,0 +1,74 @@
+{
+  "_note": "修改后重建索引：状态先回到 queued（排队中），处理完回到修改前的状态",
+  "doc_id": "35cffdb0c3e4",
+  "file_name": "测试规范.pdf",
+  "size": 20307544,
+  "pages": 6,
+  "status": "queued",
+  "status_label": "排队中",
+  "stage": "排队中（重建索引）",
+  "progress": {
+    "done": 6,
+    "total": 6,
+    "percent": 100
+  },
+  "created_at": 1793949275.1421328,
+  "finished_at": 1793949275.8744068,
+  "confirmed_at": null,
+  "error": null,
+  "info": {
+    "name": "测试建筑设计规范",
+    "code": "GB 59999-2020",
+    "implement_date": "2020-10-01"
+  },
+  "relation": {
+    "kind": "none",
+    "abolished": false,
+    "official": null,
+    "status_text": "时效未知",
+    "messages": [],
+    "citation_tags": [
+      "你上传的文件 · 未经校对 · 时效未知"
+    ],
+    "code_recognized": true
+  },
+  "notices": [],
+  "clause_count": 9,
+  "suspect_count": 0,
+  "needs_code": false,
+  "actions": {
+    "confirm": false,
+    "edit": false,
+    "retry": false,
+    "view": false,
+    "reocr": false
+  },
+  "info_guess": {
+    "name": "测试建筑设计规范",
+    "code": "GB 59999-2020",
+    "implement_date": "2020-10-01"
+  },
+  "usage": {
+    "ocr_pages": 6,
+    "ocr_fix_calls": 0,
+    "figure_scan_pages": 2,
+    "locate_calls": 1,
+    "embed_texts": 9,
+    "models": {
+      "qwen-vl-ocr": {
+        "calls": 6,
+        "input_tokens": 6000,
+        "output_tokens": 1200
+      },
+      "qwen3-vl-plus": {
+        "calls": 3,
+        "input_tokens": 5000,
+        "output_tokens": 115
+      },
+      "text-embedding-v4": {
+        "calls": 1
+      }
+    }
+  },
+  "review": null
+}

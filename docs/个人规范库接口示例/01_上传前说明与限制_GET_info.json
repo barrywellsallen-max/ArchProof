@@ -1,0 +1,56 @@
+{
+  "agreement": "文件仅供你本人检索使用；请确认你有权使用该文件；系统自动识别，可能存在识别错误，引用前请核对原文。",
+  "max_docs": 10,
+  "max_mb": 50,
+  "max_pages": 300,
+  "accept": [
+    "application/pdf"
+  ],
+  "used": 0,
+  "status_labels": {
+    "queued": "排队中",
+    "processing": "处理中",
+    "pending_confirm": "待确认",
+    "ready": "可用",
+    "failed": "失败",
+    "in_official": "已收录于官方库"
+  },
+  "citation_label": "你上传的文件 · 未经校对 · 时效未知",
+  "poll_interval_s": 3,
+  "has_ready_docs": false,
+  "texts": {
+    "agreement": "文件仅供你本人检索使用；请确认你有权使用该文件；系统自动识别，可能存在识别错误，引用前请核对原文。",
+    "status_labels": {
+      "queued": "排队中",
+      "processing": "处理中",
+      "pending_confirm": "待确认",
+      "ready": "可用",
+      "failed": "失败",
+      "in_official": "已收录于官方库"
+    },
+    "scope_labels": {
+      "all": "官方 + 个人",
+      "official": "仅官方",
+      "personal": "仅个人"
+    },
+    "tier_labels": {
+      "official": "官方规范库",
+      "personal": "你上传的文件"
+    },
+    "citation_label": "你上传的文件 · 未经校对 · 时效未知",
+    "other_edition_label": "非官方收录版本",
+    "abolished_label": "该规范已整本废止",
+    "personal_note": "依据为你上传的文件，未经校对，请核对原文",
+    "source_deleted": "来源文件已删除",
+    "notice_duplicate": "官方库已收录此规范，将使用已校对版本",
+    "notice_other_edition": "官方库收录的是 {year} 年版",
+    "notice_abolished": "该规范已整本废止",
+    "confirm_hint": "请核对规范信息、章节目录与疑似识别异常的页，确认后才会进入检索",
+    "code_required": "请先填写规范编号",
+    "incomplete_title": "识别不完整：",
+    "incomplete_confirm_hint": "缺失部分不会被检索到",
+    "reocr_button": "重新识别这一页",
+    "reocr_hint": "用另一个识别模型重新识别这一页，识别结果更完整时替换原结果，并重新切分条文",
+    "delete_confirm": "删除后，文件、识别结果与截图都会删除且无法恢复；历史回答保留文字，引用处标注“来源文件已删除”"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "_note": "模型接口失败等情况：已识别的页有缓存，重试时不重复调用",
+  "doc_id": "84f3e9a47adc",
+  "file_name": "测试规范.pdf",
+  "size": 20307544,
+  "pages": 6,
+  "status": "failed",
+  "status_label": "失败",
+  "stage": "",
+  "progress": {
+    "done": 3,
+    "total": 6,
+    "percent": 50
+  },
+  "created_at": 1793949276.774968,
+  "finished_at": 1793949277.0739613,
+  "confirmed_at": null,
+  "error": "处理中断（Interrupted），可稍后重试，已识别的页不会重复处理",
+  "info": {
+    "name": "",
+    "code": "",
+    "implement_date": ""
+  },
+  "relation": null,
+  "notices": [],
+  "clause_count": 0,
+  "suspect_count": 0,
+  "needs_code": false,
+  "actions": {
+    "confirm": false,
+    "edit": false,
+    "retry": true,
+    "view": false,
+    "reocr": false
+  },
+  "info_guess": null,
+  "usage": {},
+  "review": null
+}

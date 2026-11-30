@@ -1,0 +1,10 @@
+{
+  "node_id": "1788230673053",
+  "completion_params": {
+    "temperature": 0.7
+  },
+  "mode": "chat",
+  "name": "qwen3.8-flash",
+  "provider": "langgenius/tongyi/tongyi",
+  "reasoning_format": "separated"
+}

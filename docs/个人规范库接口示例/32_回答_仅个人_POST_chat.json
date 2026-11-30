@@ -1,0 +1,123 @@
+{
+  "_note": "文字内容来自替身（不调用模型），结构与线上相同",
+  "session_id": "b778f7a17dfb4b4892778f1105f7c025",
+  "turn_id": 3,
+  "turn_index": 0,
+  "original_question": "楼梯梯段净宽最小是多少",
+  "rewritten_question": "楼梯梯段净宽最小是多少",
+  "tools": [
+    {
+      "name": "regulation_qa",
+      "args": {
+        "question": "楼梯梯段净宽最小是多少"
+      },
+      "status": "ok",
+      "ms": 4,
+      "mode": "FULL",
+      "stages_ms": {
+        "router": 1,
+        "retrieval": 4,
+        "judge": 0,
+        "audit": 0
+      }
+    }
+  ],
+  "project_info": {},
+  "project_updates": [],
+  "timings": {
+    "agent_ms": 1,
+    "project_ms": 0,
+    "tool_ms": 4,
+    "render_ms": 0,
+    "total_ms": 13,
+    "summary_ms": 0
+  },
+  "tokens": {
+    "agent": 0,
+    "tool": 0,
+    "project": 0
+  },
+  "answer": "【简要回答】\n\n1. 你上传的《测试建筑设计规范》规定住宅楼梯梯段净宽不应小于1.00m [c1]（依据为你上传的文件，未经校对，请核对原文）\n\n【规范依据】\n\n[c1]《测试建筑设计规范》GB 59999-2020，条文 2.2.2（你上传的文件 · 未经校对 · 时效未知）\n“住宅楼梯梯段净宽不应小于1.00m。”\n原文定位：P35cffdb0c3e4.C.2.2.2；PDF文件页码：4",
+  "answer_mode": "FULL",
+  "route": "DIRECT_RETRIEVAL",
+  "citations": [
+    {
+      "tier": "personal",
+      "doc_id": "35cffdb0c3e4",
+      "tier_labels": [
+        "你上传的文件 · 未经校对 · 时效未知"
+      ],
+      "citation_id": "c1",
+      "standard_code": "GB 59999-2020",
+      "standard_name": "测试建筑设计规范",
+      "clause_id": "2.2.2",
+      "quote": "住宅楼梯梯段净宽不应小于1.00m。",
+      "status": "时效未知",
+      "mandatory": "用户上传文件，未认定强制性",
+      "deprecation": {
+        "deprecated": false,
+        "scope": "",
+        "basis": "",
+        "date": "",
+        "note": ""
+      },
+      "figures": [],
+      "related_appendices": [],
+      "page": "4",
+      "audit": "passed",
+      "audit_reason": "PASS",
+      "audit_note": "",
+      "used": true,
+      "figure_urls": [],
+      "figure_info": []
+    }
+  ],
+  "deprecation_notices": [],
+  "outline": [],
+  "folded_groups": [],
+  "folded_items": [],
+  "clause": null,
+  "search": null,
+  "removed_items": [],
+  "structured": {
+    "kind": "qa",
+    "prefix": "",
+    "points": [
+      {
+        "text": "你上传的《测试建筑设计规范》规定住宅楼梯梯段净宽不应小于1.00m",
+        "cites": [
+          "c1"
+        ],
+        "abolished_cites": [],
+        "pending": [],
+        "personal_note": "依据为你上传的文件，未经校对，请核对原文",
+        "no": 1
+      }
+    ],
+    "folded_count": 0,
+    "plain": "",
+    "unconfirmed": {
+      "missing": [],
+      "failed": [],
+      "limited_note": false
+    },
+    "reasons": [],
+    "error": false
+  },
+  "lead": "",
+  "notice": "",
+  "fallback_from": "",
+  "fallback_error": "",
+  "drawing": null,
+  "clarification": {
+    "message": "",
+    "missing_information": []
+  },
+  "degraded": [],
+  "prefetch": null,
+  "scope": {
+    "scope": "personal",
+    "personal_docs": 1
+  },
+  "project_notice": ""
+}

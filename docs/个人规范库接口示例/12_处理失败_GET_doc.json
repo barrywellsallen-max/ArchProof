@@ -1,0 +1,52 @@
+{
+  "doc_id": "3b6dd8f751bf",
+  "file_name": "测试规范.pdf",
+  "size": 1406,
+  "pages": 1,
+  "status": "failed",
+  "status_label": "失败",
+  "stage": "",
+  "progress": {
+    "done": 1,
+    "total": 1,
+    "percent": 100
+  },
+  "created_at": 1793949276.4824064,
+  "finished_at": 1793949276.5027058,
+  "confirmed_at": null,
+  "error": "没有识别出条文（未找到形如 1.0.1、4.2.1 的条文号）",
+  "info": {
+    "name": "",
+    "code": "",
+    "implement_date": ""
+  },
+  "relation": {
+    "kind": "none",
+    "abolished": false,
+    "official": null,
+    "status_text": "时效未知",
+    "messages": [],
+    "citation_tags": [
+      "你上传的文件 · 未经校对 · 时效未知"
+    ],
+    "code_recognized": false
+  },
+  "notices": [],
+  "clause_count": 0,
+  "suspect_count": 0,
+  "needs_code": false,
+  "actions": {
+    "confirm": false,
+    "edit": false,
+    "retry": true,
+    "view": false,
+    "reocr": false
+  },
+  "info_guess": {
+    "name": "",
+    "code": "",
+    "implement_date": ""
+  },
+  "usage": {},
+  "review": null
+}

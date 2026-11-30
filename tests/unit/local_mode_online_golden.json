@@ -1,0 +1,105 @@
+{
+  "anonymous": {
+    "status": 401,
+    "body": {
+      "code": "unauthorized",
+      "detail": "未登录或登录已过期，请重新登录。"
+    }
+  },
+  "login_invalid": {
+    "status": 401,
+    "body": {
+      "code": "wrong_credentials",
+      "detail": "用户名或密码不正确"
+    }
+  },
+  "login": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "created": false,
+      "need_secq": false,
+      "must_change": false,
+      "uid": "U001",
+      "username": "lin_arch",
+      "daily_limit": 50,
+      "used_today": 0,
+      "remaining": 50,
+      "reset_at": "2026-11-16T00:00:00+08:00"
+    }
+  },
+  "me": {
+    "status": 200,
+    "body": {
+      "uid": "U001",
+      "username": "lin_arch",
+      "must_change": false,
+      "need_secq": false,
+      "daily_limit": 50,
+      "used_today": 0,
+      "remaining": 50,
+      "reset_at": "2026-11-16T00:00:00+08:00"
+    }
+  },
+  "admin_status": {
+    "status": 200,
+    "body": {
+      "demo": false
+    }
+  },
+  "admin_denied": {
+    "status": 401,
+    "body": {
+      "code": "unauthorized",
+      "detail": "请先登录管理后台"
+    }
+  },
+  "quota_default": {
+    "daily_limit": 50,
+    "used_today": 0,
+    "remaining": 50,
+    "reset_at": "2026-11-16T00:00:00+08:00"
+  },
+  "drawing_default": {
+    "daily_quota": true,
+    "revise_quota": true,
+    "delete_files": true,
+    "delete_results": true,
+    "notices": []
+  },
+  "privacy_ai_on": "图纸保存在本服务器，上传后保留 7 天，期间可与助手核对识别信息并重新检查，到期自动删除；检查结果（不含图纸）保留 7 天，供上传修改后的图纸时逐条对比，到期自动删除。开启 AI 辅助识别时，会把房间局部截图发送给智谱 GLM 识别房间类别，并把检查结果的文字与数字（不含图片）发送给 DeepSeek 生成通俗说明；关闭后这份图纸不向外部发送任何内容",
+  "consume": [
+    [
+      true,
+      1
+    ],
+    [
+      false,
+      1
+    ]
+  ],
+  "quota_used": {
+    "daily_limit": 1,
+    "used_today": 1,
+    "remaining": 0,
+    "reset_at": "2026-11-16T00:00:00+08:00"
+  },
+  "privacy_ai_off": "图纸仅在本服务器处理，不发送给第三方；上传后保留 7 天，期间可与助手核对识别信息并重新检查，到期自动删除；检查结果（不含图纸）保留 7 天，供上传修改后的图纸时逐条对比，到期自动删除",
+  "drawing_dev": {
+    "daily_quota": false,
+    "revise_quota": false,
+    "delete_files": false,
+    "delete_results": false,
+    "notices": [
+      "图纸与结果不自动删除（仅限开发）",
+      "图纸每日额度已关闭（仅限开发）",
+      "复查差异过大不计额度（仅限开发）"
+    ]
+  },
+  "privacy_dev": "图纸保存在本服务器，开发测试版本：图纸暂不自动删除，可随时与助手核对识别信息并重新检查；检查结果暂不自动删除，供上传修改后的图纸时逐条对比。开启 AI 辅助识别时，会把房间局部截图发送给智谱 GLM 识别房间类别，并把检查结果的文字与数字（不含图片）发送给 DeepSeek 生成通俗说明；关闭后这份图纸不向外部发送任何内容",
+  "load_env": {
+    "QWEN_API_KEY": "sk-test-env",
+    "GLM_API_KEY": "",
+    "CUSTOM": "override"
+  }
+}

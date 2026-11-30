@@ -1,0 +1,13 @@
+{
+  "task_id": "c4c7343c419060b15204a6d1",
+  "status": "queued",
+  "stage": "排队中",
+  "quota": {
+    "daily_limit": 5,
+    "unlimited": false,
+    "used_today": 0,
+    "pending": 1,
+    "remaining": 4,
+    "reset_at": "2026-11-23T00:00:00+08:00"
+  }
+}

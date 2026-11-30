@@ -1,0 +1,4 @@
+# 住建部真实网页样本：保持网站返回的原始字节（含 CRLF），与采集记录里的 sha256 一致
+*.html -text
+*.json -text
+*.jsonl -text

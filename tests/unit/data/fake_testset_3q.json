@@ -1,0 +1,56 @@
+{
+ "version": "fake-0.1",
+ "author": "开发侧仿造（单元测试用，与真实测试集无关）",
+ "status": "仿造的 3 题小测试集，只用于检验评测流程",
+ "questions": [
+  {
+   "id": "F001",
+   "type": "简单明确",
+   "question": "仿造题一：住宅公共楼梯的梯段净宽最小是多少？",
+   "dialog": null,
+   "expect_routes": ["DIRECT_RETRIEVAL"],
+   "expect_tool": "regulation_qa",
+   "expect_modes": ["FULL"],
+   "should_refuse": false,
+   "involves_abolished": false,
+   "expect_figure": false,
+   "expect_appendix_hint": false,
+   "required_citation_groups": [[{"规范编号": "GB 55038-2025", "规范名称": "住宅项目规范", "条文号": "4.2.2"}]],
+   "acceptable_citations": [],
+   "answer_points": [{"要点": "说明适用范围：最高入户层高度不同，净宽要求不同", "依据": []}],
+   "devset_overlap": "高（与开发集某题相近）",
+   "student_original": "楼梯多宽？",
+   "revision_notes": ["仿造的修订说明"],
+   "some_unknown_field": {"x": 1}
+  },
+  {
+   "id": "F002",
+   "type": "项目信息",
+   "question": "仿造题二：我在做一个18层住宅，电梯有什么要求？",
+   "expect_routes": ["DIRECT_RETRIEVAL"],
+   "expect_modes": ["FULL", "LIMITED"],
+   "required_citation_groups": [],
+   "expect_project_info": {"建筑类型": "住宅", "层数": 18},
+   "devset_overlap": "低",
+   "notes": "仿造备注：需人工判断是否说明了适用范围"
+  },
+  {
+   "id": "F003",
+   "type": "多轮对话",
+   "question": null,
+   "dialog": ["仿造题三：住宅公共楼梯的梯段净宽最小是多少？", "那如果最高入户层超过15米呢？"],
+   "expect_routes": ["DIRECT_RETRIEVAL"],
+   "expect_tool": "regulation_qa",
+   "expect_modes": ["FULL"],
+   "required_citation_groups": [[{"规范编号": "GB 55038-2025", "规范名称": "住宅项目规范", "条文号": "4.2.2"}]],
+   "first_turn_route": null,
+   "devset_overlap": "中"
+  },
+  {
+   "id": "F004",
+   "type": "缺问题",
+   "question": "",
+   "dialog": null
+  }
+ ]
+}

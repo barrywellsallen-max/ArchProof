@@ -1,0 +1,5 @@
+{
+  "code": "reocr_limit",
+  "detail": "每份文件最多重新识别 1 次，已用完",
+  "limit": 1
+}

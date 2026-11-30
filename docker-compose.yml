@@ -1,0 +1,96 @@
+# 一条命令启动：docker compose up -d --build
+# 两个服务：web（nginx：前端静态文件 + 反向代理 /api、/figures，对外端口 WEB_PORT，默认 80）与 app（FastAPI，只在容器网络内可访问）。
+# 变量都从同目录的 .env 读取（见 .env.example）。数据库与日志挂载到宿主机的 ./data、./logs。
+name: jianzhu
+services:
+  app:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.app
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.12-slim}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple/}
+        APT_MIRROR: ${APT_MIRROR:-mirrors.aliyun.com}
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      AGENT_DB: /data/agent.db
+      QWEN_API_KEY: ${QWEN_API_KEY:-}
+      QWEN_BASE_URL: ${QWEN_BASE_URL:-}
+      QWEN_MODELS: ${QWEN_MODELS:-}
+      GLM_API_KEY: ${GLM_API_KEY:?请在 .env 中填写 GLM_API_KEY}
+      GLM_BASE_URL: ${GLM_BASE_URL:?请在 .env 中填写 GLM_BASE_URL}
+      # 不传值时使用代码默认值；改回百炼需配置对应 Key 与地址。
+      RETRIEVAL_EMBED: ${RETRIEVAL_EMBED:-}
+      RETRIEVAL_RERANK: ${RETRIEVAL_RERANK:-}
+      RETRIEVAL_RERANK_CANDIDATES: ${RETRIEVAL_RERANK_CANDIDATES:-}
+      RETRIEVAL_LLM: ${RETRIEVAL_LLM:-}
+      OUTLINE_MIN_SCORE_GLM: ${OUTLINE_MIN_SCORE_GLM:-}
+      PERSONAL_OCR_PROVIDER: ${PERSONAL_OCR_PROVIDER:-}
+      GLM_MODELS: ${GLM_MODELS:-glm-5.3-flash}
+      # 调度模型与通俗说明默认用 DeepSeek（11/14 决定，eval/results/结论_调度模型对比_20261114.md）；图纸 AI 辅助识别（看图）仍用智谱 GLM
+      AGENT_LLM: ${AGENT_LLM:-deepseek}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:?请在 .env 中填写 DEEPSEEK_API_KEY}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      DEEPSEEK_MODELS: ${DEEPSEEK_MODELS:-deepseek-flash}
+      INVITE_DAILY_LIMIT: ${INVITE_DAILY_LIMIT:-50}
+      MAX_CONCURRENT_CHATS: ${MAX_CONCURRENT_CHATS:-3}
+      LOGIN_MAX_FAILS: ${LOGIN_MAX_FAILS:-8}
+      LOGIN_FAIL_WINDOW_S: ${LOGIN_FAIL_WINDOW_S:-900}
+      QUEUE_TIMEOUT_S: ${QUEUE_TIMEOUT_S:-120}
+      TASK_QUESTION_COUNT: ${TASK_QUESTION_COUNT:-5}
+      ADMIN_ALLOWED_IPS: ${ADMIN_ALLOWED_IPS:-}
+      TURN_BUDGET_S: ${TURN_BUDGET_S:-60}
+      DISPATCH_TIMEOUT_S: ${DISPATCH_TIMEOUT_S:-20}
+      DISPATCH_RETRIES: ${DISPATCH_RETRIES:-1}
+      FALLBACK_RESERVE_S: ${FALLBACK_RESERVE_S:-10}
+      DRAWING_DAILY_LIMIT: ${DRAWING_DAILY_LIMIT:-5}
+      DRAWING_MAX_MB: ${DRAWING_MAX_MB:-20}
+      DRAWING_RETENTION_HOURS: ${DRAWING_RETENTION_HOURS:-168}
+      DRAWING_RESULT_RETENTION_DAYS: ${DRAWING_RESULT_RETENTION_DAYS:-7}
+      DRAWING_REVISION_LIMIT: ${DRAWING_REVISION_LIMIT:-10}
+      DRAWING_REVISE_NEW_RATIO: ${DRAWING_REVISE_NEW_RATIO:-0.5}
+      DRAWING_REVISE_QUOTA: ${DRAWING_REVISE_QUOTA:-1}
+      DRAWING_TIMEOUT_S: ${DRAWING_TIMEOUT_S:-120}
+      DRAWING_WORKERS: ${DRAWING_WORKERS:-1}
+      DRAWING_R6_MARGIN_MM: ${DRAWING_R6_MARGIN_MM:-0}
+      DRAWING_PLAN_TIMEOUT_S: ${DRAWING_PLAN_TIMEOUT_S:-60}
+      DRAWING_EGRESS_TIMEOUT_S: ${DRAWING_EGRESS_TIMEOUT_S:-30}
+      DRAWING_PLAN_AI: ${DRAWING_PLAN_AI:-1}
+      DRAWING_PLAN_AI_TIMEOUT_S: ${DRAWING_PLAN_AI_TIMEOUT_S:-120}
+      DRAWING_EXPLAIN_AI: ${DRAWING_EXPLAIN_AI:-1}
+      DRAWING_EXPLAIN_TIMEOUT_S: ${DRAWING_EXPLAIN_TIMEOUT_S:-120}
+      DRAWING_EXPLAIN_LLM: ${DRAWING_EXPLAIN_LLM:-deepseek}
+      DRAWING_PLAN_AI_CACHE: ${DRAWING_PLAN_AI_CACHE:-}
+      DRAWING_RECHECK_LIMIT: ${DRAWING_RECHECK_LIMIT:-20}
+      DRAWING_UPLOAD_DIR: /data/drawing_uploads
+      PERSONAL_LIB_MAX_DOCS: ${PERSONAL_LIB_MAX_DOCS:-10}
+      PERSONAL_LIB_MAX_MB: ${PERSONAL_LIB_MAX_MB:-50}
+      PERSONAL_LIB_MAX_PAGES: ${PERSONAL_LIB_MAX_PAGES:-300}
+      PERSONAL_LIB_WORKERS: ${PERSONAL_LIB_WORKERS:-1}
+      PERSONAL_LIB_DIR: /data/user_library
+    volumes:
+      - ./data:/data
+      - ./logs:/app/retrieval/logs
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5)"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 90s
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.web
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:22-alpine}
+        NGINX_IMAGE: ${NGINX_IMAGE:-nginx:1.27-alpine}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-80}:80"

@@ -1,0 +1,36 @@
+{
+ "official": {
+  "tier": "official",
+  "doc_id": "",
+  "tier_labels": [],
+  "citation_id": "c1",
+  "standard_code": "GB 55038-2025",
+  "standard_name": "住宅项目规范",
+  "clause_id": "4.2.2",
+  "quote": "示例楼梯梯段净宽不应小于1.10m；：1示例场所应采取示例措施，示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定，示例部位的示例性能不应低于示例等级。2示例对象应满足示例要求，示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值。3示例房间的示例尺寸不应小于示例值，示例构件应设置示例标识，示例区域内不应设置示例设施，示例通道的示例宽度不应大于示例限值，示例设备应符合示例规定。4示例构件应设置示例标识，示例区域内不应设置示例设施。",
+  "status": "现行有效",
+  "mandatory": "全部条文强制（据所附Word）",
+  "deprecation": {
+   "deprecated": false,
+   "scope": "",
+   "basis": "",
+   "date": "",
+   "note": ""
+  },
+  "figures": [],
+  "related_appendices": [],
+  "page": "14,15",
+  "audit": "passed",
+  "audit_reason": "PASS",
+  "audit_note": "",
+  "used": true,
+  "figure_urls": [],
+  "figure_info": []
+ },
+ "official_record_id": "D11.C.4.2.2",
+ "official_point": "官方库《住宅项目规范》规定，示例楼梯的梯段净宽不应小于1.10m（示例条件下为1.00m）",
+ "personal_clause_id": "2.2.2",
+ "personal_page": "4",
+ "personal_quote": "住宅楼梯梯段净宽不应小于1.00m。",
+ "personal_point": "你上传的《测试建筑设计规范》规定住宅楼梯梯段净宽不应小于1.00m"
+}

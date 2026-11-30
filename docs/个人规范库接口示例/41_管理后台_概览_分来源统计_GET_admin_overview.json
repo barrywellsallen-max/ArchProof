@@ -1,0 +1,189 @@
+{
+  "range": "all",
+  "since": 0.0,
+  "task_question_count": 5,
+  "participants": 1,
+  "total_users": 1,
+  "sessions": 3,
+  "turns": 3,
+  "answers": 3,
+  "good_rate": {
+    "num": 0,
+    "den": 0,
+    "rate": null,
+    "small": true
+  },
+  "up": 0,
+  "down": 0,
+  "unrated": 3,
+  "feedback_coverage": {
+    "num": 0,
+    "den": 3,
+    "rate": 0.0,
+    "small": true
+  },
+  "resolution": {
+    "rate": {
+      "num": 0,
+      "den": 0,
+      "rate": null,
+      "small": true
+    },
+    "resolved": 0,
+    "partial": 0,
+    "unresolved": 0,
+    "skipped": 0,
+    "confirmed": 0,
+    "unconfirmed": 3
+  },
+  "confirm_rate": {
+    "num": 0,
+    "den": 3,
+    "rate": 0.0,
+    "small": true
+  },
+  "willingness": {
+    "avg_self_turns": {
+      "num": 0,
+      "den": 1,
+      "value": 0.0,
+      "small": true
+    },
+    "avg_active_days": {
+      "num": 1,
+      "den": 1,
+      "value": 1.0,
+      "small": true
+    },
+    "task_done": {
+      "num": 0,
+      "den": 1,
+      "rate": 0.0,
+      "small": true
+    }
+  },
+  "modes": {
+    "FULL": 3,
+    "LIMITED": 0,
+    "FALLBACK": 0,
+    "CLARIFY": 0,
+    "OUTLINE": 0,
+    "DEPRECATED": 0,
+    "GET_CLAUSE": 0,
+    "SEARCH": 0,
+    "CHAT": 0
+  },
+  "abnormal": {
+    "timeout": 0,
+    "fallback": 0,
+    "degraded": 0
+  },
+  "latency": {
+    "p50": 0.014,
+    "p90": 0.029,
+    "max": 0.029,
+    "n": 3
+  },
+  "trend": [
+    {
+      "day": "2026-11-06",
+      "turns": 3,
+      "up": 0,
+      "down": 0,
+      "good_rate": {
+        "num": 0,
+        "den": 0,
+        "rate": null,
+        "small": true
+      }
+    }
+  ],
+  "by_major": [
+    {
+      "major": "未填写",
+      "turns": 3,
+      "users": 1,
+      "up": 0,
+      "down": 0,
+      "good_rate": {
+        "num": 0,
+        "den": 0,
+        "rate": null,
+        "small": true
+      }
+    }
+  ],
+  "drawing": {
+    "item_feedback": {
+      "resolved": 0,
+      "unresolved": 0,
+      "disagree": 0
+    },
+    "uploads": 0,
+    "done": 0,
+    "whole_problems": 0,
+    "failed": 0,
+    "avg_seconds": null,
+    "chat_turns": 0,
+    "chat_up": 0,
+    "chat_down": 0,
+    "chat_good_rate": {
+      "num": 0,
+      "den": 0,
+      "rate": null,
+      "small": true
+    }
+  },
+  "by_source": {
+    "personal": {
+      "answers": 2,
+      "up": 0,
+      "down": 0,
+      "good_rate": {
+        "num": 0,
+        "den": 0,
+        "rate": null,
+        "small": true
+      },
+      "sessions": 2,
+      "resolution": {
+        "rate": {
+          "num": 0,
+          "den": 0,
+          "rate": null,
+          "small": true
+        },
+        "resolved": 0,
+        "partial": 0,
+        "unresolved": 0,
+        "skipped": 0,
+        "confirmed": 0
+      }
+    },
+    "official": {
+      "answers": 1,
+      "up": 0,
+      "down": 0,
+      "good_rate": {
+        "num": 0,
+        "den": 0,
+        "rate": null,
+        "small": true
+      },
+      "sessions": 1,
+      "resolution": {
+        "rate": {
+          "num": 0,
+          "den": 0,
+          "rate": null,
+          "small": true
+        },
+        "resolved": 0,
+        "partial": 0,
+        "unresolved": 0,
+        "skipped": 0,
+        "confirmed": 0
+      }
+    }
+  }
+}

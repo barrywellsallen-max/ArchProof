@@ -1,0 +1,8 @@
+{
+  "_note": "提交不可编辑房间（疏散相关）或非法字段时的 422 返回",
+  "code": "invalid_confirm",
+  "detail": "房间 room-example：疏散相关的房间与门稍后开放修改",
+  "errors": [
+    "房间 room-example：疏散相关的房间与门稍后开放修改"
+  ]
+}

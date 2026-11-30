@@ -1,0 +1,87 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "answer_items": {
+      "description": "独立回答要点及依据ID；不输出规范身份或原文。FALLBACK为[]。",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_ids": {
+            "description": "本次evidence_context中真实存在的evidence_id。多个ID表示共同必要依据，全部通过才保留要点。",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "item_id": {
+            "description": "本次回答内唯一要点编号，a1、a2……。",
+            "type": "string"
+          },
+          "text": {
+            "description": "独立完整的要点，保留对象、条件、数值和例外；不含章节标记、编号或单独引用段。",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "text",
+          "evidence_ids"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "answer_mode": {
+      "description": "Evidence 对用户问题的支持模式，不是引用真实性校对结果。",
+      "enum": [
+        "FULL",
+        "LIMITED",
+        "FALLBACK"
+      ],
+      "type": "string"
+    },
+    "coverage_ratio": {
+      "description": "Evidence 对主要问题方面覆盖程度的粗略估计，仅用于兼容分析，不是实测指标或校对放行条件。",
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+    },
+    "final_answer": {
+      "description": "仅保留兼容字段，固定输出指定占位字符串。回答正文由下游汇总程序从 answer_items 和校对结果生成；不要在此重复生成回答。",
+      "enum": [
+        "由下游汇总节点生成。"
+      ],
+      "type": "string"
+    },
+    "judge_reason": {
+      "description": "一句简短说明，不输出分析过程。",
+      "maxLength": 50,
+      "type": "string"
+    },
+    "missing_aspects": {
+      "description": "当前 Evidence 未支持的重要问题方面；无则为空数组。",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "supported_aspects": {
+      "description": "Evidence 直接支持的问题方面；无则为空数组。",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "answer_mode",
+    "coverage_ratio",
+    "supported_aspects",
+    "missing_aspects",
+    "judge_reason",
+    "final_answer",
+    "answer_items"
+  ],
+  "type": "object"
+}
