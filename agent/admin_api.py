@@ -18,6 +18,72 @@ from . import admin, admin_stats, auth, reg_watch
 router = APIRouter(prefix="/api/admin")
 
 
+class ManageAdminIn(BaseModel):
+    username: str = ''
+    owner_password: str = ''
+
+
+def owner_guard(request):
+    if request.state.admin_role != 'owner':
+        return err(403, 'owner_only', '仅主管理员可操作')
+
+
+@router.get('/admins')
+def admins(request: Request):
+    denied = owner_guard(request)
+    return denied if denied is not None else {'admins': admin.list_admins()}
+
+
+@router.get('/audit')
+def audit(request: Request, limit: int = 50):
+    denied = owner_guard(request)
+    return denied if denied is not None else {'audit': admin.audit_log(limit)}
+
+
+def _manage(request, body, action):
+    denied = owner_guard(request)
+    if denied is not None:
+        return denied
+    sensitive = action in ('add', 'reset-password', 'delete')
+    ip = client_ip(request)
+    if sensitive and admin.limiter.retry_after(ip):
+        return err(429, 'login_locked', '输错次数过多，请稍后再试')
+    try:
+        temp = admin.manage_admin(request.state.admin, action, body.username, body.owner_password)
+    except admin.AdminError as e:
+        if sensitive and e.code == 'invalid_credentials':
+            admin.limiter.fail(ip)
+        return err(e.status, e.code, str(e))
+    if sensitive:
+        admin.limiter.success(ip)
+    return {'username': body.username.strip(), 'temp_password': temp} if temp else {'ok': True}
+
+
+@router.post('/admins')
+def add_admin(body: ManageAdminIn, request: Request):
+    return _manage(request, body, 'add')
+
+
+@router.post('/admins/disable')
+def disable_admin(body: ManageAdminIn, request: Request):
+    return _manage(request, body, 'disable')
+
+
+@router.post('/admins/enable')
+def enable_admin(body: ManageAdminIn, request: Request):
+    return _manage(request, body, 'enable')
+
+
+@router.post('/admins/reset-password')
+def reset_admin(body: ManageAdminIn, request: Request):
+    return _manage(request, body, 'reset-password')
+
+
+@router.post('/admins/delete')
+def delete_admin(body: ManageAdminIn, request: Request):
+    return _manage(request, body, 'delete')
+
+
 def err(status, code, message, **extra):
     return JSONResponse({"code": code, "detail": message, **extra}, status_code=status)
 
@@ -78,7 +144,8 @@ def status():
 @router.get("/me")
 def me(request: Request):
     from . import drawing_api
-    return {"username": request.state.admin, "demo": auth.is_demo(), "task_question_count": admin_stats.task_count(),
+    info = admin.account_info(request.state.admin)
+    return {"username": request.state.admin, **{k: info[k] for k in ('role', 'must_change_password', 'has_owner', 'owner_reset_at')}, "demo": auth.is_demo(), "task_question_count": admin_stats.task_count(),
             "choices": {"major": list(auth.MAJORS), "years": list(auth.YEARS), "org": list(auth.ORGS)},
             "drawing_notices": drawing_api.dev_notices()}       # V0.5.1：开发期关闭额度 / 删除时，图纸页顶部提示
 

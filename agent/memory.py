@@ -33,6 +33,7 @@ MIN_LEFT_S = 5.0
 IMPORT_MAX_BYTES = 200 * 1024
 IMPORT_MAX_ITEMS = 200
 IMPORT_TOKEN_TTL_S = 30 * 60
+PRODUCT_NAMES = ("筑查", "建筑规范智能检索助手")   # 导入兼容新旧两个产品名
 
 CUE_RE = re.compile(project.CUE_RE.pattern + r"|一梯|两梯|梯[一二两三四五六]户|楼梯|前室|阳台|电梯|人防|地下室|户型|套型|只查|只看|只要|不查|不看|不考虑|不用管|优先|引用|原文|先给结论|以后|今后|记住|一直|都按")
 
@@ -722,7 +723,7 @@ def export_project_memories(project_id, owner, exported_by):
     who = (exported_by or "local").strip()
 
     lines = [
-        f"<!-- 建筑规范智能检索助手 · 项目记忆 · format=1 · exported_by={who} · {date_iso} -->",
+        f"<!-- 筑查 · 项目记忆 · format=1 · exported_by={who} · {date_iso} -->",
         f"# {proj_name}",
         "",
         "| 类别 | 内容 | 来源 |",
@@ -817,7 +818,7 @@ def preview_import(owner, raw_bytes, file_name=""):
     if not lines:
         raise MemoryStoreError(400, "invalid_memory_file", "不是本产品导出的记忆文件，或格式不对。")
 
-    # 1. 第一行注释：含产品名、"项目记忆"、format=1、exported_by、日期
+    # 1. 第一行注释：以产品名开头，"项目记忆"、format=1、exported_by、日期
     m_cmt = _COMMENT_RE.match(lines[0].strip())
     if not m_cmt:
         raise MemoryStoreError(400, "invalid_memory_file", "不是本产品导出的记忆文件，或格式不对。")
@@ -825,7 +826,7 @@ def preview_import(owner, raw_bytes, file_name=""):
     m_exp = _EXPORTER_RE.search(cmt)
     m_dt = _DATE_RE.search(cmt)
     if (
-        "建筑规范智能检索助手" not in cmt
+        not cmt.startswith(PRODUCT_NAMES)
         or "项目记忆" not in cmt
         or not _FORMAT_RE.search(cmt)
         or not m_exp

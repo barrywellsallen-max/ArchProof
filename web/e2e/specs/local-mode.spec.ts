@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { reset, askAndWait, openDrawingPage, MOCK } from '../helpers'
+import { reset, askAndWait, openDrawingPage, seedDrawing, MOCK } from '../helpers'
 
 test.beforeEach(async ({ request }) => { await reset(request, { local: true }) })
 
@@ -91,4 +91,28 @@ test('本地模式：左下角“本地版 · 设置”进入设置页，分区�
   await expect(page.getByTestId('settings-page')).toBeVisible()
   await page.evaluate(() => { location.hash = '#/account' })           // 本地模式没有个人中心：回到新窗口
   await expect(page.getByTestId('new-window')).toBeVisible()
+})
+
+test('本地版项目首页与结果页没有保留期与自动删除字样', async ({ page, request }) => {
+  const task = await seedDrawing(request, { name: '本地图纸.dwg', status: 'done' })
+  await request.post(`${MOCK}/__mock/project`, { data: {
+    projects: [{ id: 'pa', name: '本地项目', info: {} }],
+    windows: [{ id: 'wd1', kind: 'drawing', title: '本地图纸.dwg · 第 1 版', project_id: 'pa', drawing_task_id: task, updated: Date.now() / 1000 - 10 }],
+  } })
+  await page.goto('/')
+  await expect(page.getByTestId('settings-page')).toBeVisible()
+  await page.getByTestId('acc-back').click()
+  await page.goto('/#/project/pa')
+  await expect(page.getByTestId('project-home')).toBeVisible()
+  await expect(page.getByTestId('ov-retention')).toHaveCount(0)
+  await expect(page.getByTestId('project-home')).not.toContainText('保留')
+  await expect(page.getByTestId('project-home')).not.toContainText('自动删除')
+  await page.goto(`/#/drawing/${task}`)
+  await expect(page.getByTestId('drawing-result')).toBeVisible()
+  await expect(page.getByTestId('result-meta')).toContainText('处理耗时')
+  await expect(page.getByTestId('expires')).toHaveCount(0)
+  await expect(page.getByTestId('results-expire')).toHaveCount(0)
+  await expect(page.getByTestId('no-auto-delete')).toHaveCount(0)
+  await expect(page.getByTestId('drawing-result')).not.toContainText('保留')
+  await expect(page.getByTestId('drawing-result')).not.toContainText('自动删除')
 })

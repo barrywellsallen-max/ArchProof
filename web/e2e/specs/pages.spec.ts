@@ -55,6 +55,7 @@ test.describe('项目首页', () => {
     await expect(wins.first()).toContainText('两部剪刀楼梯能否共用前室')
     await expect(wins.first()).toContainText(/\d\d\/\d\d \d\d:\d\d/)
     await expect(wins.nth(1)).toContainText('图纸自查')
+    await expect(page.getByTestId('ov-retention')).toHaveText('图纸文件保留 24 小时，检查结果保留 7 天。')
     // ▾/▸ 只折叠，不离开首页
     await proj(page, 'pa').getByTestId('sb-project-toggle').click()
     await expect(proj(page, 'pa').getByTestId('sb-project-windows')).toHaveCount(0)

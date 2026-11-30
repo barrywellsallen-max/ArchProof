@@ -471,11 +471,12 @@ class TestDevSwitches(unittest.TestCase):
     def test_defaults_are_production(self):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("DRAWING_DAILY_LIMIT", "DRAWING_REVISE_QUOTA", "DRAWING_RETENTION_HOURS", "DRAWING_RESULT_RETENTION_DAYS"))}
         with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(drawing_api.rconfig, "load_env", return_value={}):
-            self.assertEqual((drawing_api.daily_limit(), drawing_api.retention_hours(), drawing_api.result_retention_days()), (5, 168, 7))
+            self.assertEqual((drawing_api.daily_limit(), drawing_api.retention_hours(), drawing_api.result_retention_days()), (5, 24, 7))
             self.assertTrue(drawing_api.quota_enabled() and drawing_api.revise_quota_enabled())
             self.assertTrue(drawing_api.files_auto_delete() and drawing_api.results_auto_delete())
             self.assertEqual(drawing_api.dev_notices(), [])
-            self.assertIn("保留 7 天", drawing_api.privacy_text())
+            self.assertIn("上传后保留 24 小时", drawing_api.privacy_text())
+            self.assertIn("检查结果（不含图纸）保留 7 天", drawing_api.privacy_text())
             self.assertNotIn(drawing_api.DEV_PRIVACY, drawing_api.privacy_text())
 
     def test_quota_off(self):

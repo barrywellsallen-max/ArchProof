@@ -9,7 +9,8 @@ test.describe('左栏（阶段 2 起没有表头与模块切换）', () => {
     await login(page)
     const sb = page.getByTestId('sidebar')
     await expect(sb).toBeVisible()
-    await expect(sb).toContainText('建筑规范智能检索助手')
+    await expect(sb).toContainText('筑查')
+    await expect(sb.locator('.brand-en')).toHaveText('ArchProof')
     await expect(page.getByTestId('topbar')).toHaveCount(0)
     for (const id of ['open-qa', 'open-drawing', 'open-standards-top']) await expect(page.getByTestId(id)).toHaveCount(0)
     await expect(page.getByTestId('new-chat')).toContainText('新建窗口')
@@ -23,6 +24,21 @@ test.describe('左栏（阶段 2 起没有表头与模块切换）', () => {
     // 左栏在最左，中间区域在它右边
     const x = async (id: string) => (await page.getByTestId(id).boundingBox())!.x
     expect(await x('sidebar')).toBeLessThan(await x('new-window'))
+
+    // 390 宽度：抽屉里的品牌行单行显示，收起按钮不换行、不挤出抽屉
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.getByTestId('open-drawer').click()
+    const drawer = page.getByTestId('history-drawer')
+    await expect(drawer).toBeVisible()
+    const brand = drawer.locator('.sb-brand')
+    await expect(brand).toContainText('筑查')
+    await expect(brand.locator('.brand-en')).toHaveText('ArchProof')
+    const brandBox = (await brand.boundingBox())!
+    const closeBox = (await drawer.getByTestId('drawer-close').boundingBox())!
+    const lineHeight = await brand.evaluate(el => parseFloat(getComputedStyle(el).lineHeight))
+    expect(brandBox.height).toBeLessThanOrEqual(lineHeight + 1)
+    expect(brandBox.x + brandBox.width).toBeLessThanOrEqual(closeBox.x + 0.5)
+    expect(await drawer.locator('.sb-head').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
   })
 
   test('点“新建窗口”回到 #/（空白新窗口）', async ({ page }) => {
@@ -72,6 +88,7 @@ test.describe('每次进入都要输入邀请码', () => {
     const tab2 = await context.newPage()                                            // 新标签页（Cookie 还在，但没有本标签页的登录标记）
     await tab2.goto('/')
     await expect(tab2.getByTestId('login-form')).toBeVisible()
+    await expect(tab2.getByTestId('login-form')).not.toContainText('ArchProof')     // 登录 / 注册页不加英文名
     await expect(tab2.getByTestId('chat-page')).toHaveCount(0)
     expect((await tab2.request.get('/api/me')).status()).toBe(401)                  // 旧凭证已作废
     await tab2.getByTestId('username-input').fill(USER)

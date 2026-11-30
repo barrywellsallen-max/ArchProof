@@ -123,12 +123,13 @@ def libredwg():
 
 
 def drawing_dir():
-    from agent import drawing_api
+    from agent import drawing_api, mode
     d = drawing_api.upload_dir()
     probe = d / ".probe"
     probe.write_text("ok")
     probe.unlink()
-    return f"{d} 可写；保留 {drawing_api.retention_hours()} 小时，每份上限 {drawing_api.max_mb()} MB"
+    keep = "" if mode.is_local() else f"；保留 {drawing_api.retention_hours()} 小时"
+    return f"{d} 可写{keep}，每份上限 {drawing_api.max_mb()} MB"
 
 
 def main():

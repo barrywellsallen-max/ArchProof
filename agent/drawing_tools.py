@@ -768,7 +768,7 @@ def preview(task_id, invite_code, corrections):
     if t is None or not members.task_access(t, invite_code):
         raise drawing_api.RecheckError(404, "task_not_found", "没有这个任务，或任务不属于当前邀请码")
     if t["status"] != "done" or drawing_api.expired(t):
-        raise drawing_api.RecheckError(410, "expired", "图纸已超过保留时长被删除（或尚未处理完成），不能重新检查")
+        raise drawing_api.RecheckError(410, "expired", f"{drawing_api.files_gone_reason(subject='图纸')}（或尚未处理完成），不能重新检查")
     a = json.loads((drawing_api._task_dir(task_id) / "analysis.json").read_text(encoding="utf-8"))
     try:
         new = cvalidate(corrections, a)

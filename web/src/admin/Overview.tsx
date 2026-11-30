@@ -99,7 +99,7 @@ export function Overview({ onUnauthorized }: { onUnauthorized: () => void }) {
 
           {o.drawing && (
             <>
-              <h3 className="a-sec">图纸自查（BETA）</h3>
+              <h3 className="a-sec">图纸自查</h3>
               <div className="a-grid" data-testid="drawing-stats">
                 <Card title="上传次数" testId="m-d-uploads"><b className="num">{o.drawing.uploads}</b></Card>
                 <Card title="完成" testId="m-d-done" hint="含整图问题"><b className="num">{o.drawing.done}</b></Card>

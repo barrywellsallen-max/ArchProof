@@ -363,6 +363,7 @@ test.describe('个人中心', () => {
     await page.getByTestId('open-account').click()
     await expect(page).toHaveURL(/#\/account$/)
     await expect(page.getByTestId('account-page')).toBeVisible()
+    await expect(page.locator('.acc-brand')).toHaveText('筑查 ArchProof')            // 个人中心与左栏品牌一致
     await expect(page.getByTestId('sidebar')).toHaveCount(0)
     await expect(page.getByTestId('acc-back')).toContainText('返回应用')
     await expect(page.getByTestId('acc-username')).toHaveText(USER)

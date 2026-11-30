@@ -176,7 +176,12 @@ class TestAdminCanvasLayoutTiles(unittest.TestCase):
             self.tid = _wait(self.c, r.json()["task_id"])["task_id"]
         self.a = TestClient(app)
         name = f"boss_{id(self)}"
-        admin.create_admin(name, "correct-horse-1")
+        if admin.list_admins():
+            owner = admin.owner_account()['username']
+            temp = admin.manage_admin(owner, 'add', name, 'correct-horse-1')
+            admin.update_account(name, temp, new_password='correct-horse-1')
+        else:
+            admin.create_admin(name, "correct-horse-1")
         self.assertEqual(self.a.post("/api/admin/login", json={"username": name, "password": "correct-horse-1"}).status_code, 200)
 
     def test_1_admin_routes_ok_and_auth_checks(self):

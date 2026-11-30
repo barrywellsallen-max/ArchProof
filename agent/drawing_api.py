@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""图纸自查（BETA）接口（第 6 步）。字段说明见 docs/图纸自查接口说明.md。
+"""图纸自查接口（第 6 步）。字段说明见 docs/图纸自查接口说明.md。
 
 - POST /api/drawing/check                     multipart 上传 DWG 与前提参数，返回 task_id（后台处理）
 - GET  /api/drawing/check/{task_id}           查询进度与结果（最新版本 + 版本列表；?version=n 取指定版本）
@@ -17,7 +17,7 @@
 - 图纸单独计次：每个邀请码每天 DRAWING_DAILY_LIMIT 份，按上传的 DWG 文件计；"格式不支持""导出不完整"、处理失败与超时不计入；
   上传时按"今日已用 + 处理中"预占；重新检查不计入每日额度，每个任务最多 DRAWING_RECHECK_LIMIT 次（默认 20）；
 - 文件大小上限 DRAWING_MAX_MB；只接受 .dwg 且文件头为 AC10xx；
-- 上传的 DWG 与读图明细保留 DRAWING_RETENTION_HOURS（默认 168）小时，期间可重新检查，到期删除文件并清除各版本结果
+- 上传的 DWG 与读图明细保留 DRAWING_RETENTION_HOURS（默认 24）小时，期间可重新检查，到期删除文件并清除各版本结果
   （任务记录保留，供管理后台统计，不含图纸内容）。启动时与每小时清理一次（10/21 产品决定，规则文档第八部分）；
 - 每个检查项的条文原文由主进程用 get_clause 取得（drawing.rules.attach_clauses）。
 """
@@ -72,8 +72,8 @@ def max_mb():
 
 
 def retention_hours():
-    """图纸文件与读图明细的保留小时数；0 表示不删除（V0.5.1 开发期开关，上线必须为 168）。"""
-    return 0 if mode.is_local() else max(0, _env_int("DRAWING_RETENTION_HOURS", 168))
+    """图纸文件与读图明细的保留小时数；0 表示不删除（V0.5.1 开发期开关，上线必须为 24）。"""
+    return 0 if mode.is_local() else max(0, _env_int("DRAWING_RETENTION_HOURS", 24))
 
 
 def files_auto_delete():
@@ -176,6 +176,17 @@ def _format_retention_hours(h=None):
     return f"{hours} 小时"
 
 
+def files_gone_reason(subject="图纸文件", hours=False, tail="被删除"):
+    """图纸文件缺失（在线版到期删除，或本地版用户自己删掉 / 移走）时给用户的原因短语。
+    在线版与改前逐字相同（hours=True 时带保留时长括号）；本地版说明文件已不在本机。"""
+    if mode.is_local():
+        return f"{subject}已不在本机"
+    reason = f"{subject}已超过保留时长"
+    if hours:
+        reason += f"（{_format_retention_hours()}）"
+    return reason + tail
+
+
 def _retention_text():
     """隐私说明中的保留期部分：删除开关关闭时不写"N 小时/天删除"的承诺（V0.5.1）。"""
     h, d = retention_hours(), result_retention_days()
@@ -192,7 +203,7 @@ def _retention_text():
 
 def privacy_text():
     if mode.is_local():
-        prefix = f"本地模式：图纸与检查结果只保存在本机（{upload_dir().resolve()}），不会自动删除；"
+        prefix = f"本地模式：图纸与检查结果只保存在本机（{upload_dir().resolve()}）；"
         if plan_ai_enabled():
             return (prefix + "开启 AI 辅助识别时，会把房间局部截图发送给智谱 GLM 识别房间类别，并把检查结果的文字与数字（不含图片）发送给"
                     + _vendor_seg() + "生成通俗说明；关闭后这份图纸不向外部发送任何内容")
@@ -414,7 +425,9 @@ def revise_target(parent_id, code):
     if t["status"] != "done":
         raise ReviseError(409, "not_done", "上一版检查尚未完成，不能上传修改后的图纸")
     if t["purged"] or not t["digest_json"]:
-        raise ReviseError(410, "expired", f"上一版的检查结果已超过保留时长（{result_retention_days()} 天）被删除，或没有可对比的信息（V0.5 之前的检查），请作为新图纸上传")
+        message = ("上一版没有可对比的检查结果，请作为新图纸上传" if mode.is_local()
+                   else f"上一版的检查结果已超过保留时长（{result_retention_days()} 天）被删除，或没有可对比的信息（V0.5 之前的检查），请作为新图纸上传")
+        raise ReviseError(410, "expired", message)
     if t["whole_status"] in ("格式不支持", "读取不全", "导出不完整"):
         raise ReviseError(409, "not_comparable", f"上一版整图检查为\"{t['whole_status']}\"，没有可逐条对比的检查结果，请作为新图纸上传")
     with store._lock, store._conn() as c:
@@ -737,7 +750,9 @@ def _compare_with_parent(t, res, dg, whole=None):
     if whole in ("格式不支持", "读取不全", "导出不完整") or not dg:
         return {"available": False, "prev": prev, "message": f"本版整图检查为\"{whole}\"，无法与上一版逐条对比"}
     if parent is None or parent["purged"] or not parent["digest_json"]:
-        return {"available": False, "prev": prev, "message": f"上一版的检查结果已超过保留时长（{result_retention_days()} 天）被删除，无法逐条对比"}
+        message = ("上一版没有可对比的检查结果，无法逐条对比" if mode.is_local()
+                   else f"上一版的检查结果已超过保留时长（{result_retention_days()} 天）被删除，无法逐条对比")
+        return {"available": False, "prev": prev, "message": message}
     vs = _versions(parent["task_id"])
     pres = _version_result(parent["task_id"], vs[-1]["version"]) if vs else None
     if pres is None:
@@ -920,7 +935,7 @@ def task_payload(task_id, code, version=None):
            "created_at": t["created_at"], "finished_at": t["finished_at"], "seconds": t["seconds"],
            "counted": bool(t["counted"]), "premise": json.loads(t["premise_json"] or "{}"),
            "recheck_count": t["recheck_count"] or 0, "recheck_limit": recheck_limit(), "plan_ai": bool(t["plan_ai"]),
-           # V0.5：图纸文件与检查结果分开计期（阶段 3 起默认均保留 7 天 / 168 小时）；expires_at 为图纸文件到期时刻（沿用旧字段名），results_expire_at 为检查结果到期时刻
+           # V0.5：图纸文件与检查结果分开计期（阶段 3 起图纸文件 168 小时，12/01 改回 24 小时；检查结果 7 天）；expires_at 为图纸文件到期时刻（沿用旧字段名），results_expire_at 为检查结果到期时刻
            # V0.5.1：删除开关关闭（保留期 = 0，仅限开发）时两个到期时刻为 null，auto_delete 注明
            "expires_at": (t["finished_at"] + retention_hours() * 3600) if done and files_auto_delete() else None,
            "results_expire_at": (t["finished_at"] + result_retention_days() * 86400) if done and results_auto_delete() else None,
@@ -951,7 +966,8 @@ def task_payload(task_id, code, version=None):
                             "summary": json.loads(v["summary_json"] or "{}"), "corrections": len(json.loads(v["changes_json"] or "[]"))}
                            for v in vs]
         if t["purged"]:
-            out.update(status="expired", detail=f"图纸与检查结果已超过保留时长（检查结果 {result_retention_days()} 天）被删除")
+            detail = "图纸与检查结果已不在本机" if mode.is_local() else f"图纸与检查结果已超过保留时长（检查结果 {result_retention_days()} 天）被删除"
+            out.update(status="expired", detail=detail)
         else:
             out["confirm"] = _confirm_payload(t)
             out["stage3_steps"] = stage3_steps(t)            # 阶段 3 任务 ②：完成后的五步（"等你确认"为当前步时前端停在等待页的确认卡片）；progress 在完成后仍不给
@@ -1118,7 +1134,7 @@ def figure_svg(task_id, code, figure_id):
         # 演示库（scripts/seed_demo.py）的图纸记录只有结果与统计、没有图纸文件（10/23：给出明确说明，前端照此显示）
         raise FigureRequestError(404, "demo_no_figure", "演示数据无定位图")
     if expired(t):
-        raise FigureRequestError(410, "expired", f"图纸文件已超过保留时长（{_format_retention_hours()}）被删除，定位图不可用；检查结果仍可查看")
+        raise FigureRequestError(410, "expired", f"{files_gone_reason(hours=True)}，定位图不可用；检查结果仍可查看")
     figdir = _task_dir(task_id) / "figures"
     cached = figdir / f"{figure_id}.svg"
     if cached.exists():
@@ -1185,7 +1201,7 @@ def recheck(task_id, code, corrections):
     if t["status"] != "done":
         raise RecheckError(409, "not_done", "任务尚未完成，不能重新检查")
     if expired(t):
-        raise RecheckError(410, "expired", f"图纸文件已超过保留时长（{_format_retention_hours()}）被删除，不能重新检查；可以上传修改后的图纸与这一版对比")
+        raise RecheckError(410, "expired", f"{files_gone_reason(hours=True)}，不能重新检查；可以上传修改后的图纸与这一版对比")
     if t["whole_status"] in ("格式不支持", "读取不全"):
         raise RecheckError(409, "not_recheckable", f"整图检查为\"{t['whole_status']}\"，没有可修正后重新判定的识别结果")
     _raise_if_stale(task_id, base_version)
@@ -1662,7 +1678,7 @@ def _export_ctx(task_id, code, version=None, rewrite=False):
     if not t["purged"] and not _task_dir(task_id).exists() and auth.is_demo():
         raise FigureRequestError(404, "demo_no_figure", "演示数据没有批注图")
     if expired(t):
-        raise FigureRequestError(410, "expired", f"图纸文件已超过保留时长（{_format_retention_hours()}）被删除，批注图、修订清单与逐条反馈不可用；检查结果仍可查看")
+        raise FigureRequestError(410, "expired", f"{files_gone_reason(hours=True)}，批注图、修订清单与逐条反馈不可用；检查结果仍可查看")
     vs = _versions(task_id)
     want = vs[-1]["version"] if version is None and vs else version
     res = _version_result(task_id, want)
@@ -2778,7 +2794,7 @@ def layout_payload(task_id, code, version=None):
     if t["status"] != "done":
         raise FigureRequestError(409, "not_done", "任务尚未完成")
     if expired(t):
-        raise FigureRequestError(410, "expired", f"图纸文件已超过保留时长（{_format_retention_hours()}）被删除，确认页面不可用")
+        raise FigureRequestError(410, "expired", f"{files_gone_reason(hours=True)}，确认页面不可用")
 
     cfm_status = t["confirm_status"] or "skipped"
     target_ver = version if version is not None else (t["confirm_version"] if cfm_status == "confirmed" else None)
@@ -3101,7 +3117,7 @@ def walls_payload(task_id, code, view_id):
     if t["status"] != "done":
         raise FigureRequestError(409, "not_done", "任务尚未完成")
     if expired(t):
-        raise FigureRequestError(410, "expired", f"图纸文件已超过保留时长（{_format_retention_hours()}）被删除，确认页面不可用")
+        raise FigureRequestError(410, "expired", f"{files_gone_reason(hours=True)}，确认页面不可用")
     analysis, _ = _analysis_for(task_id, t["confirm_version"] if (t["confirm_status"] or "skipped") == "confirmed" else None)
     if analysis is None:
         raise FigureRequestError(404, "figure_unavailable", "这份图纸没有可用的识别数据")
@@ -3125,7 +3141,7 @@ def layout_svg(task_id, code, view_id):
     if t["status"] != "done":
         raise FigureRequestError(409, "not_done", "任务尚未完成")
     if expired(t):
-        raise FigureRequestError(410, "expired", f"图纸文件已超过保留时长（{_format_retention_hours()}）被删除，底图不可用")
+        raise FigureRequestError(410, "expired", f"{files_gone_reason(hours=True)}，底图不可用")
     analysis, _ = _analysis_for(task_id, t["confirm_version"] if (t["confirm_status"] or "skipped") == "confirmed" else None)
     if analysis is None:
         raise FigureRequestError(404, "figure_unavailable", "这份图纸没有可用的图形数据")
@@ -3159,7 +3175,7 @@ def _canvas_ctx(task_id, code):
     if t["status"] != "done":
         raise FigureRequestError(409, "not_done", "任务尚未完成")
     if expired(t):
-        raise FigureRequestError(410, "expired", f"图纸文件已超过保留时长（{_format_retention_hours()}）被删除，底图不可用")
+        raise FigureRequestError(410, "expired", f"{files_gone_reason(hours=True)}，底图不可用")
     ctx = _canvas_cache.get(task_id)
     if ctx is None:
         analysis, _ = _analysis_for(task_id, t["confirm_version"] if (t["confirm_status"] or "skipped") == "confirmed" else None)
@@ -3207,7 +3223,7 @@ def skip_confirm(task_id, code):
     if t["status"] != "done":
         raise RecheckError(409, "not_done", "任务尚未完成，不能跳过确认")
     if t["purged"]:
-        raise RecheckError(410, "expired", "图纸与检查结果已超过保留时长被删除")
+        raise RecheckError(410, "expired", "图纸与检查结果已不在本机" if mode.is_local() else "图纸与检查结果已超过保留时长被删除")
     if (t["confirm_status"] or "skipped") == "confirmed":
         raise RecheckError(409, "already_confirmed", "已经提交过确认，不能跳过确认")
     was_pending = (t["confirm_status"] or "skipped") == "pending"
@@ -3241,7 +3257,7 @@ def confirm_submit(task_id, code, payload):
     if t["status"] != "done":
         raise RecheckError(409, "not_done", "任务尚未完成，不能提交确认")
     if expired(t):
-        raise RecheckError(410, "expired", f"图纸文件已超过保留时长（{_format_retention_hours()}）被删除，不能提交确认")
+        raise RecheckError(410, "expired", f"{files_gone_reason(hours=True)}，不能提交确认")
     if t["whole_status"] in ("格式不支持", "读取不全"):
         raise RecheckError(409, "not_recheckable", f"整图检查为\"{t['whole_status']}\"，没有可确认的识别结果")
     _raise_if_stale(task_id, base_version)
@@ -3306,7 +3322,7 @@ def confirm_submit(task_id, code, payload):
     if need_rb:
         dwg_path = work / "input.dwg"
         if not dwg_path.exists():
-            raise RecheckError(410, "expired", "原 DWG 图纸文件已超过保留时长或不存在，不能重建疏散模型")
+            raise RecheckError(410, "expired", f"{files_gone_reason(subject='原 DWG 图纸文件', tail='或不存在')}，不能重建疏散模型")
         overrides = confirm_to_overrides(a0, eff_cfm)
         merged_for_rb = dict(merged)
         if ev_pre and ev_pre.get("applied_map"):

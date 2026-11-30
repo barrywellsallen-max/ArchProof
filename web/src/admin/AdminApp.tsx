@@ -2,11 +2,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { LightboxProvider } from '../components/Lightbox'
 import { AdminAccount } from './AdminAccount'
-import { AdminError, adminApi, type Choices } from './api'
+import { AdminError, adminApi, type Choices, type AdminMe } from './api'
 import { Logs } from './Logs'
 import { Overview } from './Overview'
 import { RegWatch } from './RegWatch'
 import { Users } from './Users'
+import { AdminManagement } from './AdminManagement'
 import './admin.css'
 
 type Tab = 'overview' | 'users' | 'logs' | 'regwatch' | 'account'
@@ -44,7 +45,7 @@ function AdminLogin({ onDone, demo, savedNotice }: { onDone: () => void; demo: b
     <div className="a-login">
       {demo && <DemoBanner fixed />}
       <div className="a-login-brand">
-        <h1>建筑规范智能检索助手</h1>
+        <h1>筑查</h1>
         <span className="tag a-login-badge">管理后台 · 仅限管理员</span>
       </div>
       <form className="a-login-card" onSubmit={submit} aria-label="管理员登录" data-testid="admin-login-form">
@@ -83,6 +84,8 @@ function AdminLogin({ onDone, demo, savedNotice }: { onDone: () => void; demo: b
 
 export default function AdminApp() {
   const [state, setState] = useState<'loading' | 'login' | 'in'>('loading')
+  const [me, setMe] = useState<AdminMe | null>(null)
+  const [forced, setForced] = useState(false)
   const [name, setName] = useState('')
   const [choices, setChoices] = useState<Choices>({ major: [], years: [], org: [] })
   const [uids, setUids] = useState<string[]>([])
@@ -94,10 +97,10 @@ export default function AdminApp() {
   const loadUids = useCallback(() => {
     adminApi.users().then(d => setUids(d.users.map(u => u.uid))).catch(() => {})
   }, [])
-  const enter = useCallback(() => {
+  const enter = useCallback((loadUsers = true) => {
     adminApi.me().then(m => {
-      setName(m.username); setChoices(m.choices); setDemo(m.demo); setNotices(m.drawing_notices ?? [])
-      setSavedNotice(''); setState('in'); loadUids()
+      setMe(m); setForced(!!m.must_change_password); setName(m.username); setChoices(m.choices); setDemo(m.demo); setNotices(m.drawing_notices ?? [])
+      setSavedNotice(''); setState('in'); if (!m.must_change_password && loadUsers) loadUids()
     }).catch(() => setState('login'))
   }, [loadUids])
   useEffect(() => { document.title = '管理后台'; enter() }, [enter])
@@ -114,6 +117,12 @@ export default function AdminApp() {
     setState('login')
   }, [])
 
+  useEffect(() => {
+    const handler = (e: Event) => { if ((e as CustomEvent).detail === 'must_change_password') setForced(true); else enter(false) }
+    window.addEventListener('admin-permission', handler)
+    return () => window.removeEventListener('admin-permission', handler)
+  }, [enter])
+
   if (state === 'loading') return <div className="a-login" aria-busy="true" />
   if (state === 'login') return <AdminLogin onDone={enter} demo={demo} savedNotice={savedNotice} />
   return (
@@ -121,9 +130,9 @@ export default function AdminApp() {
       <div className="app a-shell" data-testid="admin-app">
         {demo && <DemoBanner />}
         <header className="a-shell-topbar">
-          <strong className="a-shell-brand">建筑规范智能检索助手 · 仅限管理员</strong>
+          <strong className="a-shell-brand">筑查 · 仅限管理员</strong>
           <span style={{ flex: 1 }} />
-          <span className="small muted" data-testid="admin-name">{name}</span>
+          <span className="small muted" data-testid="admin-name">{name}</span><span className="tag tag-outline">{me?.role === 'owner' ? '主管理员' : '普通管理员'}</span>
           <button
             className="btn btn-secondary a-shell-logout"
             data-testid="admin-logout"
@@ -132,7 +141,9 @@ export default function AdminApp() {
             退出
           </button>
         </header>
-        <div className="a-shell-body">
+        {me?.has_owner === false && <div className="a-temp-confirm" role="status">还没有指定主管理员，管理员管理功能不可用。请在服务器上双击『创建管理员账号.bat』或运行 create_admin.sh 指定。</div>}
+        {!!me?.owner_reset_at && <div className="a-temp-confirm" role="status">主管理员密码于 {new Date(me.owner_reset_at * 1000).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).slice(0, 16)} 在服务器上被重设。如果不是主管理员本人操作，请立即检查服务器。</div>}
+        {forced ? <main className="a-main a-owner-forced"><AdminAccount forced currentUsername={name} onSaved={onAccountSaved} onUnauthorized={toLogin} /></main> : <div className="a-shell-body">
           <nav className="a-sidebar" aria-label="后台导航">
             {TABS.map(t => (
               <a
@@ -151,9 +162,9 @@ export default function AdminApp() {
             {tab === 'users' && <Users onUnauthorized={toLogin} />}
             {tab === 'logs' && <Logs choices={choices} uids={uids} onUnauthorized={toLogin} drawingNotices={notices} />}
             {tab === 'regwatch' && <RegWatch onUnauthorized={toLogin} />}
-            {tab === 'account' && <AdminAccount currentUsername={name} onSaved={onAccountSaved} onUnauthorized={toLogin} />}
+            {tab === 'account' && <><AdminAccount currentUsername={name} onSaved={onAccountSaved} onUnauthorized={toLogin} />{me?.role === 'owner' && me.has_owner && <AdminManagement currentUsername={name} onUnauthorized={toLogin} />}</>}
           </main>
-        </div>
+        </div>}
       </div>
     </LightboxProvider>
   )

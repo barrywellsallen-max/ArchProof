@@ -77,7 +77,7 @@ class StoreSchemaUpgradeTests(unittest.TestCase):
         self.assertNotIn('drawing_comment_changes', before)
         startup()
         upgraded = _columns(self.db)
-        self.assertEqual(set(upgraded) - set(before), {'proposal_dismissals', 'drawing_comment_changes'})
+        self.assertEqual(set(upgraded) - set(before), {'proposal_dismissals', 'drawing_comment_changes', 'admin_audit'})
         self.assertEqual(
             {(table, col): spec for table in before
              for col, spec in upgraded[table].items() if col not in before[table]},
@@ -88,6 +88,9 @@ class StoreSchemaUpgradeTests(unittest.TestCase):
                 ('turns', 'deleted'): ('INTEGER', 0, '0', 0),
                 ('users', 'appearance_json'): ('TEXT', 0, None, 0),
                 ('invites', 'appearance_json'): ('TEXT', 0, None, 0),
+                ('admin_users', 'role'): ('TEXT', 1, "'admin'", 0),
+                ('admin_users', 'must_change_password'): ('INTEGER', 1, '0', 0),
+                ('admin_users', 'owner_reset_at'): ('REAL', 0, None, 0),
             },
         )
         # 补列不改变任何已有列的类型、默认值、非空或主键约束。
@@ -97,7 +100,7 @@ class StoreSchemaUpgradeTests(unittest.TestCase):
         with patch.object(store, 'DB_PATH', self.fresh):
             startup()
         fresh = _columns(self.fresh)
-        self.assertEqual(len(fresh), 27)
+        self.assertEqual(len(fresh), 28)
         self.assertEqual(upgraded, fresh)
         startup()
         self.assertEqual(_columns(self.db), upgraded)

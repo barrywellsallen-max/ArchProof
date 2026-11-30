@@ -3399,7 +3399,7 @@
     "tool": 0,
     "project": 0
    },
-   "answer": "我是建筑规范智能检索助手，此处展示虚构的问答交互示例。",
+   "answer": "我是筑查，此处展示虚构的问答交互示例。",
    "answer_mode": "CHAT",
    "route": "",
    "citations": [],
@@ -3418,7 +3418,7 @@
    "fallback_error": "",
    "structured": {
     "kind": "chat",
-    "text": "我是建筑规范智能检索助手，此处展示虚构的问答交互示例。"
+    "text": "我是筑查，此处展示虚构的问答交互示例。"
    }
   }
  },

@@ -1,4 +1,4 @@
-/* 建筑规范智能检索助手 · 界面样式。设计稿：docs/design/界面稿_v2_方向一.html（出版物风格）。
+/* 筑查 · 界面样式。设计稿：docs/design/界面稿_v2_方向一.html（出版物风格）。
    所有字体走系统字体栈，不使用任何境外字体服务或 CDN。 */
 :root {
   --shadow-ink: #2d2b2b;
@@ -76,7 +76,6 @@ img { display: block; max-width: 100%; }
 .topbar .title { display: flex; align-items: baseline; gap: 14px; min-width: 0; }
 .topbar .sub { font-size: 12px; color: var(--n700); background: none; border: 0; padding: 0; text-decoration: underline dotted; text-underline-offset: 3px; }
 .topbar .actions { display: flex; gap: 10px; align-items: center; }
-.beta { font-size: 10px; letter-spacing: .08em; color: var(--a700); border: 1px solid var(--color-accent); padding: 0 5px; border-radius: 2px; }
 .main { flex: 1; min-height: 0; display: flex; }
 .chat-col { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
 .messages { flex: 1; overflow: auto; padding: 40px 56px 24px; position: relative; }
@@ -669,7 +668,6 @@ img { display: block; max-width: 100%; }
 .btn-on { border-color: var(--color-accent); color: var(--a700); }
 .btn-compact { padding: 6px 10px; font-size: 13px; min-height: 36px; }
 .topbar .mobile-switch { gap: 6px; flex: 1; justify-content: center; }
-.topbar .mobile-switch .beta { display: none; }
 .drawer-foot { margin-top: auto; padding-top: 12px; display: flex; }
 .drawer-foot .btn { width: 100%; min-height: 44px; }
 .hist-rail .btn + .btn { margin-top: -4px; }
@@ -875,7 +873,7 @@ img { display: block; max-width: 100%; }
 .dr-top { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px 24px 10px; border-bottom: 1px solid var(--color-divider); }
 /* F4：免责声明在页面最上方居中，一行灰色小字（字号、颜色与规范检索输入框下的说明一致） */
 .dr-disclaimer { text-align: center; font-size: 12px; color: var(--n700); }
-/* 前端打磨第二轮：标题行 = 左侧（文件名 + BETA + 版本按钮）+ 右侧建筑信息小表；窄屏时小表换到标题下方 */
+/* 前端打磨第二轮：标题行 = 左侧（文件名 + 版本按钮）+ 右侧建筑信息小表；窄屏时小表换到标题下方 */
 .dr-titlebar { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap; }
 .dr-title-main { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .dr-title-line { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -1123,9 +1121,11 @@ img { display: block; max-width: 100%; }
 /* 左栏 */
 .sb { position: relative; width: 264px; flex: none; display: flex; flex-direction: column; gap: 2px; padding: 14px 10px; border-right: 1px solid var(--color-divider); background: var(--color-bg); overflow-y: auto; }
 .sb-in-drawer { width: 100%; border-right: 0; background: transparent; padding: 0; overflow: visible; }
-.sb-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 12px; }
+.sb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 6px 12px; }
 .sb-brand { font-size: 16px; font-weight: 600; letter-spacing: .04em; }
-.sb-collapse { width: 32px; height: 32px; padding: 0; color: var(--n800); }
+.sb-brand, .acc-brand { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.brand-en { font-size: .85em; font-weight: 400; color: var(--n700); white-space: nowrap; vertical-align: baseline; }
+.sb-collapse { width: 32px; height: 32px; flex: none; padding: 0; color: var(--n800); }
 .sb-nav { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-text); text-align: left; font-size: 14px; }
 .sb-nav:hover { background: color-mix(in srgb, var(--color-text) 5%, transparent); }
 .sb-nav.on { background: var(--n200); font-weight: 600; }
@@ -1231,7 +1231,7 @@ img { display: block; max-width: 100%; }
 
 /* 个人中心（画板 ⑧）与本地版设置（画板 Ⓚ）：不带左栏 */
 .acc { min-height: 100%; display: flex; flex-direction: column; background: var(--n100); }
-.acc-top { display: flex; align-items: center; gap: 16px; padding: 14px 32px; border-bottom: 1px solid var(--color-divider); }
+.acc-top { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; padding: 14px 32px; border-bottom: 1px solid var(--color-divider); }
 .acc-brand { font-size: 16px; font-weight: 600; letter-spacing: .04em; }
 .acc-main { flex: 1; padding: 36px 48px; }
 .acc-wrap { max-width: 1040px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 36px; align-items: flex-start; }

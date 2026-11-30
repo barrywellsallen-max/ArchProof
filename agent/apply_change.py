@@ -129,7 +129,7 @@ def _load_task_state(task_id, code):
     if t["status"] != "done":
         raise ApplyChangeError(409, "not_done", "图纸尚未处理完成，不能修改")
     if t["purged"] or drawing_api.expired(t):
-        raise ApplyChangeError(410, "expired", "图纸文件已超过保留时长被删除，不能修改")
+        raise ApplyChangeError(410, "expired", f"{drawing_api.files_gone_reason()}，不能修改")
     if t["whole_status"] in ("格式不支持", "读取不全"):
         raise ApplyChangeError(409, "not_recheckable", f"整图检查为“{t['whole_status']}”，不能按评论修改")
     if (t["confirm_status"] or "skipped") == "pending":
@@ -972,7 +972,7 @@ def _compute_rejudge_for_state(ctx, rules, new_cfm, new_by_map, version, version
     if rb_mode == "rebuild":
         dwg_path = work / "input.dwg"
         if not dwg_path.exists():
-            raise ApplyChangeError(410, "expired", "原 DWG 图纸文件已超过保留时长或不存在，不能重建疏散模型")
+            raise ApplyChangeError(410, "expired", f"{drawing_api.files_gone_reason(subject='原 DWG 图纸文件', tail='或不存在')}，不能重建疏散模型")
         eff_cfm = corrections.confirm_with_door_rules(new_cfm, door_applied_map)
         overrides = corrections.confirm_to_overrides(ctx["orig_analysis"], eff_cfm)
         out_tmp = work / f"rebuild_comment_v{version}.json"

@@ -6,10 +6,12 @@ export function AdminAccount({
   currentUsername,
   onSaved,
   onUnauthorized,
+  forced = false,
 }: {
   currentUsername: string
   onSaved: (message: string) => void
   onUnauthorized: () => void
+  forced?: boolean
 }) {
   const [username, setUsername] = useState(currentUsername)
   const [oldPassword, setOldPassword] = useState('')
@@ -35,7 +37,7 @@ export function AdminAccount({
         new_username: changedUser ? trimmed : undefined,
         new_password: newPassword || undefined,
       })
-      onSaved('已保存。下次登录请用新的账号和密码。')
+      onSaved(forced ? '密码已修改，请用新密码登录' : '已保存。下次登录请用新的账号和密码。')
     } catch (ex) {
       if (ex instanceof AdminError && ex.status === 401 && ex.code === 'unauthorized') {
         onUnauthorized()
@@ -49,9 +51,10 @@ export function AdminAccount({
 
   return (
     <div className="a-page" data-testid="admin-account-page">
-      <h1 className="a-h1">管理员账号</h1>
+      <h1 className="a-h1">{forced ? '首次登录修改密码' : '管理员账号'}</h1>
+      {forced && <p className="muted">请把主管理员给你的临时密码换成自己的密码，至少 10 位</p>}
       <form className="a-account-card" aria-label="修改管理员账号和密码" data-testid="admin-account-form" onSubmit={submit}>
-        <label className="a-field">
+        {!forced && <label className="a-field">
           管理员账号
           <input
             className="a-field-input"
@@ -60,9 +63,9 @@ export function AdminAccount({
             autoComplete="username"
             data-testid="account-username"
           />
-        </label>
+        </label>}
         <label className="a-field">
-          当前密码
+          {forced ? '临时密码' : '当前密码'}
           <input
             className="a-field-input"
             type="password"

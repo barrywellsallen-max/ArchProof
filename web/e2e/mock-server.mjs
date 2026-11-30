@@ -619,7 +619,7 @@ async function drawingRoutes(req, res, p, url) {
   if (am && req.method === 'GET') {
     const t = dstate.tasks.get(am[1])
     if (!t || t.owner !== 'me') return send(res, 404, EX.notFound)
-    if (t.expired || t.filesExpired) return send(res, 410, { code: 'expired', detail: '图纸已超过保留时长（7 天）被删除，批注图与修订清单不可用' })
+    if (t.expired || t.filesExpired) return send(res, 410, { code: 'expired', detail: '图纸已超过保留时长（24 小时）被删除，批注图与修订清单不可用' })
     const v = url.searchParams.get('version')
     return send(res, 200, annotationsOf(t, v == null ? undefined : Number(v)))
   }
@@ -1056,7 +1056,7 @@ async function chatStream(req, res, body) {
       anchor = { ...root.anchor, thread_id: a.thread_id }
     } else {
       const tk = dstate.tasks.get(taskId)
-      if (tk?.expired || tk?.filesExpired) return send(res, 410, { code: 'expired', detail: '图纸文件已超过保留时长（7 天）被删除，确认页面不可用' })
+      if (tk?.expired || tk?.filesExpired) return send(res, 410, { code: 'expired', detail: '图纸文件已超过保留时长（24 小时）被删除，确认页面不可用' })
       if (a.view_id && !s3.viewIds().includes(a.view_id)) return send(res, 400, { code: 'bad_anchor', detail: '评论位置所在的视图不在这份图纸里' })
       if (a.kind === 'stroke' && (!Array.isArray(a.stroke) || a.stroke.length < 2 || a.stroke.length > 500)) return send(res, 400, { code: 'bad_anchor', detail: '画笔标注至少要有两个点，最多 500 个点' })
       const loc = s3.locate(a)

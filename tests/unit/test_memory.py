@@ -468,7 +468,7 @@ class TestMemoryModule(unittest.TestCase):
         disp = exp.headers["content-disposition"]
         self.assertIn("filename*=UTF-8''" + quote("滨江 3# 楼_项目记忆_"), disp)
         lines = exp.text.splitlines()
-        self.assertRegex(lines[0], r"^<!-- 建筑规范智能检索助手 · 项目记忆 · format=1 · exported_by=mem_user_a · 20\d{2}-\d{2}-\d{2} -->$")
+        self.assertRegex(lines[0], r"^<!-- 筑查 · 项目记忆 · format=1 · exported_by=mem_user_a · 20\d{2}-\d{2}-\d{2} -->$")
         self.assertEqual(lines[1], "# 滨江 3# 楼")
         self.assertEqual(lines[3], "| 类别 | 内容 | 来源 |")
         self.assertEqual(lines[4], "|---|---|---|")
@@ -500,7 +500,7 @@ class TestMemoryModule(unittest.TestCase):
         # 改坏第一行注释 / 表头 / 类别 -> 一律 400 invalid_memory_file
         bad_cases = [
             exp.text.replace("format=1", "format=2"),
-            exp.text.replace("建筑规范智能检索助手", "其他产品"),
+            exp.text.replace("筑查", "其他产品"),
             exp.text.replace("# 滨江 3# 楼", "滨江 3# 楼"),
             exp.text.replace("| 类别 | 内容 | 来源 |", "| 类型 | 内容 | 来源 |"),
             exp.text.replace("| 回答偏好 |", "| 核对口径 |"),
@@ -519,6 +519,60 @@ class TestMemoryModule(unittest.TestCase):
             self.a.post("/api/memories/import", files={"file": ("many.md", many_rows.encode("utf-8"), "text/markdown")}).status_code,
             400,
         )
+
+    def test_product_name_import_compat(self):
+        """产品改名：新导出注释以“筑查”开头，旧名文件照常导入；其他名字或不以产品名开头的一律拒绝；新导出可再次导入。"""
+        def preview(text):
+            return self.a.post("/api/memories/import", files={"file": ("mem.md", text.encode("utf-8"), "text/markdown")})
+
+        pid = self.a.post("/api/projects", json={"name": "改名往返项目"}).json()["id"]
+        self.a.post(f"/api/projects/{pid}/memories", json={"category": "项目事实", "text": "本项目外墙采用单元式幕墙体系"})
+        exp = self.a.get(f"/api/projects/{pid}/memories/export")
+        self.assertEqual(exp.status_code, 200)
+        self.assertRegex(
+            exp.text.splitlines()[0],
+            r"^<!-- 筑查 · 项目记忆 · format=1 · exported_by=mem_user_a · 20\d{2}-\d{2}-\d{2} -->$",
+        )
+
+        # 改名前（旧名）导出的文件照常导入
+        r_old = preview(exp.text.replace("<!-- 筑查 ·", "<!-- 建筑规范智能检索助手 ·", 1))
+        self.assertEqual(r_old.status_code, 200, r_old.text)
+        self.assertEqual(r_old.json()["items"][0]["text"], "本项目外墙采用单元式幕墙体系")
+
+        # 新名导出能导入；导入后再次导出再导入，内容逐字一致
+        r_new = preview(exp.text)
+        self.assertEqual(r_new.status_code, 200, r_new.text)
+        # 项目名同一所有者下不能重名：先把原项目改名，再建同名项目接收导入
+        self.assertEqual(self.a.patch(f"/api/projects/{pid}", json={"name": "改名往返项目_原"}).status_code, 200)
+        pid2 = self.a.post("/api/projects", json={"name": "改名往返项目"}).json()["id"]
+        conf = self.a.post("/api/memories/import/confirm", json={"token": r_new.json()["token"], "project_id": pid2, "ids": [1]})
+        self.assertEqual(conf.status_code, 200, conf.text)
+        self.assertEqual(conf.json()["imported"], 1)
+        exp2 = self.a.get(f"/api/projects/{pid2}/memories/export")
+        self.assertEqual(exp2.status_code, 200)
+        self.assertIn("<!-- 筑查 · 项目记忆 · format=1 ·", exp2.text)
+        r_round = preview(exp2.text)
+        self.assertEqual(r_round.status_code, 200, r_round.text)
+        self.assertEqual(self.a.patch(f"/api/projects/{pid2}", json={"name": "改名往返项目_二"}).status_code, 200)
+        pid3 = self.a.post("/api/projects", json={"name": "改名往返项目"}).json()["id"]
+        conf2 = self.a.post("/api/memories/import/confirm", json={"token": r_round.json()["token"], "project_id": pid3, "ids": [1]})
+        self.assertEqual(conf2.status_code, 200, conf2.text)
+        self.assertEqual(conf2.json()["imported"], 1)
+        exp3 = self.a.get(f"/api/projects/{pid3}/memories/export")
+        self.assertEqual(exp3.text, exp2.text)
+
+        # 其他产品名开头、或产品名只出现在 exported_by 里而不在开头 -> 400
+        bad_cases = [
+            exp.text.replace("<!-- 筑查 ·", "<!-- 其他产品 ·", 1),
+            exp.text.replace(
+                exp.text.splitlines()[0],
+                "<!-- 其他产品 · 项目记忆 · format=1 · exported_by=筑查 · 2026-11-30 -->",
+                1,
+            ),
+        ]
+        for bad in bad_cases:
+            rb = preview(bad)
+            self.assertEqual((rb.status_code, rb.json()["code"]), (400, "invalid_memory_file"))
 
     def test_task2_hooks_move_delete_session_and_delete_project(self):
         pid = self.a.post("/api/projects", json={"name": "挂接测试项目"}).json()["id"]

@@ -14,8 +14,8 @@ test.beforeEach(async ({ request }) => { await reset(request) })
 
 test('登录页：画板文案、已有账号密码错误提示、登录、刷新保持登录、退出', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: '建筑规范智能检索助手' })).toBeVisible()
-  await expect(page.getByText('规范检索 · 图纸自查')).toBeVisible()
+  await expect(page.getByRole('heading', { name: '筑查' })).toBeVisible()
+  await expect(page.getByText('建筑规范检索与图纸自查')).toBeVisible()
   await expect(page.getByTestId('tab-login')).toHaveAttribute('aria-selected', 'true')       // 阶段 5：登录 / 注册两个标签，登录只登录已有账号
   await expect(page.getByTestId('tab-register')).toBeVisible()
   await expect(page.getByText('首次登录自动注册账号')).toHaveCount(0)

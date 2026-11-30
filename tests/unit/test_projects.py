@@ -540,7 +540,7 @@ class TestDrawingWindowFollowup(unittest.TestCase):
         tid = r.json()["task_id"]
         now = time.time()
         res = {
-            "disclaimer": "BETA：结果仅供自查参考",
+            "disclaimer": "结果仅供自查参考",
             "whole": {"status": "正常", "issues": []},
             "rules": [{"id": "R4", "name": "门宽", "status": "未发现问题", "items": []}],
             "issues": [],
@@ -666,7 +666,7 @@ class TestDrawingWindowFollowup(unittest.TestCase):
 
         now = time.time()
         res2 = {
-            "disclaimer": "BETA：结果仅供自查参考",
+            "disclaimer": "结果仅供自查参考",
             "whole": {"status": "正常", "issues": []},
             "rules": [{"id": "R4", "name": "门宽", "status": "未发现问题", "items": []}],
             "issues": [],

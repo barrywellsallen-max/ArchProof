@@ -1916,7 +1916,7 @@ def _source_room_lookup(task_id, version, room_oid, confirm_data=None, pending_p
     if t["status"] != "done":
         raise CheckRuleError(409, "not_done", "任务尚未完成，不能设置核对口径")
     if drawing_api.expired(t):
-        raise CheckRuleError(410, "expired", "图纸文件已超过保留时长被删除")
+        raise CheckRuleError(410, "expired", drawing_api.files_gone_reason())
     if t["whole_status"] in ("格式不支持", "读取不全"):
         raise CheckRuleError(409, "not_recheckable", f"整图检查为“{t['whole_status']}”，不能设置核对口径")
 
@@ -2166,7 +2166,7 @@ def _lookup_waive_in_analysis(t_row, code, existing_rules, rule_id, item_oid, ve
     if t_row["status"] != "done":
         raise CheckRuleError(409, "not_done", "任务尚未完成，不能设置核对口径")
     if drawing_api.expired(t_row):
-        raise CheckRuleError(410, "expired", "图纸文件已超过保留时长被删除")
+        raise CheckRuleError(410, "expired", drawing_api.files_gone_reason())
     if t_row["whole_status"] in ("格式不支持", "读取不全"):
         raise CheckRuleError(422, "invalid_rule", f"整图检查为“{t_row['whole_status']}”，不能设置核对口径")
 
@@ -2437,7 +2437,7 @@ def preview_check_rule(task_id, code, body):
         if t_row["status"] != "done":
             raise CheckRuleError(409, "not_done", "任务尚未完成，不能设置核对口径")
         if drawing_api.expired(t_row):
-            raise CheckRuleError(410, "expired", "图纸文件已超过保留时长被删除")
+            raise CheckRuleError(410, "expired", drawing_api.files_gone_reason())
         if t_row["whole_status"] in ("格式不支持", "读取不全"):
             raise CheckRuleError(422, "invalid_rule", f"整图检查为“{t_row['whole_status']}”，不能设置核对口径")
         with store._lock, store._conn() as c:
@@ -2982,7 +2982,7 @@ def _rejudge_single_task(task_id, code, version_kind=None, extra_confirm_rooms=N
         dwg_path = work / "input.dwg"
         if not dwg_path.exists():
             if raise_on_rebuild_fail:
-                raise drawing_api.RecheckError(410, "expired", "原 DWG 图纸文件已超过保留时长或不存在，不能重建疏散模型")
+                raise drawing_api.RecheckError(410, "expired", f"{drawing_api.files_gone_reason(subject='原 DWG 图纸文件', tail='或不存在')}，不能重建疏散模型")
             return None
         eff_cfm = confirm_with_door_rules(cfm, door_applied_map)
         overrides = confirm_to_overrides(orig_analysis, eff_cfm)
@@ -4238,7 +4238,7 @@ def _check_task_rule_ready(t_row):
     if t_row["status"] != "done":
         raise CheckRuleError(409, "not_done", "任务尚未完成，不能设置核对口径")
     if drawing_api.expired(t_row):
-        raise CheckRuleError(410, "expired", "图纸文件已超过保留时长被删除")
+        raise CheckRuleError(410, "expired", drawing_api.files_gone_reason())
     if t_row["whole_status"] in ("格式不支持", "读取不全"):
         raise CheckRuleError(409, "not_recheckable", f"整图检查为“{t_row['whole_status']}”，不能设置核对口径")
     if (t_row["confirm_status"] or "skipped") == "pending":

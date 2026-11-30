@@ -111,7 +111,7 @@ export function DrawingUpload({ onStarted, onUnauthorized, initialFile, projectI
       <div className="page-inner">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <h1 className="page-title">图纸自查</h1><span className="tag tag-outline">BETA</span><RulesEntry />
+            <h1 className="page-title">图纸自查</h1><RulesEntry />
           </div>
           {rules && <div style={{ fontSize: 16 }} className="muted" data-testid="drawing-scope">{rules.scope}</div>}
         </div>

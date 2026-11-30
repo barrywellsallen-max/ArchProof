@@ -21,7 +21,7 @@ function PageFrame({ testId, title, tabs, tab, onTab, onBack, badge, children }:
     <div className="acc" data-testid={testId}>
       <header className="acc-top">
         <button className="btn btn-secondary" data-testid="acc-back" onClick={onBack}><IconBack />返回应用</button>
-        <span className="acc-brand">建筑规范智能检索助手</span>
+        <span className="acc-brand">筑查 <span className="brand-en">ArchProof</span></span>
         {badge && <span className="tag tag-grey" data-testid="acc-badge">{badge}</span>}
       </header>
       <main className="acc-main">

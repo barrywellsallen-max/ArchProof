@@ -46,6 +46,8 @@ from urllib.parse import quote
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -82,7 +84,7 @@ def tools_warm():
     get_retriever()
 
 
-app = FastAPI(title="建筑规范智能检索助手 API", version="0.5.0", lifespan=lifespan)
+app = FastAPI(title="筑查 API", version="0.5.0", lifespan=lifespan)
 FIGURE_DIR = config.LIB_DIR
 if config.LIBRARY_MISSING:
     @app.get("/figures/{path:path}")
@@ -106,6 +108,18 @@ app.include_router(local_api.router)
 
 def err(status, code, message, **extra):
     return JSONResponse({"code": code, "detail": message, **extra}, status_code=status)
+
+
+def owner_management_path(path):
+    return path in ('/api/admin/admins', '/api/admin/audit') or path.startswith('/api/admin/admins/')
+
+
+@app.exception_handler(RequestValidationError)
+async def admin_management_validation(request, exc):
+    # 新管理接口的校验错误不能回显请求体中的主管理员密码；现有接口保持原返回。
+    if owner_management_path(request.url.path):
+        return err(400, 'invalid_account', '请求格式不正确')
+    return await request_validation_exception_handler(request, exc)
 
 
 def client_ip(request: Request):
@@ -142,6 +156,14 @@ async def access_control(request: Request, call_next):
             if name is None:
                 return err(401, "unauthorized", "请先登录管理后台")
             request.state.admin = name
+            info = await run_in_threadpool(admin.account_info, name)
+            if info is None:
+                return err(401, "unauthorized", "请先登录管理后台")
+            request.state.admin_role = info['role']
+            if info['must_change_password'] and path not in ('/api/admin/me', '/api/admin/account', '/api/admin/logout'):
+                return err(403, 'must_change_password', '请先修改临时密码')
+            if owner_management_path(path) and info['role'] != 'owner':
+                return err(403, 'owner_only', '仅主管理员可操作')
         return await call_next(request)
     is_public = path in PUBLIC_PATHS or (path == "/api/auth/secq" and request.method == "GET")
     if (path.startswith("/api/") or path.startswith("/figures/")) and not is_public and path != "/api/login":
@@ -1207,7 +1229,7 @@ def open_drawing(body: DrawingOpenIn, request: Request):
         return deny
     p = drawing_api.task_payload(body.drawing_task_id, inv["code"])
     if p["status"] == "expired":
-        return err(410, "expired", p.get("detail") or "图纸已超过保留时长被删除，请重新上传")
+        return err(410, "expired", p.get("detail") or f"{drawing_api.files_gone_reason(subject='图纸')}，请重新上传")
     if p["status"] != "done":
         return err(409, "not_done", "图纸检查尚未完成，完成后再与助手核对", status=p["status"])
     deny = _check_drawing_window(body.session_id, body.drawing_task_id, inv) if body.session_id else None

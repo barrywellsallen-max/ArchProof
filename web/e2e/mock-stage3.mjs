@@ -276,7 +276,7 @@ export function createStage3({ state, send, readBody, addVersion, dstate, taskPa
       const body = await readBody(req)
       if (state.config.confirmDelayMs) await new Promise(r => setTimeout(r, state.config.confirmDelayMs))
       if (state.config.confirm504) return send(res, 504, { code: 'rebuild_failed', detail: state.config.confirm504 })
-      if (t.expired || t.filesExpired) return send(res, 410, { code: 'expired', detail: '图纸文件已超过保留时长（7 天）被删除，不能提交确认' })
+      if (t.expired || t.filesExpired) return send(res, 410, { code: 'expired', detail: '图纸文件已超过保留时长（24 小时）被删除，不能提交确认' })
       const errors = validate(body)
       if (errors.length) return send(res, 422, { code: 'invalid_confirm', detail: errors.join('；'), errors })
       const berrs = validatePolygons(body.polygons)
@@ -292,7 +292,7 @@ export function createStage3({ state, send, readBody, addVersion, dstate, taskPa
       return send(res, 200, taskPayload(t))
     }
     if (req.method !== 'GET') return send(res, 405, { code: 'method', detail: 'method not allowed' })
-    if (t.expired || t.filesExpired) return send(res, 410, { code: 'expired', detail: '图纸文件已超过保留时长（7 天）被删除，确认页面不可用' })
+    if (t.expired || t.filesExpired) return send(res, 410, { code: 'expired', detail: '图纸文件已超过保留时长（24 小时）被删除，确认页面不可用' })
     if (what === 'canvas') {
       return send(res, 200, { task_id: t.id, canvas_box: CANVAS_BOX, tile_px: 512, max_zoom: MAX_ZOOM, views: V().map(v => ({ view_id: v.view_id, title: v.title, box: v.box })) })
     }

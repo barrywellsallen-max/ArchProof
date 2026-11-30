@@ -42,7 +42,7 @@ class TestOnlineRegression(unittest.TestCase):
 
     def test_defaults_remain_online(self):
         example = (config.ROOT / ".env.example").read_text(encoding="utf-8")
-        for line in ("APP_MODE=online", "LOCAL_SETTINGS_FILE=", "LOCAL_TRUST_PROXY=", "DRAWING_DAILY_LIMIT=5", "DRAWING_REVISE_QUOTA=1", "DRAWING_RETENTION_HOURS=168", "DRAWING_RESULT_RETENTION_DAYS=7"):
+        for line in ("APP_MODE=online", "LOCAL_SETTINGS_FILE=", "LOCAL_TRUST_PROXY=", "DRAWING_DAILY_LIMIT=5", "DRAWING_REVISE_QUOTA=1", "DRAWING_RETENTION_HOURS=24", "DRAWING_RESULT_RETENTION_DAYS=7"):
             self.assertIn(line, example.splitlines())
         with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(config, "file_env", return_value={}):
             self.assertEqual(mode.app_mode(), "online")
@@ -161,7 +161,7 @@ class TestLocalMode(unittest.TestCase):
         with store._conn() as conn:
             conn.execute("INSERT INTO drawing_tasks(task_id,code,status,finished_at,result_json) VALUES ('old-task','LOCAL','done',1,'{}')")
         conn.close()
-        with mock.patch.dict(os.environ, {"DRAWING_RETENTION_HOURS": "168", "DRAWING_RESULT_RETENTION_DAYS": "7"}):
+        with mock.patch.dict(os.environ, {"DRAWING_RETENTION_HOURS": "24", "DRAWING_RESULT_RETENTION_DAYS": "7"}):
             self.assertEqual(drawing_api.cleanup(), (0, 0))
         self.assertTrue((directory / "sample.txt").exists())
         with store._conn() as conn:
@@ -170,11 +170,53 @@ class TestLocalMode(unittest.TestCase):
 
     def test_local_privacy_and_notices(self):
         self.assertEqual(drawing_api.dev_notices(), [])
-        self.assertIn("不会自动删除", drawing_api.privacy_text())
-        self.assertIn("不发送给第三方", drawing_api.privacy_text())
+        privacy = drawing_api.privacy_text()
+        self.assertNotIn("自动删除", privacy)
+        self.assertNotIn("保留", privacy)
+        self.assertIn("图纸与检查结果只保存在本机", privacy)
+        self.assertIn("不发送给第三方", privacy)
         with mock.patch.dict(os.environ, {"DRAWING_PLAN_AI": "1"}):
             self.assertIn("DeepSeek", drawing_api.privacy_text())
             self.assertIn("智谱 GLM", drawing_api.privacy_text())
+
+    def test_local_rules_and_missing_files_text(self):
+        """本地版没有保留期功能：接口固定不删除，图纸文件缺失的说明不写保留时长。"""
+        rules = self.client.get("/api/drawing/rules").json()
+        self.assertEqual((rules["retention_hours"], rules["result_retention_days"]), (0, 0))
+        self.assertEqual(rules["auto_delete"], {"files": False, "results": False})
+        self.assertNotIn("保留", rules["privacy"])
+        self.assertNotIn("自动删除", rules["privacy"])
+        with store._conn() as conn:
+            conn.execute("INSERT INTO drawing_tasks(task_id,code,status,finished_at,result_json) "
+                         "VALUES ('gone-task','LOCAL','done',1,'{}')")
+        response = self.client.get("/api/drawing/check/gone-task/canvas")
+        self.assertEqual((response.status_code, response.json()["code"]), (410, "expired"))
+        self.assertIn("图纸文件已不在本机", response.json()["detail"])
+        self.assertNotIn("保留时长", response.json()["detail"])
+
+    def test_local_no_compare_text_has_no_retention(self):
+        """本地版 result_retention_days() = 0：没有对比信息时不写"保留时长（0 天）"。"""
+        with store._conn() as conn:
+            conn.execute("INSERT INTO drawing_tasks(task_id,code,status,finished_at) "
+                         "VALUES ('no-digest','LOCAL','done',1)")
+        with self.assertRaises(drawing_api.ReviseError) as ctx:
+            drawing_api.revise_target("no-digest", "LOCAL")
+        message = ctx.exception.message
+        self.assertEqual(message, "上一版没有可对比的检查结果，请作为新图纸上传")
+        self.assertNotIn("保留时长", message)
+        self.assertNotIn("0 天", message)
+        got = drawing_api._compare_with_parent({"parent_task_id": "missing-parent"}, {}, '{"v": 2}', whole="正常")
+        self.assertFalse(got["available"])
+        self.assertEqual(got["message"], "上一版没有可对比的检查结果，无法逐条对比")
+        self.assertNotIn("保留时长", got["message"])
+        self.assertNotIn("0 天", got["message"])
+
+    def test_local_compose_has_no_retention_vars(self):
+        """本地 compose 不再传保留期变量（本地版没有这个功能）。"""
+        compose = (Path(__file__).resolve().parents[2] / "docker-compose.local.yml").read_text(encoding="utf-8")
+        self.assertNotIn("DRAWING_RETENTION_HOURS", compose)
+        self.assertNotIn("DRAWING_RESULT_RETENTION_DAYS", compose)
+        self.assertIn("DRAWING_DAILY_LIMIT", compose)
 
     def test_missing_keys_gate_before_request_validation(self):
         for path in ("/api/chat", "/api/chat/stream", "/api/drawing/check", "/api/drawing/check/x/revise"):

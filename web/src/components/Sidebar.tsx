@@ -111,7 +111,7 @@ export function Sidebar(p: SidebarProps) {
   return (
     <nav className={'sb' + (p.drawer ? ' sb-in-drawer' : '')} aria-label="主导航" data-testid="sidebar">
       <div className="sb-head">
-        <span className="sb-brand">建筑规范智能检索助手</span>
+        <span className="sb-brand">筑查 <span className="brand-en">ArchProof</span></span>
         <button className="btn btn-quiet sb-collapse" aria-label={p.drawer ? '关闭' : '收起左栏'} title={p.drawer ? '关闭' : '收起左栏'} data-testid={p.drawer ? 'drawer-close' : 'collapse-sidebar'} onClick={p.onToggle}>
           {p.drawer ? <IconX size={16} /> : <IconSidebar />}
         </button>

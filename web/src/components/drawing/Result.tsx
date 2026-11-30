@@ -8,6 +8,7 @@ import { ApiError, getDrawingCanvas, getDrawingLayout, getPendingProposals, rech
 import { StaleDialog } from '../../collab'
 import { StaleContext, useStale, type StaleApi } from './stale'
 import type { AnnotationMember, AppliedRuleItem, ApplyProposalsResp, CanvasInfo, ConfirmDiffItem, DrawingClause, DrawingItem, DrawingIssue, DrawingLayout, DrawingResult, DrawingRule, DrawingTask, InfoChange, IssueMember, Me, PendingProposal, Quota, RecheckVerdict, RevisionRow, RuleProposal } from '../../types'
+import { useLocalMode } from '../../localMode'
 import { IconChevron, IconWarn } from '../Icons'
 import { ObjectFigure } from './figures'
 import { Quote } from '../parts'
@@ -191,11 +192,14 @@ function RuleSection({ rule, widthNote }: { rule: DrawingRule; widthNote?: strin
 
 /** 页面最底部一行灰色小字（P5）：处理耗时、保留期与开发期提示 */
 function TaskMeta({ task }: { task: DrawingTask }) {
+  const { local } = useLocalMode()
   const parts: ReactNode[] = []
   if (task.seconds != null) parts.push(<span key="s" data-testid="meta-seconds">处理耗时 {task.seconds.toFixed(1)} 秒</span>)
-  if (task.expires_at && !task.files_expired) parts.push(<span key="e" data-testid="expires">图纸保留至 {formatClock(task.expires_at)}</span>)
-  if (task.results_expire_at) parts.push(<span key="r" data-testid="results-expire">结果保留至 {formatClock(task.results_expire_at)}</span>)
-  if (task.auto_delete && !task.auto_delete.files) parts.push(<span key="n" data-testid="no-auto-delete">开发测试版本：图纸暂不自动删除</span>)
+  if (!local) {
+    if (task.expires_at && !task.files_expired) parts.push(<span key="e" data-testid="expires">图纸保留至 {formatClock(task.expires_at)}</span>)
+    if (task.results_expire_at) parts.push(<span key="r" data-testid="results-expire">结果保留至 {formatClock(task.results_expire_at)}</span>)
+    if (task.auto_delete && !task.auto_delete.files) parts.push(<span key="n" data-testid="no-auto-delete">开发测试版本：图纸暂不自动删除</span>)
+  }
   if (!parts.length) return null
   return <div className="result-meta dr-foot small muted" data-testid="result-meta">{parts}</div>
 }
@@ -500,6 +504,7 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
   onRefresh?: () => void | Promise<void>
 }) {
   const r = task.result!
+  const { local } = useLocalMode()
   // 阶段 5：冲突检查（重新检查、给出核对口径、只改这一处带 base_version = 页面上的 latest_version）；409 stale_version → 冲突对话框，刷新后重读最新一版
   const [stale, setStale] = useState<{ by: string; message: string } | null>(null)
   const [staleBusy, setStaleBusy] = useState(false)
@@ -685,7 +690,7 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
   const ruleInfo = cr ? { applied: ruleApplied, notApplied, excluded, selected: ruleSel, onPick: pickRule, onUnexclude: unexclude } : undefined
   const latestShown = (task.version ?? 0) === (task.latest_version ?? task.version ?? 0)
   const taskReadyError = expired
-    ? '图纸文件已超过保留时长被删除，不能记为核对口径'
+    ? (local ? '图纸文件已不在本机，不能记为核对口径' : '图纸文件已超过保留时长被删除，不能记为核对口径')
     : !latestShown
       ? '只有最新一版可以记为核对口径'
       : r.whole?.status === '格式不支持' || r.whole?.status === '读取不全'
@@ -740,7 +745,7 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
       ? <><IssueCountsBar result={r} /><FallbackIssues r={r} labelFor={labelFor} /></>
       : <div className="il" data-testid="list-loading"><div className="small muted" role="status">正在读取问题清单……</div></div>
 
-  const editWhy = task.files_expired ? '图纸文件已超过保留时长被删除，不能再回到功能格局修改'
+  const editWhy = task.files_expired ? (local ? '图纸文件已不在本机，不能再回到功能格局修改' : '图纸文件已超过保留时长被删除，不能再回到功能格局修改')
     : task.recheck_count >= task.recheck_limit ? `已达到重新检查上限（${task.recheck_limit} 次），不能再修改` : ''
 
   const showRules = !!cr?.applied_count || (!readOnly && pendingProposals.length > 0)
@@ -799,7 +804,7 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
   )
 
   // 没有画布（图纸文件已删除、读不到整套图）时，工具栏那一行（版本按钮、上传修改后的图纸）单独放在主区域上方，版本切换与上传仍可用
-  const plainOff = expired ? '图纸文件已超过保留时长被删除，不能再在图上评论' : '没有读取到整套图画布，不能在图上评论'
+  const plainOff = expired ? (local ? '图纸文件已不在本机，不能再在图上评论' : '图纸文件已超过保留时长被删除，不能再在图上评论') : '没有读取到整套图画布，不能在图上评论'
   const plainBar = (
     <div className="pc-bar rs-plainbar" data-testid="rs-plainbar">
       {header(() => undefined)}
@@ -859,7 +864,6 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
         <span className="rs-title">
           <h1 data-testid="result-file" title={task.file_name}><FileName name={task.file_name} /></h1>
         </span>
-        <span className="tag tag-outline">BETA</span>
         <span className="grow" />
         {!readOnly && onEditLayout && (
           <button type="button" className="btn btn-secondary" data-testid="edit-layout" disabled={!!editWhy} title={editWhy || '回到功能格局，修改房间类别、门的两侧后重新审查'} onClick={onEditLayout}>回到功能格局修改</button>

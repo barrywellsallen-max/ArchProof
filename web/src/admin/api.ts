@@ -14,6 +14,7 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   if (!r.ok) {
     let b: { detail?: unknown; code?: string } = {}
     try { b = await r.json() } catch { /* 非 JSON */ }
+    if (r.status === 403 && ['must_change_password', 'owner_only'].includes(b.code ?? '')) window.dispatchEvent(new CustomEvent('admin-permission', { detail: b.code }))
     throw new AdminError(r.status, b.code ?? '', typeof b.detail === 'string' ? b.detail : '请求失败', b as Record<string, unknown>)
   }
   return r.json() as Promise<T>
@@ -166,6 +167,9 @@ export type RegNoticeFilter = 'pending' | 'done' | 'all'
 export interface RegWatchAlert { consecutive_failures: number; last_error: string; last_success_at: number | string | null }
 export interface Choices { major: string[]; years: string[]; org: string[] }
 export interface Tags { major: string; years: string; org: string }
+export interface AdminMe { username: string; role: 'owner' | 'admin'; must_change_password: boolean; has_owner: boolean; owner_reset_at: number | null; demo: boolean; task_question_count: number; choices: Choices; drawing_notices?: string[] }
+export interface AdminRow { username: string; role: string; disabled: boolean; must_change_password: boolean; created_at: number; last_login_at: number | null }
+export interface AuditRow { id: number; created_at: number; actor: string; action: string; target: string; detail: string }
 export type Filters = Partial<Record<'uid' | 'major' | 'date_from' | 'date_to' | 'mode' | 'feedback' | 'resolution' | 'kind' | 'module' | 'drawing_status', string>> & { abnormal?: boolean }
 
 export function query(f: Filters, extra: Record<string, string | number> = {}): string {
@@ -176,7 +180,10 @@ export function query(f: Filters, extra: Record<string, string | number> = {}): 
 
 export const adminApi = {
   status: () => call<{ demo: boolean }>('/api/admin/status'),
-  me: () => call<{ username: string; demo: boolean; task_question_count: number; choices: Choices; drawing_notices?: string[] }>('/api/admin/me'),
+  me: () => call<AdminMe>('/api/admin/me'),
+  admins: () => call<{ admins: AdminRow[] }>('/api/admin/admins'),
+  audit: (limit = 50) => call<{ audit: AuditRow[] }>(`/api/admin/audit?limit=${limit}`),
+  manageAdmin: (action: string, username: string, owner_password = '') => call<{ temp_password?: string; username?: string }>(`/api/admin/admins${action === 'add' ? '' : '/' + action}`, json('POST', { username, owner_password })),
   login: (username: string, password: string) => call<{ ok: boolean; username: string }>('/api/admin/login', json('POST', { username, password })),
   logout: () => call<{ ok: boolean }>('/api/admin/logout', json('POST')),
   overview: (range: string) => call<Overview>(`/api/admin/overview?range=${range}`),

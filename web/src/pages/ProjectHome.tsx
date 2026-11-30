@@ -2,14 +2,14 @@
 // 标题与说明 → "在本项目中新开窗口"输入框（项目固定为本项目，"上传图纸"同样可用）→ 窗口列表；右上角悬浮卡片"项目概览"（项目信息 / 项目记忆 / 图纸，可折叠、整卡可收起）。
 // 数据来自 GET /api/projects/{id}；图纸段的问题 / 建议 / 需核对数来自对应检查任务（取不到时只显示文件名与版本）。
 import { useEffect, useState, type ReactNode } from 'react'
-import { ApiError, getDrawingTask, getMembers, getProject, listProjectCheckRules, patchProject, staleOf } from '../api'
+import { ApiError, getDrawingRules, getDrawingTask, getMembers, getProject, listProjectCheckRules, patchProject, staleOf } from '../api'
 import { Avatar, StaleDialog } from '../collab'
 import { FloatCard, FloatSection } from '../components/FloatCard'
 import { IconWinDrawing, IconWinQa } from '../components/Icons'
 import { MembersDialog } from '../components/MembersDialog'
 import { fmtMDHM } from '../format'
 import { useLocalMode } from '../localMode'
-import { PROJECT_FIELDS, type CheckRule, type DrawingSummary, type Member, type ProjectDetail, type SidebarProject, type SidebarWindow } from '../types'
+import { PROJECT_FIELDS, type CheckRule, type DrawingRules, type DrawingSummary, type Member, type ProjectDetail, type SidebarProject, type SidebarWindow } from '../types'
 import { ProjectGrid } from '../components/ProjectPanel'
 import { NwBox } from './NewWindow'
 
@@ -50,6 +50,7 @@ export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, 
   const [infoRevision, setInfoRevision] = useState(0)
   const [detail, setDetail] = useState<ProjectDetail | null>(null)
   const [rules, setRules] = useState<CheckRule[]>([])
+  const [drawingRules, setDrawingRules] = useState<DrawingRules | null>(null)
   const [error, setError] = useState('')
   const [open, setOpen] = useState(true)
   const [fold, setFold] = useState<Fold>({ info: true, mem: true, dwg: true, members: true })
@@ -83,6 +84,14 @@ export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, memRev, sbKey, rev])
 
+  // 图纸保留期一行取自 GET /api/drawing/rules（在线默认"图纸文件保留 24 小时，检查结果保留 7 天。"）；
+  // 删除开关关闭时不写对应半句，两段都关闭或取不到时不显示；本地版没有保留期功能，不显示。
+  useEffect(() => {
+    let alive = true
+    getDrawingRules().then(d => { if (alive) setDrawingRules(d) }).catch(() => { /* 取不到时不显示保留期 */ })
+    return () => { alive = false }
+  }, [])
+
   // 阶段 5：项目有其他成员时读成员列表（头像与用户名）；单成员项目不请求，成员一栏只显示自己
   const shared = !!detail?.shared
   useEffect(() => {
@@ -115,6 +124,16 @@ export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, 
     : [{ uid: me.uid, username: me.username ?? '', role: 'owner' }]
   const toggle = (k: keyof Fold) => setFold(f => ({ ...f, [k]: !f[k] }))
   const winCounts = { qa: windows.filter(w => w.kind !== 'drawing').length, drawing: windows.filter(w => w.kind === 'drawing').length }
+  const retentionText = (() => {
+    const r = drawingRules
+    if (local || !r || !r.auto_delete) return ''
+    const hours = r.retention_hours
+    const hoursText = hours >= 48 && hours % 24 === 0 ? `${hours / 24} 天` : `${hours} 小时`
+    const parts: string[] = []
+    if (r.auto_delete.files && hours > 0) parts.push(`图纸文件保留 ${hoursText}`)
+    if (r.auto_delete.results && (r.result_retention_days ?? 0) > 0) parts.push(`检查结果保留 ${r.result_retention_days} 天`)
+    return parts.length ? parts.join('，') + '。' : ''
+  })()
 
   return (
     <main className={'ph' + (open ? ' ph-open' : '')} data-testid="project-home" data-pid={projectId}>
@@ -211,7 +230,7 @@ export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, 
                     </button>
                   )
                 })}
-                <span className="small muted">图纸文件保留 24 小时，检查结果保留 7 天。</span>
+                {retentionText && <span className="small muted" data-testid="ov-retention">{retentionText}</span>}
               </>
             )}
         </FloatSection>

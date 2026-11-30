@@ -352,7 +352,7 @@ test('闲聊：简短说明，没有引用区；复制按钮', async ({ page, co
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await ask(page, '你好，你是谁？')
   const a = await lastAnswer(page)
-  await expect(a.getByTestId('chat-text')).toContainText('我是建筑规范智能检索助手')
+  await expect(a.getByTestId('chat-text')).toContainText('我是筑查')
   await a.getByTestId('fb-copy').click()
   await expect(a.getByTestId('fb-copy')).toContainText('已复制')
 })

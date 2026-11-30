@@ -5,6 +5,7 @@ import { ApiError, reviseDrawing } from '../../api'
 import { drawingHash, go } from '../../route'
 import type { DrawingPremise, DrawingRecheck, DrawingTask, RecheckVerdict } from '../../types'
 import { IconChevron } from '../Icons'
+import { useLocalMode } from '../../localMode'
 import { formatClock } from './common'
 
 /** 复查结论的颜色：已解决绿；无法对应蓝；本次新增红；仍存在、档位变化沿用中性色。
@@ -182,9 +183,17 @@ export function RecheckBox({ task, onPick }: { task: DrawingTask; onPick?: (task
   )
 }
 
-/** 图纸文件已删除（24 小时）但检查结果仍在（7 天）时的说明 */
+/** 图纸文件已删除（在线版 24 小时到期；本地版用户自己删了或移走）但检查结果仍在时的说明 */
 export function FilesExpiredNote({ task }: { task: DrawingTask }) {
+  const { local } = useLocalMode()
   if (!task.files_expired) return null
+  if (local) {
+    return (
+      <div className="small muted" role="status" data-testid="files-expired">
+        图纸文件已不在本机：定位图、审图批注与重新检查不可用；检查结果仍在，可以上传修改后的图纸与这一版对比。
+      </div>
+    )
+  }
   return (
     <div className="small muted" role="status" data-testid="files-expired">
       图纸文件已超过保留时长被删除：定位图、审图批注与重新检查不可用；检查结果保留至 {task.results_expire_at ? formatClock(task.results_expire_at) : '—'}，可以上传修改后的图纸与这一版对比。

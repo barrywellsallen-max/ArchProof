@@ -606,16 +606,16 @@ class TestStage3Confirm(unittest.TestCase):
             d3 = _wait(self.c, self.c.post(f"/api/drawing/check/{tid2}/revise", files={"file": ("v3.dwg", _dwg(b"r3"))}).json()["task_id"])
         self.assertEqual(d3["confirm"]["carried"], {"from_revision": 2, "rooms": 0, "doors": 1})
 
-    def test_6_retention_168_sidebar_purge_and_info_changed(self):
-        """第 6 条：保留期默认 168 小时、开发期 0、左栏/项目首页 pending_confirm、删除清除确认数据、项目信息变更提示。"""
+    def test_6_retention_24_sidebar_purge_and_info_changed(self):
+        """第 6 条：保留期默认 24 小时、开发期 0、左栏/项目首页 pending_confirm、删除清除确认数据、项目信息变更提示。"""
         env = {k: v for k, v in os.environ.items() if k != "DRAWING_RETENTION_HOURS"}
         with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(drawing_api.rconfig, "load_env", return_value={}):
-            self.assertEqual(drawing_api.retention_hours(), 168)
+            self.assertEqual(drawing_api.retention_hours(), 24)
+            self.assertEqual(drawing_api._format_retention_hours(24), "24 小时")
             self.assertEqual(drawing_api._format_retention_hours(168), "7 天")
             self.assertEqual(drawing_api._format_retention_hours(48), "2 天")
-            self.assertEqual(drawing_api._format_retention_hours(24), "24 小时")
             self.assertEqual(drawing_api._format_retention_hours(36), "36 小时")
-            self.assertIn("上传后保留 7 天", drawing_api.privacy_text())
+            self.assertIn("上传后保留 24 小时", drawing_api.privacy_text())
 
         # 建项目并上传图纸，检查 sidebar 与 project_detail 的 pending_confirm 与 info_changed
         proj = self.c.post("/api/projects", json={"name": "阶段3测试项目", "info": {"建筑类型": "住宅", "建筑高度": 30}}).json()
@@ -640,9 +640,9 @@ class TestStage3Confirm(unittest.TestCase):
             {("building_height_m", 30.0, 54.0), ("storeys", 10, 18)},
         )
 
-        # 48 小时不删文件；提交确认后 pending_confirm 消失
+        # 12 小时不删文件；提交确认后 pending_confirm 消失
         with store._lock, store._conn() as c:
-            c.execute("UPDATE drawing_tasks SET finished_at=? WHERE task_id=?", (time.time() - 48 * 3600, tid))
+            c.execute("UPDATE drawing_tasks SET finished_at=? WHERE task_id=?", (time.time() - 12 * 3600, tid))
         drawing_api.cleanup()
         self.assertTrue((drawing_api._task_dir(tid) / "analysis.json").exists())
         self.c.post(f"/api/drawing/check/{tid}/confirm", json={"rooms": [{"object_id": "room-0-bed-guess", "confirm": True}], "doors": []})

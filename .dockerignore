@@ -1,6 +1,11 @@
 .git
 .venv
 .env
+.env.local
+**/local_settings.json
+**/*.db
+**/*.db-wal
+**/*.db-shm
 **/__pycache__
 **/*.pyc
 agent_data

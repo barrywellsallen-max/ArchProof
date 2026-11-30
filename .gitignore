@@ -1,4 +1,10 @@
 .env
+.env.local
+# 本地设置文件（含 API Key）与数据库：放在任何位置都不入库
+local_settings.json
+*.db
+*.db-wal
+*.db-shm
 __pycache__/
 .venv/
 # 运行日志：含用户提问，不入库

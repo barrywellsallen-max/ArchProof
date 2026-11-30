@@ -29,7 +29,7 @@ DEV_D6 = Path(__file__).resolve().parents[1] / "drawing" / "开发集原图" / "
 
 def fake_result(whole="正常", overall="需核对"):
     return {"ok": True, "whole_status": whole, "seconds": 0.1,
-            "result": {"disclaimer": "BETA：结果仅供自查参考，不替代审图意见", "whole": {"status": whole, "issues": []},
+            "result": {"disclaimer": "结果仅供自查参考，不替代审图意见", "whole": {"status": whole, "issues": []},
                        "supported": True, "overall": overall, "summary": {"需核对": 7},
                        "rules": [{"id": "R4", "name": "门宽", "status": "未发现问题", "items": [
                            {"item": "门", "status": "未发现问题", "finding": "卧室门 900 mm",
@@ -74,6 +74,10 @@ class TestDrawingApi(unittest.TestCase):
     def test_rules_info(self):
         d = self.c.get("/api/drawing/rules").json()
         self.assertEqual([r["id"] for r in d["rules"]], ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R13", "R14", "R15", "R16"])
+        self.assertEqual((d["retention_hours"], d["result_retention_days"]), (24, 7))
+        self.assertEqual(d["auto_delete"], {"files": True, "results": True})
+        self.assertIn("上传后保留 24 小时", d["privacy"])
+        self.assertIn("检查结果（不含图纸）保留 7 天", d["privacy"])
         self.assertIn(f"上传后保留 {drawing_api._format_retention_hours(d['retention_hours'])}", d["privacy"])
         self.assertIn("可与助手核对识别信息并重新检查", d["privacy"])
         self.assertIn("不发送给第三方", d["privacy"])
@@ -83,6 +87,14 @@ class TestDrawingApi(unittest.TestCase):
         self.assertEqual(set(h["project"]), set(d["premise_options"]["project"]))
         self.assertEqual(set(h["urban"]), {"true", "false"})
         self.assertIn("GB 55038 只适用于城镇住宅项目", h["urban"]["false"])
+
+    def test_files_gone_reason_online_unchanged(self):
+        """在线版图片缺失原因与改前逐字相同（有、无括号两种写法）。"""
+        self.assertEqual(drawing_api.files_gone_reason(), "图纸文件已超过保留时长被删除")
+        self.assertEqual(drawing_api.files_gone_reason(hours=True), "图纸文件已超过保留时长（24 小时）被删除")
+        self.assertEqual(drawing_api.files_gone_reason(subject="图纸"), "图纸已超过保留时长被删除")
+        self.assertEqual(drawing_api.files_gone_reason(subject="原 DWG 图纸文件", tail="或不存在"),
+                         "原 DWG 图纸文件已超过保留时长或不存在")
 
     def test_upload_validation(self):
         before = set(drawing_api.upload_dir().iterdir())

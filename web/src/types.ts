@@ -311,7 +311,7 @@ export type StageStatus = 'todo' | 'now' | 'done' | 'skipped'
 
 export const PROJECT_FIELDS = ['建筑类型', '建筑高度', '层数', '用地性质', '所在地区', '耐火等级'] as const
 
-/* ---------- 图纸自查（BETA）：字段以 docs/图纸自查接口说明.md 与 docs/图纸自查接口示例/ 为准 ---------- */
+/* ---------- 图纸自查：字段以 docs/图纸自查接口说明.md 与 docs/图纸自查接口示例/ 为准 ---------- */
 /** unlimited：额度关闭（DRAWING_DAILY_LIMIT=0，V0.5.1 仅限开发），此时 daily_limit = 0、remaining 为占位大数 */
 export interface DrawingQuota { daily_limit: number; used_today: number; pending: number; remaining: number; reset_at: string; unlimited?: boolean }
 

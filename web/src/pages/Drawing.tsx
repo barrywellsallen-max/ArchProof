@@ -1,4 +1,4 @@
-// 图纸自查（BETA）的中间区域：#/drawing 是上传页，#/drawing/{task_id} 是某次检查的进度或结果。
+// 图纸自查的中间区域：#/drawing 是上传页，#/drawing/{task_id} 是某次检查的进度或结果。
 // 外框（左栏）由 Workspace 提供，这里只负责中间区域的内容。
 import { DrawingUpload } from '../components/drawing/Upload'
 import { DrawingTaskView } from '../components/drawing/TaskView'

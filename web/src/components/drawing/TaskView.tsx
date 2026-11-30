@@ -45,7 +45,7 @@ function Waiting({ task, startedAt, ready }: { task: DrawingTask; startedAt: num
     <div className="page-body" data-testid="drawing-progress" data-status={task.status} data-confirm={ready ? 'pending' : undefined}>
       <div className="page-inner" style={{ maxWidth: 760 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <h1 className="page-title" style={{ fontSize: 28 }} data-testid="progress-file"><FileName name={task.file_name} /></h1><span className="tag tag-outline">BETA</span><RulesEntry />
+          <h1 className="page-title" style={{ fontSize: 28 }} data-testid="progress-file"><FileName name={task.file_name} /></h1><RulesEntry />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }} role="status" aria-live="polite">
           {queued && <div className="queue-note" data-testid="progress-queued">排队中：前面的图纸检查完成后开始，请稍候</div>}

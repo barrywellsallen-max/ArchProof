@@ -284,7 +284,7 @@ class TestAccountsAndAuth(unittest.TestCase):
 
     def test_admin_update_account_invalidates_admin_tokens(self):
         admin.create_admin("admin1", "old-admin-pass")
-        admin.create_admin("admin2", "other-admin-pass")
+        admin.manage_admin("admin1", "add", "admin2", "old-admin-pass")
         c = TestClient(app)
         self.assertEqual(c.post("/api/admin/login", json={"username": "admin1", "password": "old-admin-pass"}).status_code, 200)
 

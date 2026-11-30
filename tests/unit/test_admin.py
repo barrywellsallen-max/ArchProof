@@ -54,7 +54,12 @@ def add_turn(code, sid, message="问题", mode="FULL", feedback=None, reason="",
 
 
 def admin_client(username="boss"):
-    admin.create_admin(username, PASSWORD)
+    if admin.list_admins():
+        owner = admin.owner_account()['username']
+        temp = admin.manage_admin(owner, 'add', username, PASSWORD)
+        admin.update_account(username, temp, new_password=PASSWORD)
+    else:
+        admin.create_admin(username, PASSWORD)
     c = TestClient(app)
     r = c.post("/api/admin/login", json={"username": username, "password": PASSWORD})
     assert r.status_code == 200, r.text
@@ -159,14 +164,19 @@ class TestAdminLogin(unittest.TestCase):
 
     def test_cli_creates_admin_without_echo(self):
         from scripts import admin as cli
-        self.assertEqual(cli.main(["create", "cli-boss"], password_reader=lambda: PASSWORD), 0)
-        self.assertEqual(cli.main(["create", "cli-boss"], password_reader=lambda: PASSWORD), 2)      # 重名
-        self.assertEqual(cli.main(["create", "weak"], password_reader=lambda: "short"), 2)
-        self.assertEqual(cli.main(["passwd", "cli-boss"], password_reader=lambda: "brand-new-pass-3"), 0)
-        self.assertEqual(cli.main(["passwd", "nobody"], password_reader=lambda: "brand-new-pass-3"), 1)
-        self.assertEqual(cli.main(["disable", "cli-boss"]), 0)
-        self.assertEqual(cli.main(["enable", "cli-boss"]), 0)
-        self.assertEqual(cli.main(["list"]), 0)
+        run = lambda args, **kw: cli.main(args, tty_checker=lambda: True, **kw)
+        self.assertEqual(run(["create", "cli-boss"], password_reader=lambda: PASSWORD), 0)
+        self.assertEqual(run(["create", "cli-boss"], password_reader=lambda: PASSWORD), 2)
+        self.assertEqual(run(["create", "weak"], password_reader=lambda: "short"), 2)
+        self.assertEqual(run(["passwd", "cli-boss"], password_reader=lambda: "brand-new-pass-3",
+                             current_password_reader=lambda _: PASSWORD), 0)
+        self.assertEqual(run(["passwd", "nobody"], password_reader=lambda: PASSWORD,
+                             current_password_reader=lambda _: "brand-new-pass-3"), 2)
+        self.assertEqual(run(["disable", "cli-boss"], current_password_reader=lambda _: "brand-new-pass-3"), 2)
+        temp = admin.manage_admin('cli-boss', 'add', 'helper', 'brand-new-pass-3')
+        self.assertEqual(run(["disable", "helper"], current_password_reader=lambda _: "brand-new-pass-3"), 0)
+        self.assertEqual(run(["enable", "helper"], current_password_reader=lambda _: "brand-new-pass-3"), 0)
+        self.assertEqual(run(["list"]), 0)
         self.assertIsNone(admin.login("cli-boss", PASSWORD))
         self.assertIsNotNone(admin.login("cli-boss", "brand-new-pass-3"))
 

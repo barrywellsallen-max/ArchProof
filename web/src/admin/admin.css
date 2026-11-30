@@ -367,3 +367,26 @@
 .rw-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .a-alert { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; border: 1px solid var(--c-fail); background: var(--c-fail-bg); color: var(--c-fail); border-radius: var(--radius-md); font-size: 14px; }
 .a-alert a { color: var(--c-fail); font-weight: 600; }
+
+/* 管理员操作弹窗：沿用后台令牌，表格在自身容器滚动。 */
+.a-owner-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; }
+.a-owner-dialog { max-height: 90vh; overflow-y: auto; overflow-wrap: anywhere; }
+.a-owner-form { display: flex; flex-direction: column; gap: 16px; }
+.a-main, .a-shell-body, .a-page { min-width: 0; }
+@media(max-width: 600px) { .a-shell-topbar { flex-wrap: wrap; } .a-shell-brand { white-space: normal; } }
+
+.a-shell .a-owner-management { margin-top: 32px; }
+.a-owner-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.a-owner-management h2 { font-size: 19px; line-height: 1.4; }
+.a-owner-audit-title { margin-top: 18px; }
+.a-owner-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex-wrap: wrap; }
+.a-owner-actions .btn, .a-owner-heading .btn, .a-owner-more { flex: none; width: auto; }
+.a-owner-more { align-self: flex-start; }
+.a-owner-forced > .a-page { max-width: 460px; margin: 0 auto; }
+.a-owner-forced .a-account-card { width: 100%; max-width: none; }
+.a-owner-forced .a-account-card { margin-top: 16px; }
+
+.a-owner-backdrop { background: color-mix(in srgb, var(--n900) 42%, transparent); }
+
+.a-owner-management .a-table { min-width: 840px; }
+.a-owner-actions .btn.a-act-danger { color: var(--c-fail); }

@@ -255,8 +255,8 @@ export function Login({
   return (
     <div className="login">
       <div className="login-brand">
-        <h1>建筑规范智能检索助手</h1>
-        <span className="muted" style={{ fontSize: 14 }}>规范检索 · 图纸自查</span>
+        <h1>筑查</h1>
+        <span className="muted" style={{ fontSize: 14 }}>建筑规范检索与图纸自查</span>
       </div>
 
       <form className="login-card" aria-label={tab === 'login' ? '登录' : '注册'} onSubmit={tab === 'login' ? submitLogin : submitRegister} data-testid="login-form">
