@@ -1,6 +1,6 @@
 # 贡献指南（Contributing Guide）
 
-感谢你对 **筑查 ArchProof** 的关注与贡献！为了保证规范检索的“不编造”承诺与图纸自查的“错误通过 = 0”底线，请在提交 Issue 或 Pull Request 前阅读本指南。
+感谢你对 **筑查 ArchProof** 的关注与贡献！为了守住规范检索的“不编造”承诺与图纸自查的“错误通过 = 0”底线，请在提交 Issue 或 Pull Request 前阅读本指南。
 
 更详细的模块架构与业务口径请参考根目录 [`AGENTS.md`](AGENTS.md)、[`CLAUDE.md`](CLAUDE.md) 以及 [`docs/开发约定.md`](docs/开发约定.md)。
 
