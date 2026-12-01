@@ -1451,8 +1451,8 @@ PREMISE_HELP = {
         "false": "GB 55038 只适用于城镇住宅项目，以其为依据的检查项判“需核对”",
     },
     "building_type": {
-        "住宅": "V0.1 只支持住宅",
-        "其他": "V0.1 只支持住宅，选其他类型时不给出规则判定",
+        "住宅": "只支持住宅",
+        "其他": "只支持住宅，选其他类型时不给出规则判定",
     },
 }
 
@@ -1468,7 +1468,7 @@ def rules_info(request: Request):
             "premise_defaults": {"stair_type": "不确定", "project": "新建", "urban": True, "building_type": "住宅"},
             "premise_optional": {"building_height_m": {"label": "建筑高度（m）", "min": HEIGHT_MIN_M, "max": HEIGHT_MAX_M, "placeholder": "选填",
                                                        "help": "选填。R13 安全出口数量要用；图上读不到又没有填时，相关结论判“需核对”，也可以在对话中告知后重新检查"}},
-            "scope": "V0.1 只支持住宅；只接受天正 T3 导出的 DWG",
+            "scope": "只支持住宅；只接受天正 T3 导出的 DWG",
             "max_mb": max_mb(), "retention_hours": retention_hours(), "daily_limit": daily_limit(), "timeout_s": timeout_s(),
             "result_retention_days": result_retention_days(), "auto_delete": {"files": files_auto_delete(), "results": results_auto_delete()},
             "recheck_limit": recheck_limit(), "privacy": privacy_text(),
@@ -1481,7 +1481,7 @@ def _premise_of(stair_type, project, urban, building_type, building_height_m):
     if stair_type not in STAIR_TYPES or project not in ("新建", "改造"):
         return None, err(422, "bad_premise", "前提参数不正确：楼梯类型为 套内 / 公共 / 不确定，项目为 新建 / 改造")
     if (building_type or "住宅") != "住宅":
-        return None, err(422, "unsupported_building_type", "V0.1 只支持住宅")
+        return None, err(422, "unsupported_building_type", "只支持住宅")
     height = None
     if (building_height_m or "").strip():
         try:

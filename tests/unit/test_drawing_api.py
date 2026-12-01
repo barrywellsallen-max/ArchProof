@@ -102,7 +102,7 @@ class TestDrawingApi(unittest.TestCase):
         self.assertEqual(upload(self.c, name="a.pdf").status_code, 415)
         self.assertEqual(upload(self.c, data=b"PK\x03\x04xxxx").status_code, 415)
         r = upload(self.c, building_type="宿舍")
-        self.assertEqual((r.status_code, r.json()["detail"]), (422, "V0.1 只支持住宅"))
+        self.assertEqual((r.status_code, r.json()["detail"]), (422, "只支持住宅"))
         self.assertEqual(upload(self.c, stair_type="别墅").status_code, 422)
         with mock.patch.dict(os.environ, {"DRAWING_MAX_MB": "1"}):
             r = upload(self.c, data=b"AC1018" + b"\0" * (1024 * 1024 + 10))

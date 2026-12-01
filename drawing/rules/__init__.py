@@ -78,7 +78,7 @@ def run_rules(analysis, premise: Premise):
     whole = analysis.get("whole", {})
     out = {"premise": premise.__dict__, "whole": whole, "supported": True, "message": "", "rules": [], "summary": {}}
     if premise.building_type != "住宅":
-        out.update(supported=False, message="V0.1 只支持住宅")
+        out.update(supported=False, message="只支持住宅")
         return out
     wstatus = whole.get("status", "正常")
     affected = set()

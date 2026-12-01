@@ -358,7 +358,7 @@ class TestGating(unittest.TestCase):
     def test_building_type(self):
         r = run_rules(self.base(), Premise(building_type="宿舍"))
         self.assertFalse(r["supported"])
-        self.assertEqual(r["message"], "V0.1 只支持住宅")
+        self.assertEqual(r["message"], "只支持住宅")
         self.assertEqual(r["rules"], [])
 
     def test_whole_issues(self):
