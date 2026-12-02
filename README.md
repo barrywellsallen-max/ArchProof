@@ -21,19 +21,19 @@
 
 ## 下载与安装
 
-| 方式 | 要先安装 | 读图工具 [LibreDWG](https://github.com/LibreDWG/libredwg) |
+| 方式（点击下载） | 要先安装 | 读图工具 [LibreDWG](https://github.com/LibreDWG/libredwg) |
 |---|---|---|
-| Docker（推荐） | [Docker](https://docs.docker.com/get-docker/)（Windows、macOS 装 [Docker Desktop](https://www.docker.com/products/docker-desktop/)） | 已内置，构建镜像时自动编译 |
-| Windows 发布包 | [Python 3.12](https://www.python.org/downloads/) | 已内置 |
-| 从源码运行 | [Python 3.12](https://www.python.org/downloads/)、[Node.js](https://nodejs.org/zh-cn/download) 20.19 以上 | 需自行安装 [0.13.3](https://github.com/LibreDWG/libredwg/releases/tag/0.13.3) |
+| [Docker（推荐）](https://github.com/barrywellsallen-max/ArchProof/archive/refs/heads/main.zip) | [Docker](https://docs.docker.com/get-docker/)（Windows、macOS 装 [Docker Desktop](https://www.docker.com/products/docker-desktop/)） | 已内置，构建镜像时自动编译 |
+| [Windows 发布包 0.1.0](https://github.com/barrywellsallen-max/ArchProof/releases/download/v0.1.0/archproof-local-0.1.0-win64.zip) | [Python 3.12](https://www.python.org/downloads/) | 已内置 |
+| [从源码运行](https://github.com/barrywellsallen-max/ArchProof/archive/refs/heads/main.zip) | [Python 3.12](https://www.python.org/downloads/)、[Node.js](https://nodejs.org/zh-cn/download) 20.19 以上 | 需自行安装 [0.13.3](https://github.com/LibreDWG/libredwg/releases/tag/0.13.3) |
 
-**Docker**：下载本仓库代码，在项目根目录运行下面的命令，然后用浏览器打开 http://127.0.0.1:8080 ，在“设置”页填写 API Key。
+**Docker**：点上表下载代码并解压，在解压后的目录里运行下面的命令，再用浏览器打开 http://127.0.0.1:8080 ，在“设置”页填写 API Key。
 
 ```bash
 docker compose -f docker-compose.local.yml up -d --build
 ```
 
-**Windows 发布包**：Releases 页面有发布包时，下载解压后双击 `一键启动.bat`。
+**Windows 发布包**：点上表下载，解压后双击 `一键启动.bat`；历史版本见 [Releases](https://github.com/barrywellsallen-max/ArchProof/releases)。
 
 从源码运行、macOS / Linux 与团队在线部署的步骤见 [下载与安装](docs/下载与安装.md)，服务器部署见 [部署说明](docs/部署说明.md)。
 
