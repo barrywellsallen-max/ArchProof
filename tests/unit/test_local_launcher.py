@@ -270,6 +270,10 @@ class LauncherTests(unittest.TestCase):
             self.assertFalse((root / 'agent/partial_new.py').exists())
             self.assertEqual((root / 'agent_data/agent.db').read_bytes(), b'db-keep')
             self.assertEqual((root / 'data/regulations/keep.txt').read_bytes(), b'reg-keep')
+            # 恢复成功后备份目录与暂存文件一并删除，仅留 last_result.json 供页面展示
+            self.assertFalse((root / 'agent_data/_update/backup_0.1.0').exists())
+            self.assertFalse((root / 'agent_data/_update/staging').exists())
+            self.assertFalse((root / 'agent_data/_update/pending.json').exists())
             last_res = launcher.json.loads((root / 'agent_data/_update/last_result.json').read_text(encoding='utf-8'))
             self.assertFalse(last_res['ok'])
             self.assertEqual(last_res['message'], '更新失败，已恢复为 0.1.0')

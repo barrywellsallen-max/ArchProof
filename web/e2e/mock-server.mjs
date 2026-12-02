@@ -88,6 +88,7 @@ function emptyUpdate() {
     message: '',
     error: '',
     last_result: null,
+    leftover_warning: '',
     polls: 0,
     restartPolls: 0,
     checkCalls: 0,
@@ -1264,7 +1265,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (rt === 'release') return { command: '', steps: ['点击下方“一键更新”按钮，程序会自动下载、校验 SHA-256、备份旧版并替换后重启'] }
       if (rt === 'docker') return { command: 'git pull\ndocker compose -f docker-compose.local.yml up -d --build', steps: ['在项目目录执行 git pull（或重新下载新版代码解压，保留原有 data/ 目录）', '执行 docker compose -f docker-compose.local.yml up -d --build 重新构建并启动', '数据与规范库在 data/ 目录中不会丢失'] }
-      return { command: 'git pull\n.venv/bin/python -m pip install -r requirements.txt\ncd web && npm ci && npm run build', steps: ['在项目目录执行 git pull 拉取最新代码', '安装更新后的依赖', '在 web/ 目录重新构建前端', '重新启动程序'] }
+      return { command: '', steps: ['关闭程序后运行根目录的 更新.bat（macOS / Linux：./update.sh）', '更新脚本会自动更新代码、补装依赖并重建前端，agent_data/ 与 data/ 中的数据不受影响'] }
     }
     if (p === '/api/update/check' && req.method === 'GET') {
       if (!local) {
@@ -1326,6 +1327,7 @@ const server = http.createServer(async (req, res) => {
         message: u.message,
         error: u.error,
         last_result: u.last_result,
+        leftover_warning: u.leftover_warning || '',
         update_steps: updateStepsFor(u.runtime, true),
       })
       if (p === '/api/local/update/status' && req.method === 'GET') {

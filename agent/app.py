@@ -1342,6 +1342,8 @@ def health():
     if config.LIBRARY_MISSING:
         out['drawing_keys_missing'] = local_api.drawing_keys_missing()
         out['library_build_command'] = config.LIBRARY_BUILD_COMMAND
+    if mode.is_local():
+        update_api.cleanup_on_healthy(out)
     return out
 
 

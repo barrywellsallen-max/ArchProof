@@ -406,6 +406,46 @@ class TestLocalUpdateFlow(unittest.TestCase):
             self.assertEqual(r.json()["status"], "cancelled")
         sched.assert_not_called()
 
+    def test_healthy_startup_cleans_backup_and_staging(self):
+        up_dir = self.root / "agent_data" / "_update"
+        (up_dir / "backup_0.0.9" / "agent").mkdir(parents=True)
+        (up_dir / "backup_0.0.9" / "VERSION").write_text("0.0.9\n", encoding="utf-8")
+        (up_dir / "staging" / "pkg").mkdir(parents=True)
+        (up_dir / "staging" / "pkg" / "VERSION").write_text("0.1.0\n", encoding="utf-8")
+        (up_dir / "download.zip").write_bytes(b"zip")
+        (up_dir / "pending.json").write_text("{}", encoding="utf-8")
+
+        r = self.client.get("/api/health")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["version"], app_version.VERSION)
+        self.assertEqual(list(up_dir.iterdir()), [])
+        self.assertEqual(self.client.get("/api/local/update/status").json()["leftover_warning"], "")
+
+    def test_cleanup_failure_does_not_affect_startup_or_health(self):
+        up_dir = self.root / "agent_data" / "_update"
+        (up_dir / "backup_0.0.9").mkdir(parents=True)
+        (up_dir / "backup_0.0.9" / "VERSION").write_text("0.0.9\n", encoding="utf-8")
+        with mock.patch.object(update_api.shutil, "rmtree", side_effect=PermissionError("locked")), \
+                mock.patch("builtins.print") as printer:
+            r = self.client.get("/api/health")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["status"], "ok")
+        printed = "\n".join(str(c.args[0]) for c in printer.call_args_list if c.args)
+        self.assertIn("清理更新备份或暂存失败", printed)
+
+    def test_leftover_retained_and_warned_when_version_inconsistent(self):
+        # 模拟更新中途断电导致根目录 VERSION 与代码版本不一致
+        (self.root / "VERSION").write_text("0.0.9\n", encoding="utf-8")
+        up_dir = self.root / "agent_data" / "_update"
+        (up_dir / "backup_0.0.9").mkdir(parents=True)
+        (up_dir / "backup_0.0.9" / "VERSION").write_text("0.0.9\n", encoding="utf-8")
+        r = self.client.get("/api/health")
+        self.assertEqual(r.status_code, 200)
+        # 备份被保留，并在设置页状态接口给出提示
+        self.assertTrue((up_dir / "backup_0.0.9").is_dir())
+        st = self.client.get("/api/local/update/status").json()
+        self.assertIn("已保留 agent_data/_update/ 中的备份文件", st["leftover_warning"])
+
 
 if __name__ == "__main__":
     unittest.main()

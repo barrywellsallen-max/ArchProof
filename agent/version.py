@@ -132,11 +132,9 @@ def update_instructions(runtime: str, app_mode: str) -> dict:
             ],
         }
     return {
-        "command": "git pull\n.venv/bin/python -m pip install -r requirements.txt\ncd web && npm ci && npm run build",
+        "command": "",
         "steps": [
-            "在项目目录执行 git pull 拉取最新代码",
-            "安装更新后的依赖：pip install -r requirements.txt",
-            "在 web/ 目录重新构建前端：npm ci && npm run build",
-            "重新启动程序（agent_data/ 与 data/ 中的数据不受影响）",
+            "关闭程序后运行根目录的 更新.bat（macOS / Linux：./update.sh）",
+            "更新脚本会自动更新代码、补装依赖并重建前端，agent_data/ 与 data/ 中的数据不受影响",
         ],
     }

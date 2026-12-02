@@ -334,7 +334,10 @@ def apply_staged_update(root):
                 restore_backup(root, backup_dir)
             except Exception as restore_exc:
                 err_msg = f'{err_msg}（恢复时出现异常：{restore_exc}）'
-            prune_old_backups(update_dir, backup_dir.name)
+            else:
+                # 备份已用于恢复且恢复成功，随即删除备份目录与更早残留备份。
+                shutil.rmtree(backup_dir, ignore_errors=True)
+                prune_old_backups(update_dir, '')
         _cleanup_staging(update_dir)
         restored = _read_version_file(root)
         if restored == 'unknown':
@@ -488,11 +491,16 @@ def main():
     except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as exc:
         if rollback_armed[0] and rollback_dir_str and Path(rollback_dir_str).is_dir():
             try:
-                restore_backup(ROOT, Path(rollback_dir_str))
+                rb_path = Path(rollback_dir_str)
+                restore_backup(ROOT, rb_path)
+                update_dir = ROOT / 'agent_data' / '_update'
+                shutil.rmtree(rb_path, ignore_errors=True)
+                prune_old_backups(update_dir, '')
+                _cleanup_staging(update_dir)
                 restored = _read_version_file(ROOT)
                 if restored == 'unknown':
                     restored = rollback_ver
-                _write_last_result(ROOT / 'agent_data' / '_update', {
+                _write_last_result(update_dir, {
                     'ok': False,
                     'restored_version': restored,
                     'message': f'更新失败，已恢复为 {restored}',

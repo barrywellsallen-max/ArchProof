@@ -1,0 +1,1 @@
+@chcp 65001 >nul & cd /d "%~dp0" & py -3.12 -c "import sys; sys.exit(sys.version_info[:2] != (3,12))" >nul 2>&1 && (py -3.12 "scripts\update_source.py" & pause & exit /b) & python -c "import sys; sys.exit(sys.version_info[:2] != (3,12))" >nul 2>&1 && (python "scripts\update_source.py" & pause & exit /b) & echo Python 3.12 required: https://www.python.org/downloads/ & pause

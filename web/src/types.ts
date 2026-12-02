@@ -324,6 +324,7 @@ export interface UpdateStatus {
   message: string
   error: string
   last_result: UpdateLastResult | null
+  leftover_warning?: string
   update_steps: UpdateSteps
 }
 export interface LocalSettings { mode: 'local'; file: string; items: Record<string, { set: boolean; hint: string; source: 'env' | 'dotenv' | 'settings' | 'default' | 'none'; editable: boolean; value?: string }> }

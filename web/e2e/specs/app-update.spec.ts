@@ -52,7 +52,7 @@ test('本地设置页：发布包一键更新显示进度并重启刷新到新�
   await expect(page.getByTestId('update-current-version')).toContainText('v0.1.1', { timeout: 15000 })
 })
 
-test('本地设置页：Docker 运行方式不显示一键更新按钮，只显示更新命令与步骤', async ({ page, request }) => {
+test('本地设置页：Docker 与源码运行方式不显示一键更新按钮，分别显示对应更新说明', async ({ page, request }) => {
   await reset(request, { local: true, keysRequired: [] })
   await request.post(`${MOCK}/__mock/update`, { data: { runtime: 'docker', checkMode: 'update', latestVersion: '0.1.1' } })
 
@@ -63,6 +63,12 @@ test('本地设置页：Docker 运行方式不显示一键更新按钮，只显�
   await expect(page.getByTestId('update-steps')).toBeVisible()
   await expect(page.getByTestId('update-command')).toContainText('docker compose -f docker-compose.local.yml up -d --build')
   await expect(page.getByTestId('update-steps')).toContainText('data/')
+
+  // 源码运行方式提示使用根目录更新脚本
+  await request.post(`${MOCK}/__mock/update`, { data: { runtime: 'source', checkMode: 'update', latestVersion: '0.1.1' } })
+  await page.getByTestId('update-check-btn').click()
+  await expect(page.getByTestId('update-start-btn')).toHaveCount(0)
+  await expect(page.getByTestId('update-steps')).toContainText('关闭程序后运行根目录的 更新.bat（macOS / Linux：./update.sh）')
 })
 
 test('在线后台：主管理员看到版本与更新区块并只显示更新步骤，普通管理员看不到，普通用户个人中心不出现', async ({ page, request }) => {

@@ -41,6 +41,8 @@ _SHA256_LINE_RE = re.compile(r"(?i)SHA-?256\s*[：:]\s*([0-9a-fA-F]{64})\b")
 _LOCK = threading.Lock()
 _worker_thread = None
 _cancel_event = threading.Event()
+_cleanup_done = False
+_leftover_warning = ""
 
 
 def _error(status, code, detail, **extra):
@@ -100,7 +102,7 @@ _state = _empty_state()
 
 def reset_state():
     """供测试重置进程内更新状态。"""
-    global _worker_thread
+    global _worker_thread, _cleanup_done, _leftover_warning
     _cancel_event.set()
     thread = None
     with _LOCK:
@@ -110,6 +112,8 @@ def reset_state():
         thread.join(timeout=3)
     _cancel_event.clear()
     with _LOCK:
+        _cleanup_done = False
+        _leftover_warning = ""
         _state.clear()
         _state.update(_empty_state())
 
@@ -290,8 +294,82 @@ def _status_payload_locked() -> dict:
         "message": _state["message"],
         "error": _state["error"],
         "last_result": _read_last_result(config.ROOT),
+        "leftover_warning": _leftover_warning,
         "update_steps": app_version.update_instructions(runtime, cur_mode),
     }
+
+
+def _version_consistent(root: Path) -> bool:
+    """检查发布包根目录 VERSION（若存在）是否与代码 VERSION 一致，用于识别更新中途断电等半更新状态。"""
+    ver_file = root / "VERSION"
+    if not ver_file.is_file():
+        return True
+    try:
+        return ver_file.read_text(encoding="utf-8").strip() == app_version.VERSION
+    except OSError:
+        return False
+
+
+def _has_update_leftovers(up_dir: Path) -> bool:
+    if not up_dir.is_dir():
+        return False
+    for entry in up_dir.iterdir():
+        if entry.name == "last_result.json":
+            continue
+        return True
+    return False
+
+
+def cleanup_on_healthy(health_payload: dict, root: Path | None = None) -> None:
+    """新版（或当前版本）经 /api/health 确认正常运行后，清理 agent_data/_update/ 中的备份与暂存文件。
+
+    - 仅在本地模式执行；每次启动最多执行一次。
+    - 若程序处于正常状态（status == ok、version 等于当前代码版本且 VERSION 文件一致），清理全部备份与暂存，
+      失败只记日志、不影响启动与使用（下次启动重试）。
+    - 若检测到上次更新遗留且当前版本状态不一致，保留备份与暂存，并在设置页提示。
+    """
+    global _cleanup_done, _leftover_warning
+    if not mode.is_local():
+        return
+    with _LOCK:
+        if _cleanup_done:
+            return
+        if _state["status"] in ("downloading", "verifying", "preparing", "restarting"):
+            return
+        _cleanup_done = True
+    base = Path(root) if root is not None else Path(config.ROOT)
+    up_dir = update_root(base)
+    if not up_dir.is_dir():
+        return
+    if not _has_update_leftovers(up_dir):
+        return
+    healthy = (
+        isinstance(health_payload, dict)
+        and health_payload.get("status") == "ok"
+        and health_payload.get("version") == app_version.VERSION
+        and _version_consistent(base)
+    )
+    if not healthy:
+        with _LOCK:
+            _leftover_warning = "检测到上次更新遗留文件且当前版本状态异常，已保留 agent_data/_update/ 中的备份文件，请检查版本或手动重新安装"
+        print(f"[update] {_leftover_warning}", flush=True)
+        return
+    errors = []
+    for entry in list(up_dir.iterdir()):
+        # 保留回退失败结果文件供设置页展示“更新失败，已恢复为 x.y.z”，其余备份与暂存一律清空。
+        if entry.name == "last_result.json":
+            last = _read_last_result(base)
+            if isinstance(last, dict) and last.get("ok") is False:
+                continue
+        try:
+            if entry.is_dir() and not entry.is_symlink():
+                shutil.rmtree(entry)
+            else:
+                entry.unlink()
+        except OSError as exc:
+            errors.append(f"{entry.name}: {exc}")
+    if errors:
+        print(f"[update] 清理更新备份或暂存失败（不影响使用，下次启动将重试）：{'; '.join(errors)}", flush=True)
 
 
 def _safe_extract_zip(zip_path: Path, dest_dir: Path, cancel_event: threading.Event) -> Path:

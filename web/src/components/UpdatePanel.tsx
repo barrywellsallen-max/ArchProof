@@ -277,6 +277,12 @@ export function UpdatePanel({
         </div>
       )}
 
+      {variant === 'local' && updateStatus?.leftover_warning && (
+        <div className="update-alert update-alert-err" role="alert" data-testid="update-leftover-warning">
+          <span>{updateStatus.leftover_warning}</span>
+        </div>
+      )}
+
       {checkErr && (
         <div className="update-alert update-alert-err" role="alert" data-testid="update-check-error">
           <span>{checkErr}</span>
