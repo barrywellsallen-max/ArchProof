@@ -1,5 +1,5 @@
 // 管理后台接口（/api/admin/*）。独立的管理员 Cookie，与用户端互不相通。
-import type { ChatResult, DrawingTask } from '../types'
+import type { ChatResult, DrawingTask, UpdateCheckResult } from '../types'
 
 export class AdminError extends Error {
   status: number
@@ -202,4 +202,6 @@ export const adminApi = {
   regNoticeAct: (id: number, act: 'ignore' | 'confirm' | 'written') => call<unknown>(`/api/admin/reg-notices/${id}/${act}`, json('POST')),
   updateAccount: (body: { old_password: string; new_username?: string; new_password?: string }) =>
     call<{ ok: boolean; username: string }>('/api/admin/account', json('POST', body)),
+  health: () => call<{ status?: string; version?: string; mode?: string }>('/api/health'),
+  checkUpdate: () => call<UpdateCheckResult>('/api/update/check'),
 }

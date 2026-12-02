@@ -2031,3 +2031,24 @@ img { display: block; max-width: 100%; }
 .regbuild-cli-body { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; align-items: flex-start; }
 .settings-reg-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .settings-reg-panel { border: 1px solid var(--color-divider); border-radius: var(--radius-md); padding: 14px; background: var(--n100); }
+
+/* 版本与更新（设置页与后台主管理员共用） */
+.update-sec { margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--color-divider); display: flex; flex-direction: column; gap: 12px; min-width: 0; max-width: 100%; }
+.update-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.update-head h2 { font-size: 19px; line-height: 1.4; }
+.update-meta { margin-top: 2px; }
+.update-card, .update-progress-box { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid var(--color-divider); border-radius: var(--radius-md); background: var(--color-surface); min-width: 0; max-width: 100%; box-sizing: border-box; }
+.update-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.update-row a, .update-asset a, .update-alert a { color: var(--a700, var(--color-accent)); text-decoration: underline; }
+.update-notes, .update-cmd { margin: 0; padding: 10px 12px; border: 1px solid var(--color-divider); border-radius: var(--radius-sm); background: var(--n100); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow-y: auto; max-width: 100%; box-sizing: border-box; }
+.update-asset { overflow-wrap: anywhere; }
+.update-auto-box, .update-steps { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--color-divider); min-width: 0; }
+.update-step-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 1.6; }
+.update-cmd-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; max-width: 100%; }
+.update-cmd-wrap .update-cmd { width: 100%; }
+.update-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.update-bar { width: 100%; height: 8px; border-radius: 999px; background: var(--n300); overflow: hidden; }
+.update-bar-fill { height: 100%; background: var(--color-accent); transition: width .2s ease; }
+.update-alert { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border: 1px solid var(--color-divider); border-radius: var(--radius-md); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.update-alert-err { border-color: color-mix(in srgb, var(--c-fail) 50%, transparent); background: var(--c-fail-bg); color: var(--c-fail); }
+.update-alert-err a { color: var(--c-fail); font-weight: 600; }

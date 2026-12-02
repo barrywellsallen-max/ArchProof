@@ -8,6 +8,7 @@ import { Overview } from './Overview'
 import { RegWatch } from './RegWatch'
 import { Users } from './Users'
 import { AdminManagement } from './AdminManagement'
+import { UpdatePanel } from '../components/UpdatePanel'
 import './admin.css'
 
 type Tab = 'overview' | 'users' | 'logs' | 'regwatch' | 'account'
@@ -123,6 +124,8 @@ export default function AdminApp() {
     return () => window.removeEventListener('admin-permission', handler)
   }, [enter])
 
+  const fetchAppVersion = useCallback(() => adminApi.health().then(h => h.version || ''), [])
+
   if (state === 'loading') return <div className="a-login" aria-busy="true" />
   if (state === 'login') return <AdminLogin onDone={enter} demo={demo} savedNotice={savedNotice} />
   return (
@@ -162,7 +165,7 @@ export default function AdminApp() {
             {tab === 'users' && <Users onUnauthorized={toLogin} />}
             {tab === 'logs' && <Logs choices={choices} uids={uids} onUnauthorized={toLogin} drawingNotices={notices} />}
             {tab === 'regwatch' && <RegWatch onUnauthorized={toLogin} />}
-            {tab === 'account' && <><AdminAccount currentUsername={name} onSaved={onAccountSaved} onUnauthorized={toLogin} />{me?.role === 'owner' && me.has_owner && <AdminManagement currentUsername={name} onUnauthorized={toLogin} />}</>}
+            {tab === 'account' && <><AdminAccount currentUsername={name} onSaved={onAccountSaved} onUnauthorized={toLogin} />{me?.role === 'owner' && <UpdatePanel variant="panel" checkFn={adminApi.checkUpdate} versionFn={fetchAppVersion} onUnauthorized={toLogin} />}{me?.role === 'owner' && me.has_owner && <AdminManagement currentUsername={name} onUnauthorized={toLogin} />}</>}
           </main>
         </div>}
       </div>

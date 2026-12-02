@@ -58,7 +58,7 @@ from retrieval import config
 from retrieval.clause_tools import get_clause
 from retrieval.library import get_library
 
-from . import admin, admin_api, appearance, auth, cancel, check_rules, collab, core, drawing_api, drawing_tools, events, members, memory, personal_api, projects, reg_watch, regbuild_api, render, store, mode, local_api
+from . import admin, admin_api, appearance, auth, cancel, check_rules, collab, core, drawing_api, drawing_tools, events, members, memory, personal_api, projects, reg_watch, regbuild_api, render, store, mode, local_api, update_api, version as app_version
 
 mode.app_mode()  # 非法模式在启动时失败，不能意外退回无登录保护的模式。
 
@@ -105,6 +105,8 @@ app.include_router(drawing_api.router)
 app.include_router(personal_api.router)
 app.include_router(local_api.router)
 app.include_router(regbuild_api.router, include_in_schema=mode.is_local())
+app.include_router(update_api.update_router)
+app.include_router(update_api.local_update_router, include_in_schema=mode.is_local())
 
 
 def err(status, code, message, **extra):
@@ -148,6 +150,24 @@ async def access_control(request: Request, call_next):
         return await call_next(request)
     if path == "/api/local" or path.startswith("/api/local/"):
         return err(404, "not_local_mode", "仅本地模式提供设置")
+    if path == "/api/update" or path.startswith("/api/update/"):
+        if not admin.ip_allowed(client_ip(request)):
+            return err(403, "ip_not_allowed", "当前网络不允许访问管理后台")
+        name = await run_in_threadpool(admin.admin_for_token, request.cookies.get(admin.COOKIE_NAME))
+        if name is not None:
+            info = await run_in_threadpool(admin.account_info, name)
+            if info is not None:
+                request.state.admin = name
+                request.state.admin_role = info['role']
+                if info['must_change_password']:
+                    return err(403, 'must_change_password', '请先修改临时密码')
+                if info['role'] != 'owner':
+                    return err(403, 'owner_only', '仅主管理员可操作')
+                return await call_next(request)
+        invite = await run_in_threadpool(auth.invite_for_token, request.cookies.get(auth.COOKIE_NAME))
+        if invite is not None:
+            return err(404, "not_found", "接口不存在")
+        return err(401, "unauthorized", "请先登录管理后台")
     if path.startswith("/api/admin/"):
         # 管理后台：独立的管理员登录 Cookie，与用户端登录互不相通；可选的来源 IP 限制（.env 的 ADMIN_ALLOWED_IPS）
         if not admin.ip_allowed(client_ip(request)):
@@ -1314,7 +1334,7 @@ def feedback(body: FeedbackIn, request: Request):
 @app.get("/api/health")
 def health():
     lib = get_library()
-    out = {"status": "ok", "uptime_s": round(time.time() - _started), "data_version": config.DATA_VERSION,
+    out = {"status": "ok", "version": app_version.VERSION, "uptime_s": round(time.time() - _started), "data_version": config.DATA_VERSION,
            "standards": len(lib.catalog), "records": len(lib.records), "regulations": lib.regulations}
     # V0.5.1：图纸额度与删除两组开关（true = 上线值）；有关闭的开关时 notices 写明（如"图纸与结果不自动删除（仅限开发）"）
     out["drawing"] = drawing_api.dev_flags()

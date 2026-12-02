@@ -390,3 +390,6 @@
 
 .a-owner-management .a-table { min-width: 840px; }
 .a-owner-actions .btn.a-act-danger { color: var(--c-fail); }
+
+.a-shell .a-update-sec { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--color-divider); display: flex; flex-direction: column; gap: 12px; max-width: 720px; }
+.a-update-sec .update-card { background: var(--color-bg); }

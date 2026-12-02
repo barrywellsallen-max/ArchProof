@@ -12,8 +12,8 @@ const ADMIN_PASS = 'e2e-admin-pass'
 const clone = o => JSON.parse(JSON.stringify(o))
 
 export function createStage6({ state, send, readBody, cookieOf }) {
-  const st = { watch: null, notices: [], lastChecked: null, answerNotices: null, adminTokens: new Set(), run: { tooFrequent: false, fail: false }, log: { runs: 0, acts: [], dismisses: [] }, seq: 0 }
-  const reset = () => { st.watch = null; st.notices = []; st.lastChecked = null; st.answerNotices = null; st.adminTokens.clear(); st.run = { tooFrequent: false, fail: false }; st.log = { runs: 0, acts: [], dismisses: [] } }
+  const st = { watch: null, notices: [], lastChecked: null, answerNotices: null, adminTokens: new Set(), adminRole: 'owner', hasOwner: true, run: { tooFrequent: false, fail: false }, log: { runs: 0, acts: [], dismisses: [] }, seq: 0 }
+  const reset = () => { st.watch = null; st.notices = []; st.lastChecked = null; st.answerNotices = null; st.adminTokens.clear(); st.adminRole = 'owner'; st.hasOwner = true; st.run = { tooFrequent: false, fail: false }; st.log = { runs: 0, acts: [], dismisses: [] } }
   const nowS = () => Date.now() / 1000
 
   const defaultWatch = () => ({ enabled: true, source_url: 'https://www.mohurd.gov.cn/gongkai/zc/wjk/index.html', interval_days: 7, last_run: null, last_success_at: null, consecutive_failures: 0 })
@@ -26,6 +26,8 @@ export function createStage6({ state, send, readBody, cookieOf }) {
     }))
     if (b.last_checked_at !== undefined) st.lastChecked = b.last_checked_at
     if (b.answer_notices !== undefined) st.answerNotices = b.answer_notices
+    if (b.adminRole !== undefined) st.adminRole = b.adminRole
+    if (b.hasOwner !== undefined) st.hasOwner = !!b.hasOwner
     if (b.run) Object.assign(st.run, b.run)
     return { ok: true }
   }
@@ -60,7 +62,15 @@ export function createStage6({ state, send, readBody, cookieOf }) {
     const authed = st.adminTokens.has(cookieOf(req).admin_session)
     if (p === '/api/admin/logout') { st.adminTokens.delete(cookieOf(req).admin_session); return send(res, 200, { ok: true }, { 'Set-Cookie': 'admin_session=; Max-Age=0; Path=/' }) }
     if (!authed) return send(res, 401, { code: 'unauthorized', detail: '未登录或登录已过期' })
-    if (p === '/api/admin/me') return send(res, 200, { username: ADMIN_USER, demo: false, task_question_count: 5, choices: { major: [], years: [], org: [] }, drawing_notices: [] })
+    if (p === '/api/admin/me') return send(res, 200, { username: ADMIN_USER, role: st.adminRole, must_change_password: false, has_owner: st.hasOwner, owner_reset_at: null, demo: false, task_question_count: 5, choices: { major: [], years: [], org: [] }, drawing_notices: [] })
+    if (p === '/api/admin/admins' && req.method === 'GET') {
+      if (st.adminRole !== 'owner') return send(res, 403, { code: 'owner_only', detail: '仅主管理员可操作' })
+      return send(res, 200, { admins: [{ username: ADMIN_USER, role: 'owner', disabled: false, must_change_password: false, created_at: nowS() - 86400, last_login_at: nowS() }] })
+    }
+    if (p === '/api/admin/audit' && req.method === 'GET') {
+      if (st.adminRole !== 'owner') return send(res, 403, { code: 'owner_only', detail: '仅主管理员可操作' })
+      return send(res, 200, { audit: [] })
+    }
     if (p === '/api/admin/users') return send(res, 200, { users: [], choices: { major: [], years: [], org: [] } })
     if (p === '/api/admin/overview') return send(res, 200, overview())
     if (p === '/api/admin/reg-watch' && req.method === 'GET') return send(res, 200, st.watch ?? defaultWatch())
@@ -132,5 +142,7 @@ export function createStage6({ state, send, readBody, cookieOf }) {
     fx.reg_notices = hit.map(({ no_text: noText, ...n }) => (noText ? n : { ...n, text: `《${n.name}》（${n.code}）${n.published_date}有新的官方公告（${n.change_type}），${mid}，本回答仍按当前收录的条文。` }))
   }
 
-  return { st, reset, seed, adminRoutes, userRoutes, decorateStandards, decorateChat }
+  const adminInfo = req => (st.adminTokens.has(cookieOf(req).admin_session) ? { username: ADMIN_USER, role: st.adminRole } : null)
+
+  return { st, reset, seed, adminInfo, adminRoutes, userRoutes, decorateStandards, decorateChat }
 }

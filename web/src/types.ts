@@ -281,7 +281,51 @@ export interface Me extends Quota { appearance?: Appearance; uid: string; userna
 export interface AuthLoginResult extends Quota { ok: boolean; created: boolean; need_secq: boolean; must_change: boolean; uid: string; username: string }
 export type Provider = 'qwen' | 'deepseek' | 'glm'
 export interface RegulationStatus { source: string; books_total: number; books_ready: number; missing: string[]; missing_names: string[]; grades: Record<string, number> }
-export interface Health { status?: string; mode: 'online' | 'local'; keys_ready: Record<Provider, boolean>; keys_required: Provider[]; regulations?: RegulationStatus; drawing_keys_missing?: boolean; library_build_command?: string }
+export interface Health { status?: string; version?: string; mode: 'online' | 'local'; keys_ready: Record<Provider, boolean>; keys_required: Provider[]; regulations?: RegulationStatus; drawing_keys_missing?: boolean; library_build_command?: string }
+export type RuntimeKind = 'release' | 'docker' | 'source'
+export interface UpdateAsset { name: string; download_url: string; size: number; sha256: string }
+export interface UpdateSteps { command: string; steps: string[] }
+export interface UpdateCheckResult {
+  ok: boolean
+  message?: string
+  current_version: string
+  latest_version?: string
+  tag_name?: string
+  has_update?: boolean | null
+  version_status?: 'update_available' | 'up_to_date' | 'unknown'
+  published_at?: string
+  release_notes?: string
+  release_url: string
+  asset?: UpdateAsset | null
+  runtime: RuntimeKind
+  can_auto_update: boolean
+  update_steps: UpdateSteps
+}
+export interface UpdateLastResult {
+  ok: boolean
+  from_version?: string
+  to_version?: string
+  restored_version?: string
+  message: string
+  detail?: string
+  at?: number
+}
+export interface UpdateStatus {
+  boot_id: string
+  current_version: string
+  runtime: RuntimeKind
+  can_auto_update: boolean
+  status: 'idle' | 'downloading' | 'verifying' | 'preparing' | 'restarting' | 'failed' | 'cancelled'
+  phase: 'idle' | 'downloading' | 'verifying' | 'preparing' | 'restarting' | 'failed' | 'cancelled'
+  target_version: string
+  downloaded_bytes: number
+  total_bytes: number
+  percent: number
+  message: string
+  error: string
+  last_result: UpdateLastResult | null
+  update_steps: UpdateSteps
+}
 export interface LocalSettings { mode: 'local'; file: string; items: Record<string, { set: boolean; hint: string; source: 'env' | 'dotenv' | 'settings' | 'default' | 'none'; editable: boolean; value?: string }> }
 export type ConnectionResult = Record<Provider, { ok: boolean; error: 'auth' | 'network' | 'timeout' | 'other' | ''; skipped: boolean }>
 

@@ -154,3 +154,165 @@ class LauncherTests(unittest.TestCase):
 
         self.assertEqual(code, 2)
         self.assertEqual(popen.call_count, 1)
+
+    def _seed_release_tree(self, root: Path, version: str, files: dict[str, bytes]):
+        for rel, content in files.items():
+            p = root / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(content)
+        (root / 'VERSION').write_text(version + '\n', encoding='utf-8')
+
+    def test_apply_staged_update_replaces_deletes_preserves_data_and_prunes_backups(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bat_bytes = b'@echo off\r\necho same\r\n'
+            self._seed_release_tree(root, '0.1.0', {
+                'agent/version.py': b'VERSION = "0.1.0"\n',
+                'agent/obsolete.py': b'# old only\n',
+                'obsolete_dir/stale.txt': b'old',
+                'scripts/local_launcher.py': b'# old launcher\n',
+                '一键启动.bat': bat_bytes,
+                'agent_data/agent.db': b'sqlite-data',
+                'agent_data/local_settings.json': b'{"ok":true}',
+                'data/regulations/index.json': b'{"books":13}',
+                '.venv/marker.txt': b'venv-intact',
+                'logs/run.log': b'log-intact',
+            })
+            # 更早的一次旧备份应被删除，只保留本次新产生的 backup_0.1.0
+            older_backup = root / 'agent_data/_update/backup_0.0.9'
+            older_backup.mkdir(parents=True)
+            (older_backup / 'VERSION').write_text('0.0.9\n', encoding='utf-8')
+
+            # 记录 一键启动.bat 原时间戳，确认内容一致时不覆盖
+            bat_path = root / '一键启动.bat'
+            launcher.os.utime(bat_path, (1700000000, 1700000000))
+            bat_mtime_before = bat_path.stat().st_mtime_ns
+
+            staging = root / 'agent_data/_update/staging/archproof-local-0.1.1'
+            self._seed_release_tree(staging, '0.1.1', {
+                'agent/version.py': b'VERSION = "0.1.1"\n',
+                'agent/added.py': b'# new file\n',
+                'scripts/local_launcher.py': b'# new launcher\n',
+                '一键启动.bat': bat_bytes,
+            })
+            (root / 'agent_data/_update/pending.json').write_text(
+                '{"from_version":"0.1.0","to_version":"0.1.1","staging_dir":"staging/archproof-local-0.1.1"}',
+                encoding='utf-8',
+            )
+
+            ok, ver, backup_dir, err = launcher.apply_staged_update(root)
+            self.assertTrue(ok, err)
+            self.assertEqual(ver, '0.1.1')
+            self.assertEqual((root / 'VERSION').read_text(encoding='utf-8').strip(), '0.1.1')
+            self.assertEqual((root / 'agent/version.py').read_bytes(), b'VERSION = "0.1.1"\n')
+            self.assertTrue((root / 'agent/added.py').is_file())
+            self.assertFalse((root / 'agent/obsolete.py').exists())
+            self.assertFalse((root / 'obsolete_dir').exists())
+            # 内容不变时 一键启动.bat 未被重写
+            self.assertEqual(bat_path.stat().st_mtime_ns, bat_mtime_before)
+            # 数据、虚拟环境与日志目录完好
+            self.assertEqual((root / 'agent_data/agent.db').read_bytes(), b'sqlite-data')
+            self.assertEqual((root / 'agent_data/local_settings.json').read_bytes(), b'{"ok":true}')
+            self.assertEqual((root / 'data/regulations/index.json').read_bytes(), b'{"books":13}')
+            self.assertEqual((root / '.venv/marker.txt').read_bytes(), b'venv-intact')
+            self.assertEqual((root / 'logs/run.log').read_bytes(), b'log-intact')
+            # 只保留最近一次备份，且备份不含数据目录
+            self.assertEqual(backup_dir, root / 'agent_data/_update/backup_0.1.0')
+            self.assertTrue((backup_dir / 'agent/obsolete.py').is_file())
+            self.assertFalse((backup_dir / 'agent_data').exists())
+            self.assertFalse((backup_dir / 'data').exists())
+            self.assertFalse((backup_dir / '.venv').exists())
+            self.assertFalse(older_backup.exists())
+            self.assertFalse((root / 'agent_data/_update/pending.json').exists())
+
+    def test_apply_staged_update_rolls_back_on_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._seed_release_tree(root, '0.1.0', {
+                'agent/version.py': b'VERSION = "0.1.0"\n',
+                'agent/keep_old.py': b'# keep\n',
+                'scripts/local_launcher.py': b'# old launcher\n',
+                '一键启动.bat': b'@echo off\r\n',
+                'agent_data/agent.db': b'db-keep',
+                'data/regulations/keep.txt': b'reg-keep',
+            })
+            staging = root / 'agent_data/_update/staging/archproof-local-0.1.1'
+            self._seed_release_tree(staging, '0.1.1', {
+                'agent/version.py': b'VERSION = "0.1.1"\n',
+                'agent/partial_new.py': b'# partial\n',
+                'scripts/local_launcher.py': b'# new launcher\n',
+                '一键启动.bat': b'@echo off\r\n',
+            })
+            (root / 'agent_data/_update/pending.json').write_text(
+                '{"from_version":"0.1.0","to_version":"0.1.1","staging_dir":"staging/archproof-local-0.1.1"}',
+                encoding='utf-8',
+            )
+
+            real_copy = launcher._copy_program_file
+            tripped = [False]
+
+            def flaky_copy(src, dst, rel):
+                if rel == 'scripts/local_launcher.py' and not tripped[0]:
+                    tripped[0] = True
+                    raise OSError('模拟写入失败')
+                return real_copy(src, dst, rel)
+
+            with patch.object(launcher, '_copy_program_file', side_effect=flaky_copy):
+                ok, ver, _backup_dir, err = launcher.apply_staged_update(root)
+
+            self.assertFalse(ok)
+            self.assertEqual(ver, '0.1.0')
+            self.assertIn('模拟写入失败', err)
+            # 旧版已完整恢复，半截新文件已清除，数据目录未受影响
+            self.assertEqual((root / 'VERSION').read_text(encoding='utf-8').strip(), '0.1.0')
+            self.assertEqual((root / 'agent/version.py').read_bytes(), b'VERSION = "0.1.0"\n')
+            self.assertTrue((root / 'agent/keep_old.py').is_file())
+            self.assertFalse((root / 'agent/partial_new.py').exists())
+            self.assertEqual((root / 'agent_data/agent.db').read_bytes(), b'db-keep')
+            self.assertEqual((root / 'data/regulations/keep.txt').read_bytes(), b'reg-keep')
+            last_res = launcher.json.loads((root / 'agent_data/_update/last_result.json').read_text(encoding='utf-8'))
+            self.assertFalse(last_res['ok'])
+            self.assertEqual(last_res['message'], '更新失败，已恢复为 0.1.0')
+
+    def test_serve_handles_update_exit_code_success_and_rollback(self):
+        health_resp = Mock(status=200)
+        health_resp.read.return_value = '{"status":"ok","mode":"local","regulations":{"source":"本地生成"}}'.encode('utf-8')
+        ctx = Mock()
+        ctx.__enter__ = Mock(return_value=health_resp)
+        ctx.__exit__ = Mock(return_value=False)
+
+        # 成功应用更新 → 调 reexec_launcher
+        child = Mock()
+        child.poll.return_value = None
+        child.wait.return_value = launcher.UPDATE_EXIT_CODE
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(launcher, 'windows_job', return_value=None), \
+                patch.object(launcher.subprocess, 'Popen', return_value=child), \
+                patch.object(launcher, 'local_health', return_value=True), \
+                patch.object(launcher, '_wait_port_free'), \
+                patch.object(launcher.webbrowser, 'open'), \
+                patch.object(launcher.urllib.request, 'build_opener') as opener, \
+                patch.object(launcher, 'apply_staged_update', return_value=(True, '0.1.1', Path(directory) / 'agent_data/_update/backup_0.1.0', '')), \
+                patch.object(launcher, 'reexec_launcher', return_value=0) as reexec:
+            opener.return_value.open.return_value = ctx
+            code = launcher.serve(Path(directory), 8000)
+        self.assertEqual(code, 0)
+        reexec.assert_called_once()
+
+        # 应用更新失败 → 恢复并同端口继续拉起旧版服务
+        first = Mock(); first.poll.return_value = None; first.wait.return_value = launcher.UPDATE_EXIT_CODE
+        second = Mock(); second.poll.return_value = None; second.wait.return_value = 0
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(launcher, 'windows_job', return_value=None), \
+                patch.object(launcher.subprocess, 'Popen', side_effect=[first, second]) as popen, \
+                patch.object(launcher, 'local_health', return_value=True), \
+                patch.object(launcher, '_wait_port_free'), \
+                patch.object(launcher.webbrowser, 'open'), \
+                patch.object(launcher.urllib.request, 'build_opener') as opener, \
+                patch.object(launcher, 'apply_staged_update', return_value=(False, '0.1.0', None, 'boom')), \
+                patch.object(launcher, 'reexec_launcher') as reexec:
+            opener.return_value.open.return_value = ctx
+            code = launcher.serve(Path(directory), 8000)
+        self.assertEqual(code, 0)
+        self.assertEqual(popen.call_count, 2)
+        reexec.assert_not_called()

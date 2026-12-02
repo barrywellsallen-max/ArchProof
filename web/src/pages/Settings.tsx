@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getLocalSettings, getRegBuildStatus, saveLocalSettings, testLocalSettings } from '../api'
 import { RegBuildPanel } from '../components/RegBuildPanel'
+import { UpdatePanel } from '../components/UpdatePanel'
 import { useLocalMode } from '../localMode'
 import type { LocalSettings, Provider, ConnectionResult } from '../types'
 
@@ -116,6 +117,7 @@ export function Settings() {
         {Object.keys(dirty).length > 0 && <p className="small muted">请先保存，再测试当前配置。</p>}
         {message && <p role="status">{message}</p>}
       </>}
+      <UpdatePanel variant="local" />
     </div>
   </section>
 }

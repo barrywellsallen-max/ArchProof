@@ -1,6 +1,6 @@
 // 接口调用：登录、问答（SSE 流式）、反馈、项目信息、规范清单。Cookie 由浏览器自动携带（同源）。
 import type {
-  AuthLoginResult, Health, LocalSettings, ConnectionResult, RegBuildUploadResp, RegBuildStatus, ChatResult, LibClause, LibDoc, LibInfo, Scope, DrawingAnnotations, DrawingPremise, DrawingQuota, DrawingRules, DrawingTask, DrawingTaskItem, FeedbackValue, Me, ProjectInfo, ProjectUpdate, Quota,
+  AuthLoginResult, Health, LocalSettings, ConnectionResult, RegBuildUploadResp, RegBuildStatus, UpdateCheckResult, UpdateStatus, ChatResult, LibClause, LibDoc, LibInfo, Scope, DrawingAnnotations, DrawingPremise, DrawingQuota, DrawingRules, DrawingTask, DrawingTaskItem, FeedbackValue, Me, ProjectInfo, ProjectUpdate, Quota,
   CanvasInfo, ConfirmBody, DrawingConfirm, DrawingLayout, Resolution, RevisionRow, RestoredTurn, SessionItem, StageKey, StandardInfo, InfoDiff, ProjectBody, ProjectDetail, SidebarData,
   MemoryImportPreview, MemoryImportResult, MemoryItem, MemoryScope, CommentAnchorIn, CommentThreadData, WallsInfo,
   CheckRule, RuleAffected, RuleBody, RuleConflict, RulePlace, RulePreview, RuleStatus,
@@ -53,6 +53,10 @@ export const startRegBuild = (batchId?: string) =>
   json<RegBuildStatus>('/api/local/regbuild/start', post(batchId ? { batch_id: batchId } : {}))
 export const getRegBuildStatus = () => json<RegBuildStatus>('/api/local/regbuild/status')
 export const cancelRegBuild = () => json<RegBuildStatus & { ok: boolean }>('/api/local/regbuild/cancel', { method: 'POST' })
+export const checkAppUpdate = () => json<UpdateCheckResult>('/api/update/check')
+export const getUpdateStatus = () => json<UpdateStatus>('/api/local/update/status')
+export const startAppUpdate = () => json<UpdateStatus>('/api/local/update/start', { method: 'POST' })
+export const cancelAppUpdate = () => json<UpdateStatus & { ok: boolean }>('/api/local/update/cancel', { method: 'POST' })
 export const authLogin = (username: string, password: string) =>
   json<AuthLoginResult>('/api/auth/login', post({ username, password }))
 export const authRegister = (username: string, password: string) =>

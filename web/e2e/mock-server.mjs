@@ -68,8 +68,33 @@ function emptyRegBuild() {
     restartPolls: 0,
   }
 }
+function emptyUpdate() {
+  return {
+    boot_id: 'upd-boot-1',
+    runtime: 'release',
+    checkMode: 'update', // 'update' | 'latest' | 'fail' | 'unknown'
+    latestVersion: '0.1.1',
+    tagName: 'v0.1.1',
+    publishedAt: '2026-12-03T10:00:00Z',
+    releaseNotes: '修复若干问题，提升稳定性。\n\nSHA-256：' + 'a'.repeat(64),
+    startMode: 'success', // 'success' | 'fail' | 'hold' | 'rollback'
+    failError: '',
+    status: 'idle',
+    phase: 'idle',
+    target_version: '',
+    downloaded_bytes: 0,
+    total_bytes: 10 * 1024 * 1024,
+    percent: 0,
+    message: '',
+    error: '',
+    last_result: null,
+    polls: 0,
+    restartPolls: 0,
+    checkCalls: 0,
+  }
+}
 function resetState() {
-  Object.assign(state, { localSettings: {}, regbuild: emptyRegBuild(), used: 0, limit: 50, turn: 100, feedback: [], projects: {}, holdWaiters: [], config: { stageDelayMs: 120, hold: false, queue: false }, sessions: new Map(), resolutionLog: [], reqs: new Map(), cancels: [] })
+  Object.assign(state, { localSettings: {}, regbuild: emptyRegBuild(), update: emptyUpdate(), used: 0, limit: 50, turn: 100, feedback: [], projects: {}, holdWaiters: [], config: { stageDelayMs: 120, hold: false, queue: false, version: '0.1.0' }, sessions: new Map(), resolutionLog: [], reqs: new Map(), cancels: [] })
   resetUsers()
 }
 resetState()
@@ -1175,6 +1200,8 @@ const server = http.createServer(async (req, res) => {
     if (p === '/__mock/chat-effects' && req.method === 'POST') return send(res, 200, pjm.setChatEffects(await readBody(req)))
     if (p === '/__mock/reset') { resetState(); resetDrawing(); library.reset(); pjm.reset(); s5.reset(); s6.reset(); state.chats = []; state.tokens.clear(); state.sawProject = false; return send(res, 200, { ok: true }) }
     if (p === '/__mock/regbuild' && req.method === 'POST') { Object.assign(state.regbuild, await readBody(req)); return send(res, 200, state.regbuild) }
+    if (p === '/__mock/update' && req.method === 'POST') { Object.assign(state.update, await readBody(req)); return send(res, 200, state.update) }
+    if (p === '/__mock/update' && req.method === 'GET') return send(res, 200, state.update)
     if (p === '/__mock/config') { Object.assign(state.config, await readBody(req)); if (state.config.limit != null) state.limit = state.config.limit; return send(res, 200, state.config) }
     if (p === '/__mock/release') { state.holdWaiters.splice(0).forEach(r => r()); return send(res, 200, { ok: true }) }
     if (p === '/__mock/drawing' && req.method === 'POST') {      // 测试用：播种任务 { name, status, created_ago_s, owner, recheck, expired, premise } 或 { expire: id } / { release: true }
@@ -1209,8 +1236,148 @@ const server = http.createServer(async (req, res) => {
           grades: {},
         }
       }
-      return send(res, 200, { status: 'ok', mock: true, mode: local ? 'local' : 'online', keys_required: keysRequired, keys_ready: keysReady,
+      const upd = state.update
+      if (local && upd.status === 'restarting') {
+        upd.restartPolls += 1
+        if (upd.restartPolls === 1) return send(res, 502, { code: 'restarting', detail: '服务重启中' })
+        upd.boot_id = 'upd-boot-' + (upd.restartPolls + 1)
+        if (upd.startMode === 'rollback') {
+          upd.status = 'idle'
+          upd.phase = 'idle'
+          upd.last_result = { ok: false, restored_version: state.config.version || '0.1.0', message: `更新失败，已恢复为 ${state.config.version || '0.1.0'}`, detail: '模拟替换失败' }
+        } else {
+          state.config.version = upd.target_version || upd.latestVersion || '0.1.1'
+          upd.status = 'idle'
+          upd.phase = 'idle'
+          upd.last_result = null
+        }
+      }
+      return send(res, 200, { status: 'ok', version: state.config.version || '0.1.0', mock: true, mode: local ? 'local' : 'online', keys_required: keysRequired, keys_ready: keysReady,
         regulations: state.config.regulations || { source: '内部已校对', books_total: 13, books_ready: 13, missing: [], missing_names: [], grades: {} } })
+    }
+    const updateStepsFor = (rt, isLocal) => {
+      if (!isLocal) {
+        if (rt === 'docker') {
+          return { command: 'git pull\ndocker compose up -d --build', steps: ['在服务器项目目录执行 git pull（或重新下载新版代码解压，保留 .env 与 data/）', '执行 docker compose up -d --build 重新构建并启动', '数据与规范库保存在 data/ 目录中不会丢失，更新前建议先备份数据库'] }
+        }
+        return { command: 'git pull\n.venv/bin/python -m pip install -r requirements.txt\ncd web && npm ci && npm run build', steps: ['在项目目录执行 git pull 拉取最新代码', '安装更新后的依赖', '在 web/ 目录重新构建前端', '重启后端服务'] }
+      }
+      if (rt === 'release') return { command: '', steps: ['点击下方“一键更新”按钮，程序会自动下载、校验 SHA-256、备份旧版并替换后重启'] }
+      if (rt === 'docker') return { command: 'git pull\ndocker compose -f docker-compose.local.yml up -d --build', steps: ['在项目目录执行 git pull（或重新下载新版代码解压，保留原有 data/ 目录）', '执行 docker compose -f docker-compose.local.yml up -d --build 重新构建并启动', '数据与规范库在 data/ 目录中不会丢失'] }
+      return { command: 'git pull\n.venv/bin/python -m pip install -r requirements.txt\ncd web && npm ci && npm run build', steps: ['在项目目录执行 git pull 拉取最新代码', '安装更新后的依赖', '在 web/ 目录重新构建前端', '重新启动程序'] }
+    }
+    if (p === '/api/update/check' && req.method === 'GET') {
+      if (!local) {
+        const adm = s6.adminInfo(req)
+        if (adm) {
+          if (adm.role !== 'owner') return send(res, 403, { code: 'owner_only', detail: '仅主管理员可操作' })
+        } else {
+          const hasUser = !!state.tokens.get(cookieOf(req).session_token)
+          if (hasUser) return send(res, 404, { code: 'not_found', detail: '接口不存在' })
+          return send(res, 401, { code: 'unauthorized', detail: '请先登录管理后台' })
+        }
+      }
+      const u = state.update
+      u.checkCalls += 1
+      const curVer = state.config.version || '0.1.0'
+      const rt = local ? u.runtime : (u.runtime === 'release' ? 'docker' : u.runtime)
+      const canAuto = local && rt === 'release'
+      const steps = updateStepsFor(rt, local)
+      if (u.checkMode === 'fail') {
+        return send(res, 200, { ok: false, message: '检查失败，请稍后再试，或到 GitHub Releases 页面查看', current_version: curVer, runtime: rt, can_auto_update: canAuto, release_url: 'https://github.com/barrywellsallen-max/ArchProof/releases', update_steps: steps })
+      }
+      if (u.checkMode === 'latest') {
+        return send(res, 200, { ok: true, current_version: curVer, latest_version: curVer, tag_name: 'v' + curVer, has_update: false, version_status: 'up_to_date', published_at: u.publishedAt, release_notes: '', release_url: `https://github.com/barrywellsallen-max/ArchProof/releases/tag/v${curVer}`, asset: null, runtime: rt, can_auto_update: canAuto, update_steps: steps })
+      }
+      if (u.checkMode === 'unknown') {
+        return send(res, 200, { ok: true, current_version: curVer, latest_version: 'nightly', tag_name: 'nightly', has_update: null, version_status: 'unknown', published_at: u.publishedAt, release_notes: '', release_url: 'https://github.com/barrywellsallen-max/ArchProof/releases/tag/nightly', asset: null, runtime: rt, can_auto_update: canAuto, update_steps: steps })
+      }
+      return send(res, 200, {
+        ok: true,
+        current_version: curVer,
+        latest_version: u.latestVersion,
+        tag_name: u.tagName || ('v' + u.latestVersion),
+        has_update: curVer !== u.latestVersion,
+        version_status: curVer !== u.latestVersion ? 'update_available' : 'up_to_date',
+        published_at: u.publishedAt,
+        release_notes: u.releaseNotes,
+        release_url: `https://github.com/barrywellsallen-max/ArchProof/releases/tag/${u.tagName || ('v' + u.latestVersion)}`,
+        asset: { name: `archproof-local-${u.latestVersion}-win64.zip`, download_url: `https://github.com/barrywellsallen-max/ArchProof/releases/download/v${u.latestVersion}/archproof-local-${u.latestVersion}-win64.zip`, size: u.total_bytes, sha256: 'a'.repeat(64) },
+        runtime: rt,
+        can_auto_update: canAuto,
+        update_steps: steps,
+      })
+    }
+    if (p.startsWith('/api/local/update')) {
+      if (!local) return send(res, 404, { code: 'not_local_mode', detail: '仅本地模式提供一键更新' })
+      const u = state.update
+      const curVer = state.config.version || '0.1.0'
+      const snap = () => ({
+        boot_id: u.boot_id,
+        current_version: curVer,
+        runtime: u.runtime,
+        can_auto_update: u.runtime === 'release',
+        status: u.status,
+        phase: u.phase,
+        target_version: u.target_version,
+        downloaded_bytes: u.downloaded_bytes,
+        total_bytes: u.total_bytes,
+        percent: u.percent,
+        message: u.message,
+        error: u.error,
+        last_result: u.last_result,
+        update_steps: updateStepsFor(u.runtime, true),
+      })
+      if (p === '/api/local/update/status' && req.method === 'GET') {
+        if (['downloading', 'verifying', 'preparing'].includes(u.status)) {
+          u.polls += 1
+          if (u.startMode === 'fail' && u.polls >= 1) {
+            u.status = 'failed'
+            u.phase = 'failed'
+            u.error = u.failError || '安装包 SHA-256 校验不一致，已中止更新，请到 GitHub Releases 页面手动下载'
+            u.message = ''
+          } else if (u.startMode !== 'hold') {
+            if (u.polls === 1) {
+              u.status = 'verifying'
+              u.phase = 'verifying'
+              u.downloaded_bytes = u.total_bytes
+              u.percent = 100
+              u.message = '正在校验安装包 SHA-256…'
+            } else if (u.polls === 2) {
+              u.status = 'preparing'
+              u.phase = 'preparing'
+              u.message = '正在解压并校验更新包结构…'
+            } else if (u.polls >= 3) {
+              u.status = 'restarting'
+              u.phase = 'restarting'
+              u.message = `更新包 v${u.target_version} 已准备就绪，程序正在重启…`
+            }
+          }
+        }
+        return send(res, 200, snap())
+      }
+      if (p === '/api/local/update/start' && req.method === 'POST') {
+        if (u.runtime !== 'release') return send(res, 400, { code: 'not_release_runtime', detail: '仅发布包运行方式支持一键更新' })
+        u.status = 'downloading'
+        u.phase = 'downloading'
+        u.target_version = u.latestVersion
+        u.downloaded_bytes = Math.floor(u.total_bytes * 0.4)
+        u.percent = 40
+        u.message = `正在下载 v${u.latestVersion}…`
+        u.error = ''
+        u.last_result = null
+        u.polls = 0
+        u.restartPolls = 0
+        return send(res, 200, snap())
+      }
+      if (p === '/api/local/update/cancel' && req.method === 'POST') {
+        u.status = 'cancelled'
+        u.phase = 'cancelled'
+        u.message = '已取消更新'
+        u.error = ''
+        return send(res, 200, { ok: true, ...snap() })
+      }
+      return send(res, 404, { code: 'not_found' })
     }
     if (p.startsWith('/api/local/regbuild')) {
       if (!local) return send(res, 404, { code: 'not_local_mode' })
