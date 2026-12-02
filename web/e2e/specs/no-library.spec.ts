@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { reset, seedLib, login, MOCK } from '../helpers'
 
-const command = '.venv/bin/python -m retrieval.regbuild --pdf "/path/to/规范PDF" --out data/regulations'
+const command = '.venv/bin/python -m retrieval.regbuild --pdf "<你的规范PDF文件夹>" --out data/regulations'
 
 test.beforeEach(async ({ request, page }) => {
   await reset(request, { local: true })
@@ -52,9 +52,11 @@ test('无库设置显示未生成，新窗口禁用问答，保留图纸上传',
   await expect(page.getByTestId('input')).toBeDisabled()
   await expect(page.getByTestId('send')).toBeDisabled()
   await expect(page.getByTestId('nw-attach')).toBeEnabled()
+  await expect(page.getByTestId('regbuild-pick-folder')).toBeVisible()
+  await page.getByTestId('regbuild-cli').locator('summary').click()
   await expect(page.getByRole('button', { name: '复制生成命令' })).toBeVisible()
   await expect(page.getByTestId('library-missing-card').locator('pre')).toHaveText(command)
-  await expect(page.getByTestId('library-missing-card')).toContainText('重新启动')
+  await expect(page.getByTestId('library-missing-card')).toContainText('把下面的目录换成你自己的 PDF 文件夹')
 })
 
 test('Docker 无库时只指向说明文档，不显示主机生成命令', async ({ page }) => {
@@ -66,6 +68,7 @@ test('Docker 无库时只指向说明文档，不显示主机生成命令', asyn
   })
   await page.goto('/')
   await page.getByTestId('acc-back').click()
+  await page.getByTestId('regbuild-cli').locator('summary').click()
   await expect(page.getByTestId('library-missing-card')).toContainText('详见 regulations/README.md')
   await expect(page.getByTestId('library-missing-card').locator('pre')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '复制生成命令' })).toHaveCount(0)

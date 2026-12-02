@@ -74,9 +74,8 @@ def library_build_command(platform=None, docker=None):
     in_docker = Path('/.dockerenv').exists() if docker is None else docker
     if in_docker:
         return ''
-    python, pdf = (('.venv\\Scripts\\python', 'D:\\规范PDF') if (platform or sys.platform) == 'win32'
-                   else ('.venv/bin/python', '/path/to/规范PDF'))
-    return f'{python} -m retrieval.regbuild --pdf "{pdf}" --out data/regulations'
+    python = '.venv\\Scripts\\python' if (platform or sys.platform) == 'win32' else '.venv/bin/python'
+    return f'{python} -m retrieval.regbuild --pdf "<你的规范PDF文件夹>" --out data/regulations'
 
 
 LIBRARY_BUILD_COMMAND = library_build_command()

@@ -281,9 +281,52 @@ export interface Me extends Quota { appearance?: Appearance; uid: string; userna
 export interface AuthLoginResult extends Quota { ok: boolean; created: boolean; need_secq: boolean; must_change: boolean; uid: string; username: string }
 export type Provider = 'qwen' | 'deepseek' | 'glm'
 export interface RegulationStatus { source: string; books_total: number; books_ready: number; missing: string[]; missing_names: string[]; grades: Record<string, number> }
-export interface Health { mode: 'online' | 'local'; keys_ready: Record<Provider, boolean>; keys_required: Provider[]; regulations?: RegulationStatus; drawing_keys_missing?: boolean; library_build_command?: string }
+export interface Health { status?: string; mode: 'online' | 'local'; keys_ready: Record<Provider, boolean>; keys_required: Provider[]; regulations?: RegulationStatus; drawing_keys_missing?: boolean; library_build_command?: string }
 export interface LocalSettings { mode: 'local'; file: string; items: Record<string, { set: boolean; hint: string; source: 'env' | 'dotenv' | 'settings' | 'default' | 'none'; editable: boolean; value?: string }> }
 export type ConnectionResult = Record<Provider, { ok: boolean; error: 'auth' | 'network' | 'timeout' | 'other' | ''; skipped: boolean }>
+
+export interface RegBuildFile { name: string; size: number }
+export interface RegBuildUploadResp { batch_id: string; files: RegBuildFile[]; total_size: number; skipped: { name: string; reason: string }[] }
+export interface RegBuildIdentified {
+  file: string
+  status: 'matched' | 'skipped' | 'duplicate' | 'error'
+  dirname: string
+  code: string
+  name: string
+  how: string
+  reason: string
+}
+export interface RegBuildMissingBook { dirname: string; code: string; name: string; optional?: boolean }
+export interface RegBuildBookResult {
+  dirname: string
+  code: string
+  name: string
+  how: string
+  clause_count: number
+  grades: { 一致: number; 数值一致: number; 数值不一致: number; 缺失: number }
+}
+export interface RegBuildCurrentBook { dirname: string; code: string; name: string; stage: string }
+export interface RegBuildStatus {
+  boot_id: string
+  status: 'idle' | 'running' | 'done' | 'failed' | 'cancelled'
+  phase: 'idle' | 'identifying' | 'building' | 'indexing' | 'done' | 'failed' | 'cancelled'
+  batch_id: string
+  started_at: number | null
+  finished_at: number | null
+  elapsed_s: number
+  total: number
+  current: number
+  current_book: RegBuildCurrentBook | null
+  identified: RegBuildIdentified[]
+  catalog_total: number
+  missing_books: RegBuildMissingBook[]
+  books: RegBuildBookResult[]
+  reports: string[]
+  logs: string[]
+  error: string
+  can_auto_restart: boolean
+  restarting: boolean
+}
 
 export interface StandardInfo {
   code: string

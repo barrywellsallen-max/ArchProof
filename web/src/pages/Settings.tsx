@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { getLocalSettings, saveLocalSettings, testLocalSettings } from '../api'
+import { getLocalSettings, getRegBuildStatus, saveLocalSettings, testLocalSettings } from '../api'
+import { RegBuildPanel } from '../components/RegBuildPanel'
 import { useLocalMode } from '../localMode'
 import type { LocalSettings, Provider, ConnectionResult } from '../types'
 
@@ -19,8 +20,12 @@ export function Settings() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [results, setResults] = useState<ConnectionResult | null>(null)
+  const [showRegBuild, setShowRegBuild] = useState(false)
   const load = () => getLocalSettings().then(setData).catch(() => setError('无法读取设置，请重试'))
-  useEffect(() => { void load() }, [])
+  useEffect(() => {
+    void load()
+    getRegBuildStatus().then(s => { if (s.status !== 'idle') setShowRegBuild(true) }).catch(() => {})
+  }, [])
 
   const save = async () => {
     setBusy(true); setError(''); setMessage(''); setResults(null)
@@ -41,10 +46,30 @@ export function Settings() {
     <div className="settings-body">
       <h2>API Key</h2>
       <p className="settings-lead">填写自己的 API Key，模型费用由对应服务商收取。</p>
-      {health?.regulations && <p className="small muted" data-testid="regulations-status">
-        当前规范库：{health.regulations.source}，{health.regulations.books_total} 本中已有 {health.regulations.books_ready} 本
-        {health.regulations.missing.length > 0 && `；缺少：${health.regulations.missing_names.join('、')}`}
-      </p>}
+      {health?.regulations && (
+        <div className="settings-reg-row">
+          <p className="small muted" data-testid="regulations-status">
+            当前规范库：{health.regulations.source}，{health.regulations.books_total} 本中已有 {health.regulations.books_ready} 本
+            {health.regulations.missing.length > 0 && `；缺少：${health.regulations.missing_names.join('、')}`}
+          </p>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            data-testid="settings-regbuild-toggle"
+            onClick={() => setShowRegBuild(v => !v)}
+          >
+            {showRegBuild ? '收起' : health.regulations.source === '未生成' ? '选择规范 PDF 文件夹' : '补充或更新规范'}
+          </button>
+        </div>
+      )}
+      {health?.regulations && showRegBuild && (
+        <div className="settings-reg-panel" data-testid="settings-regbuild-panel">
+          <RegBuildPanel
+            mode={health.regulations.source === '未生成' ? 'missing' : 'supplement'}
+            onActiveChange={active => { if (active) setShowRegBuild(true) }}
+          />
+        </div>
+      )}
       {error && <div role="alert">{error}</div>}
       {!data ? <button className="btn btn-secondary" onClick={load}>重新读取设置</button> : <>
         <div className="settings-grid">

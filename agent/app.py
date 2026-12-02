@@ -58,7 +58,7 @@ from retrieval import config
 from retrieval.clause_tools import get_clause
 from retrieval.library import get_library
 
-from . import admin, admin_api, appearance, auth, cancel, check_rules, collab, core, drawing_api, drawing_tools, events, members, memory, personal_api, projects, reg_watch, render, store, mode, local_api
+from . import admin, admin_api, appearance, auth, cancel, check_rules, collab, core, drawing_api, drawing_tools, events, members, memory, personal_api, projects, reg_watch, regbuild_api, render, store, mode, local_api
 
 mode.app_mode()  # 非法模式在启动时失败，不能意外退回无登录保护的模式。
 
@@ -104,6 +104,7 @@ app.include_router(admin_api.router)
 app.include_router(drawing_api.router)
 app.include_router(personal_api.router)
 app.include_router(local_api.router)
+app.include_router(regbuild_api.router, include_in_schema=mode.is_local())
 
 
 def err(status, code, message, **extra):

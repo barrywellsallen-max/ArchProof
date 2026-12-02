@@ -52,7 +52,7 @@ docker compose -f docker-compose.local.yml up -d --build
 
 前后两个数是 DeepSeek 空闲与高峰时段的价格。实测连续提问，约九成输入命中缓存；只偶尔问一题时命中率低，按完全不命中算，每题约 0.02–0.035 元。不含生成规范库、扫描件识别与图上评论对话的费用。
 
-没有规范库时，本地版仍可做图纸自查与项目管理（图纸自查也要先填好上面两家 Key）；规范检索要先用自己的 PDF 生成规范库。
+没有规范库时，本地版仍可做图纸自查与项目管理（图纸自查也要先填好上面两家 Key）；规范检索可在网页里直接选择装有自备规范 PDF 的文件夹自动生成规范库（生成后自动重启生效）。
 
 ## 功能
 
@@ -91,9 +91,13 @@ docker compose -f docker-compose.local.yml up -d --build
 
 “现行有效”指整本规范；其中已被废止的条文会逐条标注。状态以仓库清单为准，使用前请核对官方公告。
 
+启动本地版并填好智谱 API Key 后，在问答页提示卡或“设置”页点击**“选择规范 PDF 文件夹”**即可自动按内容识别、生成规范库并重启生效（文件名不限，已有库时也可随时“补充或更新规范”）。
+
+如需用命令行生成（高级 / 在线部署），把下面的目录换成你自己的 PDF 文件夹：
+
 ```bash
 # 把规范 PDF 放进一个目录，运行一条命令生成（只需智谱 Key）
-.venv/bin/python -m retrieval.regbuild --pdf ./我的规范PDF目录 --out data/regulations
+.venv/bin/python -m retrieval.regbuild --pdf "<你的规范PDF文件夹>" --out data/regulations
 ```
 
 Windows 与 Docker 的写法、识别结果怎么校验，见 [规范数据说明](regulations/README.md)。

@@ -96,3 +96,61 @@ class LauncherTests(unittest.TestCase):
         with patch.object(launcher.urllib.request, 'build_opener') as opener:
             opener.return_value.open.return_value = context
             self.assertFalse(launcher.local_health(8000))
+
+    def test_serve_restarts_on_restart_exit_code_and_stops_on_other(self):
+        first = Mock()
+        first.poll.return_value = None
+        first.wait.return_value = launcher.RESTART_EXIT_CODE
+        second = Mock()
+        second.poll.return_value = None
+        second.wait.return_value = 0
+
+        health_resp = Mock(status=200)
+        health_resp.read.return_value = '{"status":"ok","mode":"local","regulations":{"source":"本地生成"}}'.encode('utf-8')
+        ctx = Mock()
+        ctx.__enter__ = Mock(return_value=health_resp)
+        ctx.__exit__ = Mock(return_value=False)
+
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(launcher, 'windows_job', return_value=None), \
+                patch.object(launcher.subprocess, 'Popen', side_effect=[first, second]) as popen, \
+                patch.object(launcher, 'local_health', return_value=True), \
+                patch.object(launcher, '_wait_port_free'), \
+                patch.object(launcher.webbrowser, 'open') as browser_open, \
+                patch.object(launcher.urllib.request, 'build_opener') as opener, \
+                patch('builtins.print') as output:
+            opener.return_value.open.return_value = ctx
+            code = launcher.serve(Path(directory), 8000)
+
+        self.assertEqual(code, 0)
+        self.assertEqual(popen.call_count, 2)
+        # 仅首次启动自动打开浏览器，重启时不重复弹新标签页；且子进程带启动器标记与相同端口。
+        browser_open.assert_called_once_with('http://127.0.0.1:8000')
+        for call in popen.call_args_list:
+            self.assertEqual(call.kwargs['env'].get(launcher.LAUNCHER_ENV), '1')
+            self.assertIn('8000', call.args[0])
+        printed = '\n'.join(str(c.args[0]) for c in output.call_args_list if c.args)
+        self.assertIn('规范库已生成，正在重启', printed)
+
+    def test_serve_does_not_restart_on_nonzero_other_exit_code(self):
+        child = Mock()
+        child.poll.return_value = None
+        child.wait.return_value = 2
+
+        health_resp = Mock(status=200)
+        health_resp.read.return_value = '{"status":"ok","mode":"local","regulations":{"source":"本地生成"}}'.encode('utf-8')
+        ctx = Mock()
+        ctx.__enter__ = Mock(return_value=health_resp)
+        ctx.__exit__ = Mock(return_value=False)
+
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(launcher, 'windows_job', return_value=None), \
+                patch.object(launcher.subprocess, 'Popen', return_value=child) as popen, \
+                patch.object(launcher, 'local_health', return_value=True), \
+                patch.object(launcher.webbrowser, 'open'), \
+                patch.object(launcher.urllib.request, 'build_opener') as opener:
+            opener.return_value.open.return_value = ctx
+            code = launcher.serve(Path(directory), 8000)
+
+        self.assertEqual(code, 2)
+        self.assertEqual(popen.call_count, 1)

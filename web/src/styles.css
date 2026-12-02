@@ -2001,3 +2001,33 @@ img { display: block; max-width: 100%; }
 .acc-wrap { position: relative; align-items: stretch; }
 .acc-wrap::before { content: ''; position: absolute; top: 0; bottom: 0; left: 185px; width: 1px; background: var(--color-divider); }
 @media (max-width: 760px) { .acc-wrap::before { display: none; } .acc-nav { position: relative; } .acc-nav::after { content: ''; position: absolute; left: 0; right: 0; bottom: -18px; height: 1px; background: var(--color-divider); } }
+
+/* 本地单用户版：网页选择规范 PDF 生成规范库 */
+.regbuild-notice { display: flex; flex-direction: column; gap: 10px; max-width: 100%; box-sizing: border-box; color: var(--color-text); }
+.regbuild-panel { display: flex; flex-direction: column; gap: 12px; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.regbuild-dropzone { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px dashed var(--color-divider); border-radius: var(--radius-md); background: var(--color-surface); }
+.regbuild-dropzone.dragging { border-color: var(--color-accent); background: var(--a100); }
+.regbuild-intro { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.regbuild-cost-note { line-height: 1.5; overflow-wrap: anywhere; }
+.regbuild-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.regbuild-selected { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--color-divider); }
+.regbuild-selected-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.regbuild-file-list { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.regbuild-file-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 4px 8px; border-radius: var(--radius-sm); background: var(--n100); }
+.regbuild-fname { min-width: 0; overflow-wrap: anywhere; }
+.regbuild-warn { color: var(--c-fail); overflow-wrap: anywhere; }
+.regbuild-status-box { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--color-divider); border-radius: var(--radius-md); background: var(--color-surface); }
+.regbuild-status-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.regbuild-section { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.regbuild-table-wrap { width: 100%; max-width: 100%; overflow-x: auto; border: 1px solid var(--color-divider); border-radius: var(--radius-sm); background: var(--color-surface); }
+.regbuild-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.regbuild-table th, .regbuild-table td { padding: 7px 10px; border-bottom: 1px solid var(--color-divider); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.regbuild-table th { font-weight: 500; color: var(--n700); background: var(--n100); white-space: nowrap; }
+.regbuild-table tr:last-child td { border-bottom: 0; }
+.regbuild-missing { line-height: 1.6; overflow-wrap: anywhere; }
+.regbuild-logs, .regbuild-cli { border-top: 1px solid var(--color-divider); padding-top: 8px; font-size: 13px; }
+.regbuild-logs summary, .regbuild-cli summary { cursor: pointer; color: var(--n700); }
+.regbuild-log-pre, .regbuild-cmd-pre { margin: 8px 0 0; padding: 10px; border-radius: var(--radius-sm); background: var(--n100); border: 1px solid var(--color-divider); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow-y: auto; }
+.regbuild-cli-body { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; align-items: flex-start; }
+.settings-reg-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.settings-reg-panel { border: 1px solid var(--color-divider); border-radius: var(--radius-md); padding: 14px; background: var(--n100); }

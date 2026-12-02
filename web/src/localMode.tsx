@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import { RegBuildPanel } from './components/RegBuildPanel'
 import type { Health } from './types'
 
 export const LocalModeContext = createContext<{ health: Health | null; refresh: () => Promise<void> }>({ health: null, refresh: async () => {} })
@@ -17,14 +18,9 @@ export function KeyNotice({ drawing = false }: { drawing?: boolean }) {
 }
 
 export function LibraryNotice() {
-  const { health } = useLocalMode()
-  const command = health?.library_build_command
-  return <div className="queue-note" role="status" data-testid="library-missing-card">
+  return <div className="queue-note regbuild-notice" role="status" data-testid="library-missing-card">
     <strong>还没有规范库</strong>
-    <ol><li>准备自己的规范 PDF，放入一个目录。</li>
-      <li>{command ? <>在项目根目录运行命令（把 PDF 路径换成自己的目录）：<pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{command}</pre>
-        <button className="btn btn-secondary" type="button" onClick={() => void navigator.clipboard.writeText(command)}>复制生成命令</button></> : <>生成方法详见 regulations/README.md。</>}</li>
-      <li>生成后重新启动程序。详见 regulations/README.md。</li></ol>
-    <span>图纸自查可继续使用；有可用个人文件时，可选择包含个人库的检索范围。</span>
+    <RegBuildPanel mode="missing" />
+    <span className="small muted">图纸自查可继续使用；有可用个人文件时，可选择包含个人库的检索范围。</span>
   </div>
 }

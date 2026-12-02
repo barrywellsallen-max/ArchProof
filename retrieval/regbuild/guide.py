@@ -1,17 +1,27 @@
 """公开 README 与配方导出器共用的生成说明。"""
 
-GENERATION_GUIDE = r'''把自备 PDF 放在一个目录中（可只准备部分规范，子目录也会搜索）。一条命令会认出规范、识别文字、校验并生成 `<根>/规范库/` 与 `<根>/build/`；同一本有多份 PDF 时按命令参数顺序、目录内文件名排序，只使用第一份。
+GENERATION_GUIDE = r'''### 方式一：在网页里生成（推荐，本地单用户版）
 
-Windows（在项目根目录，先按仓库 README 安装依赖）：
+启动本地版（发布包双击 `一键启动.bat`、Docker 本地版或源码本地启动）并在“设置”页填好智谱 API Key 后：
+
+1. 在问答页“还没有规范库”卡片中，或“设置”页“当前规范库”一行旁，点击**“选择规范 PDF 文件夹”**（也支持多选 PDF 文件或直接拖入，文件名不限，系统按内容自动识别）。
+2. 确认待上传 PDF 清单后点击**“开始生成”**；程序会先逐个报告“文件名 → 认出的规范 / 跳过原因”并标出 13 本中还缺哪几本，随后逐本识别、校验并建索引。期间可关闭页面，但不要关闭启动窗口。
+3. 生成完成后显示每本的四档校验计数；使用一键启动或 Docker 本地版时服务自动重启、页面自动刷新；从源码直接运行 `uvicorn` 时按提示重启程序即可。已有规范库时也可用“补充或更新规范”继续补齐或更新，此前生成的其他规范会保留。
+
+### 方式二：用命令行生成（高级 / 在线部署）
+
+把自备 PDF 放在一个目录中（可只准备部分规范，子目录也会搜索）。一条命令会认出规范、识别文字、校验并生成 `<根>/规范库/` 与 `<根>/build/`；同一本有多份 PDF 时按命令参数顺序、目录内文件名排序，只使用第一份。
+
+Windows（在项目根目录，把下面的目录换成你自己的 PDF 文件夹）：
 
 ```powershell
-.venv\Scripts\python -m retrieval.regbuild --pdf "D:\规范PDF" --out data/regulations
+.venv\Scripts\python -m retrieval.regbuild --pdf "<你的规范PDF文件夹>" --out data/regulations
 ```
 
-macOS / Linux（在项目根目录，将 PDF 路径换成自己的目录）：
+macOS / Linux（在项目根目录，把下面的目录换成你自己的 PDF 文件夹）：
 
 ```sh
-.venv/bin/python -m retrieval.regbuild --pdf "/path/to/规范PDF" --out data/regulations
+.venv/bin/python -m retrieval.regbuild --pdf "<你的规范PDF文件夹>" --out data/regulations
 ```
 
 Docker（把 PDF 放进宿主机的 `data/regulation_pdfs/`，该目录挂载为容器 `/data/regulation_pdfs/`）：

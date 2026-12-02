@@ -14,6 +14,8 @@ import webbrowser
 ROOT = Path(__file__).resolve().parent.parent
 MIRROR = 'https://pypi.tuna.tsinghua.edu.cn/simple'
 OFFICIAL = 'https://pypi.org/simple'
+RESTART_EXIT_CODE = 75
+LAUNCHER_ENV = 'ZHUCHA_LAUNCHER'
 
 
 def supported(version):
@@ -103,42 +105,65 @@ def stop_child(child):
             child.wait()
 
 
+def _wait_port_free(port, timeout=5.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if port_free(port):
+            return
+        time.sleep(0.1)
+
+
 def serve(root, port):
     env = os.environ.copy()
     env['APP_MODE'] = 'local'
     env['PYTHONUTF8'] = '1'
-    # Windows Job Object 在本窗口意外关闭时也负责清理子进程。
-    job = windows_job() if os.name == 'nt' else None
-    child = subprocess.Popen([str(python_path(root)), '-m', 'uvicorn', 'agent.app:app', '--host', '127.0.0.1', '--port', str(port)], cwd=root, env=env)
-    if job is not None:
-        import ctypes
-        if not ctypes.windll.kernel32.AssignProcessToJobObject(job, int(child._handle)):
-            stop_child(child)
-            raise RuntimeError('无法绑定后台进程到启动窗口')
-    try:
-        deadline = time.monotonic() + 60
-        while time.monotonic() < deadline:
-            if child.poll() is not None:
-                raise RuntimeError('服务启动失败，请查看上面的错误信息')
-            if local_health(port):
-                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-                with opener.open(f'http://127.0.0.1:{port}/api/health', timeout=2) as response:
-                    health = json.load(response)
-                    if health.get('regulations', {}).get('source') == '未生成':
-                        command = health.get('library_build_command', '')
-                        step = f'请用自己的规范 PDF 生成：{command}，' if command else '请用自己的规范 PDF 生成，'
-                        print(f'还没有规范库。{step}生成后重新启动程序。详见 regulations/README.md', flush=True)
-                url = f'http://127.0.0.1:{port}'
-                print(f'已启动：{url}，关闭本窗口即退出', flush=True)
-                webbrowser.open(url)
-                return child.wait()
-            time.sleep(0.3)
-        raise RuntimeError('等待服务就绪超过 60 秒，请查看上面的错误信息')
-    finally:
-        stop_child(child)
+    env[LAUNCHER_ENV] = '1'
+    opened = False
+    while True:
+        # Windows Job Object 在本窗口意外关闭时也负责清理子进程。
+        job = windows_job() if os.name == 'nt' else None
+        child = subprocess.Popen([str(python_path(root)), '-m', 'uvicorn', 'agent.app:app', '--host', '127.0.0.1', '--port', str(port)], cwd=root, env=env)
         if job is not None:
             import ctypes
-            ctypes.windll.kernel32.CloseHandle(job)
+            if not ctypes.windll.kernel32.AssignProcessToJobObject(job, int(child._handle)):
+                stop_child(child)
+                ctypes.windll.kernel32.CloseHandle(job)
+                raise RuntimeError('无法绑定后台进程到启动窗口')
+        try:
+            deadline = time.monotonic() + 60
+            ready = False
+            while time.monotonic() < deadline:
+                if child.poll() is not None:
+                    raise RuntimeError('服务启动失败，请查看上面的错误信息')
+                if local_health(port):
+                    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                    with opener.open(f'http://127.0.0.1:{port}/api/health', timeout=2) as response:
+                        health = json.load(response)
+                        if health.get('regulations', {}).get('source') == '未生成':
+                            print('还没有规范库，可在网页中选择规范 PDF 文件夹生成（或在设置页操作）。详见 regulations/README.md', flush=True)
+                    url = f'http://127.0.0.1:{port}'
+                    if not opened:
+                        print(f'已启动：{url}，关闭本窗口即退出', flush=True)
+                        webbrowser.open(url)
+                        opened = True
+                    else:
+                        print(f'已重启：{url}', flush=True)
+                    ready = True
+                    break
+                time.sleep(0.3)
+            if not ready:
+                raise RuntimeError('等待服务就绪超过 60 秒，请查看上面的错误信息')
+            code = child.wait()
+        finally:
+            stop_child(child)
+            if job is not None:
+                import ctypes
+                ctypes.windll.kernel32.CloseHandle(job)
+        if code == RESTART_EXIT_CODE:
+            print('规范库已生成，正在重启', flush=True)
+            _wait_port_free(port)
+            continue
+        return code
 
 
 def windows_job():

@@ -40,8 +40,36 @@ function resetUsers() {
   ])
   state.userSeq = 2
 }
+function emptyRegBuild() {
+  return {
+    boot_id: 'boot-1',
+    status: 'idle',
+    phase: 'idle',
+    batch_id: '',
+    files: [],
+    started_at: null,
+    finished_at: null,
+    elapsed_s: 0,
+    total: 0,
+    current: 0,
+    current_book: null,
+    identified: [],
+    catalog_total: 13,
+    missing_books: [],
+    books: [],
+    reports: [],
+    logs: [],
+    error: '',
+    can_auto_restart: true,
+    restarting: false,
+    mode: 'success',
+    failError: '',
+    polls: 0,
+    restartPolls: 0,
+  }
+}
 function resetState() {
-  Object.assign(state, { localSettings: {}, used: 0, limit: 50, turn: 100, feedback: [], projects: {}, holdWaiters: [], config: { stageDelayMs: 120, hold: false, queue: false }, sessions: new Map(), resolutionLog: [], reqs: new Map(), cancels: [] })
+  Object.assign(state, { localSettings: {}, regbuild: emptyRegBuild(), used: 0, limit: 50, turn: 100, feedback: [], projects: {}, holdWaiters: [], config: { stageDelayMs: 120, hold: false, queue: false }, sessions: new Map(), resolutionLog: [], reqs: new Map(), cancels: [] })
   resetUsers()
 }
 resetState()
@@ -1146,6 +1174,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/__mock/memory' && req.method === 'POST') return send(res, 200, pjm.seedMem(await readBody(req)))
     if (p === '/__mock/chat-effects' && req.method === 'POST') return send(res, 200, pjm.setChatEffects(await readBody(req)))
     if (p === '/__mock/reset') { resetState(); resetDrawing(); library.reset(); pjm.reset(); s5.reset(); s6.reset(); state.chats = []; state.tokens.clear(); state.sawProject = false; return send(res, 200, { ok: true }) }
+    if (p === '/__mock/regbuild' && req.method === 'POST') { Object.assign(state.regbuild, await readBody(req)); return send(res, 200, state.regbuild) }
     if (p === '/__mock/config') { Object.assign(state.config, await readBody(req)); if (state.config.limit != null) state.limit = state.config.limit; return send(res, 200, state.config) }
     if (p === '/__mock/release') { state.holdWaiters.splice(0).forEach(r => r()); return send(res, 200, { ok: true }) }
     if (p === '/__mock/drawing' && req.method === 'POST') {      // 测试用：播种任务 { name, status, created_ago_s, owner, recheck, expired, premise } 或 { expire: id } / { release: true }
@@ -1162,8 +1191,145 @@ const server = http.createServer(async (req, res) => {
     const providers = { qwen: 'QWEN', deepseek: 'DEEPSEEK', glm: 'GLM' }
     const keysRequired = state.config.keysRequired || ['deepseek', 'glm']
     const keysReady = Object.fromEntries(Object.entries(providers).map(([name, prefix]) => [name, !!state.localSettings[prefix + '_API_KEY']]))
-    if (p === '/api/health') return send(res, 200, { status: 'ok', mock: true, mode: local ? 'local' : 'online', keys_required: keysRequired, keys_ready: keysReady,
-      regulations: state.config.regulations || { source: '内部已校对', books_total: 13, books_ready: 13, missing: [], missing_names: [], grades: {} } })
+    if (p === '/api/health') {
+      const rb = state.regbuild
+      if (local && rb.restarting) {
+        rb.restartPolls += 1
+        if (rb.restartPolls === 1) return send(res, 502, { code: 'restarting', detail: '服务重启中' })
+        rb.restarting = false
+        rb.status = 'idle'
+        rb.phase = 'idle'
+        rb.boot_id = 'boot-' + (rb.restartPolls + 1)
+        state.config.regulations = {
+          source: '本地生成',
+          books_total: 13,
+          books_ready: 1,
+          missing: ['GB 55035-2023'],
+          missing_names: ['城乡历史文化保护利用项目规范'],
+          grades: {},
+        }
+      }
+      return send(res, 200, { status: 'ok', mock: true, mode: local ? 'local' : 'online', keys_required: keysRequired, keys_ready: keysReady,
+        regulations: state.config.regulations || { source: '内部已校对', books_total: 13, books_ready: 13, missing: [], missing_names: [], grades: {} } })
+    }
+    if (p.startsWith('/api/local/regbuild')) {
+      if (!local) return send(res, 404, { code: 'not_local_mode' })
+      const rb = state.regbuild
+      const snap = () => ({
+        boot_id: rb.boot_id,
+        status: rb.status,
+        phase: rb.phase,
+        batch_id: rb.batch_id,
+        started_at: rb.started_at,
+        finished_at: rb.finished_at,
+        elapsed_s: rb.started_at ? Math.max(1, Math.round((rb.finished_at || nowS()) - rb.started_at)) : 0,
+        total: rb.total,
+        current: rb.current,
+        current_book: rb.current_book,
+        identified: rb.identified,
+        catalog_total: rb.catalog_total,
+        missing_books: rb.missing_books,
+        books: rb.books,
+        reports: rb.reports,
+        logs: rb.logs,
+        error: rb.error,
+        can_auto_restart: rb.can_auto_restart,
+        restarting: rb.restarting,
+      })
+      if (p === '/api/local/regbuild/upload' && req.method === 'POST') {
+        if (rb.status === 'running') return send(res, 409, { code: 'regbuild_running', detail: '规范库正在生成中' })
+        const chunks = []
+        for await (const c of req) chunks.push(c)
+        const raw = Buffer.concat(chunks).toString('utf-8')
+        const names = [...raw.matchAll(/filename="([^"]+)"/g)].map(m => m[1])
+        if (!rb.batch_id) rb.batch_id = 'batch_mock_01'
+        for (const n of names) {
+          if (/\.pdf$/i.test(n) && !rb.files.some(f => f.name === n)) rb.files.push({ name: n, size: 1024 * 120 })
+        }
+        return send(res, 200, { batch_id: rb.batch_id, files: rb.files, total_size: rb.files.reduce((a, b) => a + b.size, 0), skipped: [] })
+      }
+      if (p === '/api/local/regbuild/start' && req.method === 'POST') {
+        if (!keysReady.glm) return send(res, 400, { code: 'keys_missing', detail: '请先在设置中填写智谱 API Key' })
+        if (rb.status === 'running') return send(res, 409, { code: 'regbuild_running', detail: '规范库正在生成中' })
+        rb.status = 'running'
+        rb.phase = 'building'
+        rb.started_at = nowS()
+        rb.finished_at = null
+        rb.polls = 0
+        rb.restartPolls = 0
+        rb.restarting = false
+        rb.error = ''
+        rb.books = []
+        rb.reports = []
+        rb.identified = []
+        let matchedName = ''
+        for (const f of rb.files) {
+          if (/旧版/.test(f.name)) {
+            rb.identified.push({ file: f.name, status: 'skipped', dirname: '', code: '', name: '', how: '', reason: '版次与配方不同（配方为 2018 年版），请换对应版次的 PDF，或用个人规范库上传' })
+          } else if (/未知/.test(f.name)) {
+            rb.identified.push({ file: f.name, status: 'skipped', dirname: '', code: '', name: '', how: '', reason: '不在 13 本清单内，请用个人规范库上传' })
+          } else if (!matchedName) {
+            matchedName = f.name
+            rb.identified.push({ file: f.name, status: 'matched', dirname: 'GB50016-2014', code: 'GB 50016-2014（2018年版）', name: '建筑设计防火规范', how: '封面编号', reason: '' })
+          } else {
+            rb.identified.push({ file: f.name, status: 'duplicate', dirname: 'GB50016-2014', code: 'GB 50016-2014（2018年版）', name: '建筑设计防火规范', how: '封面编号', reason: '同一本规范有多份 PDF，只使用第一份' })
+          }
+        }
+        if (!matchedName) {
+          matchedName = '随便起的名字.pdf'
+          rb.identified.push({ file: matchedName, status: 'matched', dirname: 'GB50016-2014', code: 'GB 50016-2014（2018年版）', name: '建筑设计防火规范', how: '封面编号', reason: '' })
+        }
+        rb.missing_books = [
+          { dirname: 'GB55035-2023', code: 'GB 55035-2023', name: '城乡历史文化保护利用项目规范', optional: false },
+          { dirname: 'GB50340-2016', code: 'GB 50340-2016', name: '老年人居住建筑设计规范', optional: true },
+        ]
+        rb.total = 1
+        rb.current = 1
+        rb.current_book = { dirname: 'GB50016-2014', code: 'GB 50016-2014（2018年版）', name: '建筑设计防火规范', stage: '识别中' }
+        rb.logs = ['[识别] 开始识别 PDF 文件', `[识别] ${matchedName} -> GB50016-2014 《建筑设计防火规范》`, '[进度] 1/1 GB50016-2014 识别中']
+        return send(res, 200, snap())
+      }
+      if (p === '/api/local/regbuild/status' && req.method === 'GET') {
+        if (rb.status === 'running') {
+          rb.polls += 1
+          if (rb.mode === 'fail' && rb.polls >= 1) {
+            rb.status = 'failed'
+            rb.phase = 'failed'
+            rb.finished_at = nowS()
+            rb.current_book = null
+            rb.error = rb.failError || '建索引失败（TimeoutError），可重跑续建'
+            rb.logs.push('[失败] 建索引超时，已保留缓存')
+          } else if (rb.mode === 'success' && rb.polls >= 2) {
+            rb.status = 'done'
+            rb.phase = 'done'
+            rb.finished_at = nowS()
+            rb.current_book = null
+            rb.books = [{
+              dirname: 'GB50016-2014',
+              code: 'GB 50016-2014（2018年版）',
+              name: '建筑设计防火规范',
+              how: '封面编号',
+              clause_count: 10,
+              grades: { 一致: 8, 数值一致: 1, 数值不一致: 0, 缺失: 1 },
+            }]
+            rb.reports = ['生成报告_mock.md', '生成报告_mock.xlsx']
+            rb.logs.push('[完成] 1/1 GB50016-2014 一致 8 / 数值一致 1 / 数值不一致 0 / 缺失 1', '[进度] 正在建索引')
+            rb.restarting = !!rb.can_auto_restart
+          }
+        }
+        return send(res, 200, snap())
+      }
+      if (p === '/api/local/regbuild/cancel' && req.method === 'POST') {
+        rb.status = 'cancelled'
+        rb.phase = 'cancelled'
+        rb.finished_at = nowS()
+        rb.current_book = null
+        rb.restarting = false
+        rb.logs.push('[取消] 用户取消了生成任务')
+        return send(res, 200, { ok: true, ...snap() })
+      }
+      return send(res, 404, { code: 'not_found' })
+    }
     if (p.startsWith('/api/local/')) {
       if (!local) return send(res, 404, { code: 'not_local_mode' })
       if (p.endsWith('/test')) return send(res, 200, Object.fromEntries(Object.keys(providers).map(name => [name, { ok: keysReady[name], error: '', skipped: !keysReady[name] }])))

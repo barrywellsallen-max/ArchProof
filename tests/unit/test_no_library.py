@@ -18,14 +18,15 @@ from retrieval.qa import pipeline
 
 class TestMissingImport(unittest.TestCase):
     def test_windows_generation_command(self):
-        self.assertEqual(config.library_build_command('win32', docker=False),
-                         '.venv\\Scripts\\python -m retrieval.regbuild --pdf "D:\\规范PDF" --out data/regulations')
+        cmd = config.library_build_command('win32', docker=False)
+        self.assertEqual(cmd, '.venv\\Scripts\\python -m retrieval.regbuild --pdf "<你的规范PDF文件夹>" --out data/regulations')
+        self.assertNotIn('D:\\规范PDF', cmd)
 
     def test_macos_and_linux_generation_command(self):
         for platform in ('darwin', 'linux'):
             with self.subTest(platform=platform):
                 self.assertEqual(config.library_build_command(platform, docker=False),
-                                 '.venv/bin/python -m retrieval.regbuild --pdf "/path/to/规范PDF" --out data/regulations')
+                                 '.venv/bin/python -m retrieval.regbuild --pdf "<你的规范PDF文件夹>" --out data/regulations')
 
     def test_docker_has_no_host_generation_command(self):
         self.assertEqual(config.library_build_command('linux', docker=True), '')

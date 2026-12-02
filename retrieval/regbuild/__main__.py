@@ -5,9 +5,11 @@ from copy import deepcopy
 from difflib import SequenceMatcher
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
+import tempfile
 import time
 
 if __name__ == '__main__':
@@ -42,6 +44,29 @@ def validate_out(out):
 
 def load(path, default=None):
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
+
+
+def _write_progress(path, data):
+    """仅当调用方通过环境变量指定状态文件时写入，不影响命令行默认输出目录。"""
+    if path is None:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".regbuild-progress-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            f.flush()
+        for attempt in range(20):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:
+                if attempt == 19:
+                    raise
+                time.sleep(0.01)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
 
 
 def pdf_files(inputs):
@@ -203,8 +228,28 @@ def run(inputs, out, only=None, verify_only=False, no_embed=False, public_dir=No
     models = NoRecognition() if verify_only else models or extract.Models()
     work_root = out / "_work"
     incoming = work_root / "_incoming"
+    lib = out / "规范库"
+    old_catalog = {s["记录ID前缀"]: s for s in load(lib / "规范清单.json", [])}
+    progress_raw = os.environ.get("REGBUILD_PROGRESS_FILE", "").strip()
+    progress_path = Path(progress_raw) if progress_raw else None
+    catalog_info = OrderedDict(
+        (s.get("目录") or store.dir_name(s["规范编号"]),
+         {"dirname": s.get("目录") or store.dir_name(s["规范编号"]),
+          "code": s["规范编号"], "name": s["规范名称"],
+          "optional": not bool(s.get("是否参与问答检索", True))})
+        for s in catalog
+    )
+    progress = {
+        "phase": "identifying", "total": 0, "current": 0, "current_book": None,
+        "identified": [], "catalog_total": len(catalog), "missing_books": [],
+        "books": [], "reports": [], "errors": [],
+    }
     jobs, skipped, errors = OrderedDict(), [], []
-    for pdf in pdf_files(inputs):
+    pdfs = pdf_files(inputs)
+    if pdfs:
+        print(f"[识别] 开始识别 {len(pdfs)} 个 PDF 文件", flush=True)
+    _write_progress(progress_path, progress)
+    for pdf in pdfs:
         try:
             if verify_only:
                 with pdf.open("rb") as f:
@@ -212,7 +257,11 @@ def run(inputs, out, only=None, verify_only=False, no_embed=False, public_dir=No
                 match = next(((d, load(work_root / d / "input.json")) for d in specs
                               if (load(work_root / d / "input.json", {}) or {}).get("sha256") == digest), None)
                 if not match:
-                    skipped.append(f"{pdf.name}：没有该 PDF 的缓存，请先正常生成一次")
+                    reason = "没有该 PDF 的缓存，请先正常生成一次"
+                    skipped.append(f"{pdf.name}：{reason}")
+                    progress["identified"].append({"file": pdf.name, "status": "skipped", "dirname": "", "code": "", "name": "", "how": "", "reason": reason})
+                    print(f"[识别] {pdf.name} -> 跳过：{reason}", flush=True)
+                    _write_progress(progress_path, progress)
                     continue
                 dirname, state = match
                 how = state["认定方式"]
@@ -220,16 +269,36 @@ def run(inputs, out, only=None, verify_only=False, no_embed=False, public_dir=No
                 dirname, digest, how, reason = identify(pdf, specs, catalog, incoming, models)
                 if not dirname:
                     skipped.append(f"{pdf.name}：{reason}")
+                    progress["identified"].append({"file": pdf.name, "status": "skipped", "dirname": "", "code": "", "name": "", "how": "", "reason": reason})
+                    print(f"[识别] {pdf.name} -> 跳过：{reason}", flush=True)
+                    _write_progress(progress_path, progress)
                     continue
+            info = catalog_info[dirname]
             if only and dirname != only:
-                skipped.append(f"{pdf.name}：--only 未选择 {dirname}")
+                reason = f"--only 未选择 {dirname}"
+                skipped.append(f"{pdf.name}：{reason}")
+                progress["identified"].append({"file": pdf.name, "status": "skipped", "dirname": dirname, "code": info["code"], "name": info["name"], "how": how, "reason": reason})
+                print(f"[识别] {pdf.name} -> 跳过：{reason}", flush=True)
+                _write_progress(progress_path, progress)
                 continue
             if dirname in jobs:
-                skipped.append(f"{pdf.name}：同一本规范有多份 PDF，只使用第一份")
+                reason = "同一本规范有多份 PDF，只使用第一份"
+                skipped.append(f"{pdf.name}：{reason}")
+                progress["identified"].append({"file": pdf.name, "status": "duplicate", "dirname": dirname, "code": info["code"], "name": info["name"], "how": how, "reason": reason})
+                print(f"[识别] {pdf.name} -> 跳过：{reason}", flush=True)
+                _write_progress(progress_path, progress)
                 continue
             jobs[dirname] = {"path": str(pdf), "sha256": digest, "认定方式": how}
+            progress["identified"].append({"file": pdf.name, "status": "matched", "dirname": dirname, "code": info["code"], "name": info["name"], "how": how, "reason": ""})
+            print(f"[识别] {pdf.name} -> {dirname} 《{info['name']}》（{info['code']}）[{how}]", flush=True)
+            _write_progress(progress_path, progress)
         except Exception as exc:
-            errors.append(f"{pdf.name}：识别失败（{type(exc).__name__}），请核对 PDF 或缓存")
+            reason = f"识别失败（{type(exc).__name__}），请核对 PDF 或缓存"
+            errors.append(f"{pdf.name}：{reason}")
+            progress["identified"].append({"file": pdf.name, "status": "error", "dirname": "", "code": "", "name": "", "how": "", "reason": reason})
+            progress["errors"] = list(errors)
+            print(f"[识别] {pdf.name} -> 失败：{reason}", flush=True)
+            _write_progress(progress_path, progress)
     if verify_only and not inputs:
         for dirname in specs:
             state = load(work_root / dirname / "input.json")
@@ -237,10 +306,18 @@ def run(inputs, out, only=None, verify_only=False, no_embed=False, public_dir=No
                 jobs[dirname] = state
         if not jobs:
             raise ValueError("没有可复核的识别缓存，请先提供 PDF 正常生成一次")
+    already_ready = {(s.get("目录") or store.dir_name(s["规范编号"])) for s in old_catalog.values() if s.get("本地已生成", True)}
+    progress["total"] = len(jobs)
+    progress["missing_books"] = [catalog_info[d] for d in specs if d not in jobs and d not in already_ready]
+    progress["phase"] = "building" if jobs else "done"
+    _write_progress(progress_path, progress)
     books = []
-    lib = out / "规范库"
-    old_catalog = {s["记录ID前缀"]: s for s in load(lib / "规范清单.json", [])}
-    for dirname, state in jobs.items():
+    for idx, (dirname, state) in enumerate(jobs.items(), 1):
+        info = catalog_info[dirname]
+        print(f"[进度] {idx}/{len(jobs)} {dirname} 识别中", flush=True)
+        progress["current"] = idx
+        progress["current_book"] = {**info, "stage": "识别中"}
+        _write_progress(progress_path, progress)
         try:
             work, spec, target = work_root / dirname, specs[dirname], lib / dirname
             previous = load(work / "input.json", {})
@@ -289,10 +366,24 @@ def run(inputs, out, only=None, verify_only=False, no_embed=False, public_dir=No
             std = deepcopy(spec["规范信息"])
             std.update({"生成方式": "本地生成", "本地已生成": True, "记录数": book["记录数"], "页码说明": ""})
             old_catalog[std["记录ID前缀"]] = std
+            g = book["四档"]
+            print(f"[完成] {idx}/{len(jobs)} {dirname} 一致 {g['一致']} / 数值一致 {g['数值一致']} / 数值不一致 {g['数值不一致']} / 缺失 {g['缺失']}", flush=True)
+            progress["books"].append({
+                "dirname": dirname, "code": info["code"], "name": info["name"],
+                "how": state["认定方式"], "clause_count": book["条文数"], "grades": dict(g),
+            })
+            _write_progress(progress_path, progress)
         except Exception as exc:
             errors.append(f"{dirname}：生成失败（{type(exc).__name__}），请核对 PDF、人工修正格式与缓存；已用模型量保留在工作目录")
+            print(f"[失败] {idx}/{len(jobs)} {dirname} 生成失败（{type(exc).__name__}）", flush=True)
+            progress["errors"] = list(errors)
+            _write_progress(progress_path, progress)
     embedding = None
     if books:
+        print("[进度] 正在建索引", flush=True)
+        progress["phase"] = "indexing"
+        progress["current_book"] = None
+        _write_progress(progress_path, progress)
         save(lib / "规范清单.json", [old_catalog.get(s["记录ID前缀"], {**s, "本地已生成": False}) for s in catalog])
         shutil.copyfile(public / "替代对照表.json", lib / "替代对照表.json")
         before = clients.stats()
@@ -308,6 +399,10 @@ def run(inputs, out, only=None, verify_only=False, no_embed=False, public_dir=No
                             {"texts": embedding.get("embed_texts", 0), "total_tokens": embedding.get("embed_tokens", 0)} if i == 0 else {})
     out.mkdir(parents=True, exist_ok=True)
     paths = report.write(out, books, skipped + errors, embedding)
+    progress["phase"] = "failed" if errors else "done"
+    progress["reports"] = [p.name for p in paths]
+    progress["errors"] = list(errors)
+    _write_progress(progress_path, progress)
     for message in skipped + errors:
         print(message)
     for p in paths:

@@ -1,6 +1,6 @@
 // 接口调用：登录、问答（SSE 流式）、反馈、项目信息、规范清单。Cookie 由浏览器自动携带（同源）。
 import type {
-  AuthLoginResult, Health, LocalSettings, ConnectionResult, ChatResult, LibClause, LibDoc, LibInfo, Scope, DrawingAnnotations, DrawingPremise, DrawingQuota, DrawingRules, DrawingTask, DrawingTaskItem, FeedbackValue, Me, ProjectInfo, ProjectUpdate, Quota,
+  AuthLoginResult, Health, LocalSettings, ConnectionResult, RegBuildUploadResp, RegBuildStatus, ChatResult, LibClause, LibDoc, LibInfo, Scope, DrawingAnnotations, DrawingPremise, DrawingQuota, DrawingRules, DrawingTask, DrawingTaskItem, FeedbackValue, Me, ProjectInfo, ProjectUpdate, Quota,
   CanvasInfo, ConfirmBody, DrawingConfirm, DrawingLayout, Resolution, RevisionRow, RestoredTurn, SessionItem, StageKey, StandardInfo, InfoDiff, ProjectBody, ProjectDetail, SidebarData,
   MemoryImportPreview, MemoryImportResult, MemoryItem, MemoryScope, CommentAnchorIn, CommentThreadData, WallsInfo,
   CheckRule, RuleAffected, RuleBody, RuleConflict, RulePlace, RulePreview, RuleStatus,
@@ -43,6 +43,16 @@ export const getHealth = () => json<Health>('/api/health')
 export const getLocalSettings = () => json<LocalSettings>('/api/local/settings')
 export const saveLocalSettings = (values: Record<string, string>) => json<LocalSettings>('/api/local/settings', { ...post(values), method: 'PUT' })
 export const testLocalSettings = () => json<ConnectionResult>('/api/local/settings/test', { method: 'POST' })
+export function uploadRegBuildFiles(files: File[], batchId?: string) {
+  const f = new FormData()
+  if (batchId) f.append('batch_id', batchId)
+  for (const file of files) f.append('files', file, file.name)
+  return json<RegBuildUploadResp>('/api/local/regbuild/upload', { method: 'POST', body: f })
+}
+export const startRegBuild = (batchId?: string) =>
+  json<RegBuildStatus>('/api/local/regbuild/start', post(batchId ? { batch_id: batchId } : {}))
+export const getRegBuildStatus = () => json<RegBuildStatus>('/api/local/regbuild/status')
+export const cancelRegBuild = () => json<RegBuildStatus & { ok: boolean }>('/api/local/regbuild/cancel', { method: 'POST' })
 export const authLogin = (username: string, password: string) =>
   json<AuthLoginResult>('/api/auth/login', post({ username, password }))
 export const authRegister = (username: string, password: string) =>
