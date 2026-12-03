@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import re
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 LAUNCHER_ENV = "ZHUCHA_LAUNCHER"
 RELEASES_API_URL = "https://api.github.com/repos/barrywellsallen-max/ArchProof/releases/latest"
 RELEASES_PAGE_URL = "https://github.com/barrywellsallen-max/ArchProof/releases"
@@ -124,10 +124,10 @@ def update_instructions(runtime: str, app_mode: str) -> dict:
         }
     if runtime == "docker":
         return {
-            "command": "git pull\ndocker compose -f docker-compose.local.yml up -d --build",
+            "command": "docker compose -f docker-compose.local.yml pull\ndocker compose -f docker-compose.local.yml up -d",
             "steps": [
                 "在项目目录执行 git pull（或重新下载新版代码解压，保留原有 data/ 目录）",
-                "执行 docker compose -f docker-compose.local.yml up -d --build 重新构建并启动",
+                "执行 docker compose -f docker-compose.local.yml pull，再执行 docker compose -f docker-compose.local.yml up -d 启动",
                 "数据与规范库在 data/ 目录中不会丢失",
             ],
         }

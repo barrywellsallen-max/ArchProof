@@ -234,6 +234,17 @@ def _find_items_for_object(ctx, obj):
     codes = set(obj.get("rule_codes") or [])
     matched = []
     # 先看 model["rows"]（含批注编号 code / item_key）
+    r_unit_oids = set()
+    if oid and oid in ctx["room_idx"]:
+        r_rid_for_u = ctx["room_idx"][oid][2].get("id")
+        if r_rid_for_u:
+            for r_res in ctx["prev_res"].get("rules") or []:
+                if r_res.get("id") != "R10":
+                    continue
+                for it in r_res.get("items") or []:
+                    if it.get("status") in ("问题", "建议", "需核对") and r_rid_for_u in (it.get("rooms") or []):
+                        if it.get("object_id"):
+                            r_unit_oids.add(it["object_id"])
     row_by_oid = {}
     for row in ctx["model"]["rows"]:
         key = row["key"]
@@ -243,6 +254,7 @@ def _find_items_for_object(ctx, obj):
             row_oid == oid
             or row_oid in (f"r14-{oid}", f"r16-{oid}", f"r11-{oid}", f"r15-{oid}")
             or (row.get("code") in codes)
+            or (row["rule_id"] == "R10" and row_oid in r_unit_oids)
         )
         if mark_hit or obj_hit:
             matched.append({
@@ -416,6 +428,7 @@ def _resolve_waive_item(ctx, rid, raw_oid, anchor):
             it_oid in pref_cands
             or it.get("door_id") == oid
             or (r_rid and it.get("room_id") == r_rid)
+            or (rid == "R10" and r_rid and r_rid in (it.get("rooms") or []))
         ):
             cands.append(it)
     if len(cands) == 1:
@@ -801,12 +814,12 @@ def prepare_change(task_id, code, args, anchor=None):
                     lver, _oa, _oorig, _obase, target_info, _src_status = check_rules._lookup_waive_in_analysis(
                         ctx["t"], ctx["code"], ctx["rules"], rid, item_oid,
                     )
+                    cand = check_rules._build_waive_rule_candidate(
+                        ctx["t"], ctx["series_id"], ctx["project_id"], lver,
+                        target_info, rule_scope_for_sim, act.get("reason"),
+                    )
                 except check_rules.CheckRuleError as e:
                     raise ApplyChangeError(422, e.code, f"{e.message}；如只需跳过这一处请传 scope='single'")
-                cand = check_rules._build_waive_rule_candidate(
-                    ctx["t"], ctx["series_id"], ctx["project_id"], lver,
-                    target_info, rule_scope_for_sim, act.get("reason"),
-                )
             created_rule_cnt += 1
             plan_actions.append({
                 "orig_idx": orig_idx, "action": "waive", "scope": scope,
@@ -1045,7 +1058,7 @@ def _enrich_item_counts(act, ev, new_res, prev_res):
     scope = act["scope"]
     if scope != "similar":
         return 1
-    rid = act.get("rule_id")
+    rid = (act.get("rule_cand") or {}).get("rule_id") or act.get("rule_id")
     by_r = (ev.get("by_rule") or {}).get(rid) or {}
     return max(1, len(by_r.get("applied") or []))
 
@@ -1273,7 +1286,13 @@ def execute_prepared(
     new_fbs = []
     for a in actions:
         cnt = _enrich_item_counts(a, ev, res, ctx["prev_res"])
-        text = format_change_line(a["label"], a["before"], a["after"], a["scope"], cnt)
+        after_val = a["after"]
+        if a["action"] == "waive" and a.get("rule_id") == "R10":
+            r10_blk = next((r for r in (res.get("rules") or []) if r.get("id") == "R10"), None)
+            r10_it = next((x for x in (r10_blk or {}).get("items") or [] if x.get("object_id") == a["object_id"]), None)
+            if r10_it and r10_it.get("status"):
+                after_val = r10_it["status"]
+        text = format_change_line(a["label"], a["before"], after_val, a["scope"], cnt)
         items_out.append({
             "action": a["action"],
             "scope": a["scope"],
@@ -1281,7 +1300,7 @@ def execute_prepared(
             "rule_id": a.get("rule_id"),
             "label": a["label"],
             "before": a["before"],
-            "after": a["after"],
+            "after": after_val,
             "count": cnt,
             "text": text,
         })

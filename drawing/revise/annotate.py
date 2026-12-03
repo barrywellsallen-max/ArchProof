@@ -171,7 +171,7 @@ def attach_annotations(result):
             for j, (_, it, _) in enumerate(g):
                 code = base if len(g) == 1 else f"{base}-{j + 1}"
                 tpl = template(rid, it)
-                it["anno"] = {"code": code, "group": base, "line1": line_one(it), "line2": tpl, "line2_template": tpl, "line2_source": TEMPLATE_SOURCE}
+                it["anno"] = {**{k: it[k] for k in ("brief", "notes") if k in it}, "code": code, "group": base, "line1": line_one(it), "line2": tpl, "line2_template": tpl, "line2_source": TEMPLATE_SOURCE}
                 by_key.setdefault((rid, it.get("object_id"), it.get("item")), it)
     for iss in result.get("issues", []):
         for m in iss.get("members") or []:

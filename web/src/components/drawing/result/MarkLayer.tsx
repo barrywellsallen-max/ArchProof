@@ -1,3 +1,4 @@
+import { ConclusionNotes } from '../annoShared'
 // 审图批注层与批注浮窗内容（前端打磨 11/08 的 AnnoMap 搬到整套图画布上；阶段 3 任务 ③，画板 Ⓓ）。
 // 批注框、编号标签与合成批注按"每页一层"画：一层 = 一个 SVG，viewBox 是页面坐标，放在这一页世界坐标范围对应的屏幕矩形上，
 // 所以批注框是直线矩形（问题红 / 建议橙 / 需核对蓝）、标签字号按屏幕像素固定、避让与合成逐处细框都沿用原来的做法（labelLayout.ts）。
@@ -5,10 +6,9 @@
 import { useDeferredValue, useEffect, useMemo, type ReactNode } from 'react'
 import type { AnnotationMark, AnnotationMember, RecheckVerdict, RevisionRow } from '../../../types'
 import { IconX } from '../../Icons'
-import { ANNO_COLOR, FeedbackBox, GuessText, SUGGEST_COLOR, type SendFeedback } from '../annoShared'
+import { ActionIcon, ANNO_COLOR, FeedbackBox, FindingDetails, SUGGEST_COLOR, type SendFeedback } from '../annoShared'
 import { boxOf, layoutLabels, type PlacedLabel } from '../labelLayout'
 import { RecheckTag } from '../Recheck'
-import { VerdictTag } from '../Result'
 import type { PlacedPage } from './model'
 
 export const LABEL_PX = 11            // 编号标签的屏幕字号（像素），不随缩放变化
@@ -115,9 +115,20 @@ export function MarkLayer({ page, marks, selected, onPick, showSuggest, fresh, k
   )
 }
 
-/** 浮窗内容：档位、第一行（量值与限值、条文号）、第二行（通俗说明）、依据你确认 / 修改的注明、虚线建议（有则显示）、逐条反馈、复查结论（有则显示）。
+/** 多处的位置只组合既有对象、两侧与轴线字段，不从结论句子解析信息。 */
+function MemberPlace({ row, fallback }: { row?: RevisionRow; fallback: string }) {
+  if (!row) return <span>{fallback}</span>
+  const object = row.item || row.object
+  const rooms = row.place?.rooms ?? []
+  const showRooms = rooms.length > 0 && !(rooms.length === 1 && !('sep' in rooms[0]) && rooms[0].text === object)
+  const axis = row.place?.axis || (!row.place ? row.location : '')
+  return <span>{object}{showRooms && <> · {rooms.map((room, i) => 'sep' in room ? <span key={i}>{room.sep}</span> : <span key={i} className={room.guess ? 'pl-guess' : undefined}>{room.text}{room.guess && <small className="pl-guess-tag">推测</small>}</span>)}</>}{axis && <> · {axis}</>}</span>
+}
+
+/** 浮窗内容：通俗说明、原判定说明、依据、逐处位置及共用反馈入口。
  *  合成的批注（Q4）：标题为编号与"共 N 处"，列出每一处（编号 + 第一行），点一处高亮并定位，该处的反馈在列表下方。 */
-export function PopBody({ row, mark, member, label, note, readOnly, onSend, onClose, onPickMember, onShowInList, give }: {
+export function PopBody({ row, rows, mark, member, label, note, readOnly, onSend, onClose, onPickMember, onShowInList, give }: {
+  rows?: Map<string, RevisionRow>
   row?: RevisionRow; mark: AnnotationMark; member?: AnnotationMember; label?: RecheckVerdict
   /** "依据你确认的功能分区"等注明（取自这一项检查结论里的注明文字，不改写） */
   note?: string
@@ -130,22 +141,23 @@ export function PopBody({ row, mark, member, label, note, readOnly, onSend, onCl
   return (
     <>
       <div className="pop-head">
+        <span className={'tidy-dot ' + (mark.status === '问题' ? 'fail' : mark.status === '建议' ? 'warn' : 'check')} aria-label={mark.status} />
         <b className="rev-code" style={{ color: ANNO_COLOR[mark.status] }} data-testid="pop-code">{mark.code}</b>
         {merged && <span className="tag tag-neutral" data-testid="pop-count">共 {mark.count ?? mark.members!.length} 处</span>}
-        <VerdictTag v={mark.status} />
+        {onShowInList && <button className="btn btn-ghost btn-sm pop-list" aria-label="在问题清单中查看" title="在问题清单中查看" data-testid="pop-show-in-list" onClick={onShowInList}><ActionIcon kind="list" /></button>}
         {label && <RecheckTag v={label} testId="pop-recheck" />}
         <button className="btn btn-ghost btn-sm pop-close" aria-label="关闭" data-testid="pop-close" onClick={onClose}><IconX size={14} /></button>
       </div>
-      {!merged && <div className="rev-line1" data-testid="pop-line1"><GuessText parts={row?.line1_parts ?? mark.line1_parts} text={row?.line1 ?? mark.line1} /></div>}
-      <div className="rev-line2" data-testid="pop-line2">{row?.line2 ?? mark.line2}{row?.line2_source === 'AI' && <span className="tag tag-outline rev-src" data-testid="pop-ai" title="由 AI 生成，经代码校对数字与条文号">AI 说明</span>}</div>
+      <div className="rev-line2" data-testid="pop-line2">{row?.brief || member?.brief || mark.brief || row?.line2 || row?.finding || mark.line2}{!row?.brief && row?.line2_source === 'AI' && <span className="tag tag-outline rev-src" data-testid="pop-ai" title="由 AI 生成，经代码校对数字与条文号">AI 说明</span>}</div>
+      <ConclusionNotes row={row || mark} />
       {note && <div className="small pop-basis-user" data-testid="pop-basis-user">{note}</div>}
-      {row?.basis && !merged && <div className="small muted" data-testid="pop-basis">{row.basis}</div>}
+      {row?.basis && <details className="small muted" data-testid="pop-basis"><summary>依据：{row.basis}</summary><div className="rev-clause">{row.clause_text || '条文原文暂不可用'}</div></details>}
       {merged && (
         <ul className="pop-members" data-testid="pop-members">
           {mark.members!.map(x => (
             <li key={x.code}>
               <button className={'pop-member' + (x === member ? ' on' : '')} data-testid="pop-member" data-code={x.code} aria-pressed={x === member} onClick={() => onPickMember(x.code)}>
-                <b className="rev-code">{x.code}</b><GuessText parts={x.line1_parts} text={x.line1} />
+                <b className="rev-code">{x.code}</b><MemberPlace row={rows?.get(x.code)} fallback={x.line1} />
               </button>
             </li>
           ))}
@@ -153,8 +165,8 @@ export function PopBody({ row, mark, member, label, note, readOnly, onSend, onCl
       )}
       {row?.has_suggestion && (!merged || member) && <div className="small pop-suggest" data-testid="pop-suggestion"><span style={{ color: SUGGEST_COLOR }}>- - 虚线建议</span>　{row.suggestion}</div>}
       {give}
-      {row && (!merged || member) && <FeedbackBox row={row} readOnly={readOnly} onSend={onSend} compact />}
-      {onShowInList && <div className="pop-foot"><button className="btn btn-ghost btn-sm" data-testid="pop-show-in-list" onClick={onShowInList}>在清单中查看 ›</button></div>}
+      {row && merged && !member && <FindingDetails row={row} compact />}
+      {row && !give && (!merged || member) && <FeedbackBox row={row} readOnly={readOnly} onSend={onSend} compact />}
     </>
   )
 }

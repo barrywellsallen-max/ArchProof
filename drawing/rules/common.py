@@ -43,9 +43,16 @@ def clause(code, cid):
     return {"standard_code": code, "clause_id": cid}
 
 
-def item(name, status, finding, cl=None, location=None, **extra):
+def item(name, status, finding, cl=None, location=None, *, brief=None, notes=None, **extra):
     d = {"item": name, "status": status, "finding": finding, "clause": cl, "location": location or {}}
+    if brief is not None and status in (FAIL, UNKNOWN, SUGGEST):
+        d.update(brief=brief, notes=list(dict.fromkeys(notes or [])))
     d.update(extra)
+    if brief is not None and status in (FAIL, UNKNOWN, SUGGEST):
+        basis = extra.get("user_basis") or ""
+        if basis and "边界" not in basis:
+            d["notes"].append("按核对口径" if extra.get("check_rule_id") or basis == "核对口径" else "依据你的确认")
+        d["notes"] = list(dict.fromkeys(d["notes"]))[:4]
     return d
 
 
@@ -62,10 +69,10 @@ def combine_candidates(verdicts):
     return vs.pop() if len(vs) == 1 else UNKNOWN
 
 
-def rule_result(rid, name, items, notes=None, empty_finding="未读到可检查的对象"):
+def rule_result(rid, name, items, notes=None, empty_finding="未读到可检查的对象", empty_brief="未读到可检查的对象"):
     counted = [i for i in items if i["status"] in COUNTED]
     if not counted:
-        items = items + [item("整体", UNKNOWN, empty_finding)]
+        items = items + [item("整体", UNKNOWN, empty_finding, brief=empty_brief)]
         counted = items[-1:]
     st = worst(i["status"] for i in counted)
     order = {FAIL: 0, UNKNOWN: 1, SUGGEST: 2, PASS: 3, NOT_INCLUDED: 4, NOT_CHECKED: 5}

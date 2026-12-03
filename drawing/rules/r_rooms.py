@@ -17,6 +17,7 @@ from pathlib import Path
 
 from shapely.geometry import Polygon
 
+from drawing.rules.brief import area_brief, room_notes
 from drawing.plan.ai.categories import category_of
 from drawing.rules.common import FAIL, PASS, SUGGEST, UNKNOWN, clause, item, rule_result, worst
 
@@ -631,7 +632,7 @@ def _r8_eval(r, info, units):
 def run_r8(a, premise):
     ok, why = plan_state(a)
     if not ok:
-        return rule_result("R8", "房间使用面积", [item("整体", UNKNOWN, f"平面模型不可用，无法量取房间面积：{why}")])
+        return rule_result("R8", "房间使用面积", [item("整体", UNKNOWN, f"平面模型不可用，无法量取房间面积：{why}", brief='平面模型不可用，量不出房间面积', notes=[])])
     uobj = (a.get("user") or {}).get("objects") or {}
     uconfirm = (a.get("user") or {}).get("confirm") or {}
     uc_rooms = uconfirm.get("rooms") or {}
@@ -659,6 +660,7 @@ def run_r8(a, premise):
                 if res is None:
                     continue
                 st, cl, finding = res
+                original_status = st
                 comb, desc = over_candidates(info["cands"], lambda c: (_r8_eval(r, {**base, "cat": c}, units) or (None,))[0] if c in R8_CATS else None)
                 st, finding = ai_only_finding(st, finding, comb, desc, info)
                 gmin = config()["guessed_min_m2"]
@@ -671,6 +673,7 @@ def run_r8(a, premise):
                 if res is None:
                     continue
                 st, cl, finding = res
+                original_status = st
                 gmin = config()["guessed_min_m2"]
                 if info["conf"] == MID and st == PASS and r["area_m2"] < gmin:
                     # V0.2.1 决定 2：类别为推测时，只有面积 ≥ 5 m²（三类强制限值中最严的一个）才判未发现问题
@@ -698,13 +701,13 @@ def run_r8(a, premise):
             items.append(item(f"{name}（{r['id']}）{r['area_m2']:.2f} m²", st, finding, cl, _location(v, r), object_id=r["object_id"],
                               category=info["cat"], area_m2=r["area_m2"], confidence=info["conf"], room_id=r["id"],
                               user_provided=up, **({"user_basis": ubasis} if ubasis else {}), **extra_rule,
-                              fixtures=sorted(info["fixtures"]) if info["cat"] == "卫生间" else None, **ai_fields(info)))
+                              fixtures=sorted(info["fixtures"]) if info["cat"] == "卫生间" else None, **ai_fields(info), brief=area_brief(r, info, units, st)[0], notes=area_brief(r, info, units, st)[1] + room_notes(info, original_status)))
     if low:
         items.append(item("类别不确定的房间", UNKNOWN, f"{len(low)} 间房间类别不确定，未检查：" + "；".join(low[:6]) + ("等" if len(low) > 6 else ""),
-                          None, {}, object_id="R8-uncertain", count=len(low)))
+                          None, {}, object_id="R8-uncertain", count=len(low), brief=f'{len(low)} 间房间类别不确定，未检查', notes=[]))
     t = config()["tolerance"]
     notes.append(f"面积为平面模型的房间轮廓面积（墙线内围合，外墙窄条计入，单列的飘窗不计）；误差带 ±max({t['abs_m2']:g} m², {t['rel']:.0%})")
-    return rule_result("R8", "房间使用面积", items, notes, empty_finding="平面模型中没有可检查的卧室、起居室、厨房、卫生间")
+    return rule_result("R8", "房间使用面积", items, notes, empty_finding="平面模型中没有可检查的卧室、起居室、厨房、卫生间", empty_brief='未识别出可检查的对象')
 
 
 # ---------------------------------------------------------------- R11
@@ -789,8 +792,9 @@ def walled_corridor(door, room, room_id, cabinets=()):
     return round(max(w), 2)
 
 
-def _r11_pair(d, bi, oi, ro, rb, other, v, cfg):
+def _r11_pair(d, bi, oi, ro, rb, other, v, cfg, presentation=None):
     """一樘卫生间门按两侧房间的类别做 R11 → (档位, 说明, 条文)。不含可信度封顶。"""
+    brief = "卫生间门位置待核"
     ocats = {CATEGORY[c] for c in (ro.get("categories") or []) if c in CATEGORY} if oi["combined"] else {oi["cat"]}
     toilet = "便器" in bi["fixtures"]
     near = nearest_name(ro, d) if oi["combined"] else None
@@ -805,7 +809,9 @@ def _r11_pair(d, bi, oi, ro, rb, other, v, cfg):
     else:
         where = ""
     if "厨房" in ocats:
+        brief = "卫生间门直接开在厨房内"
         if oi["combined"]:
+            brief = "门开向含厨房的开敞空间"
             st, f, cl = UNKNOWN, (f"门开向含厨房的开敞空间（{'/'.join(ro['names'])}），门最靠近“{near}”，"
                                   f"可能不在厨房一侧，请核对"), C_BATH
         elif toilet:
@@ -814,28 +820,34 @@ def _r11_pair(d, bi, oi, ro, rb, other, v, cfg):
             st, f, cl = UNKNOWN, f"卫生间的门直接开在厨房内{where}，未识别到便器，请核对卫生间是否布置便器", C_BATH
     elif "起居室" in ocats:
         if oi["combined"]:
+            brief = "门开向含起居室的开敞空间"
             st, f, cl = UNKNOWN, (f"门开向含起居室（厅）的开敞空间（{'/'.join(ro['names'])}），门最靠近“{near}”，"
                                   f"可能经玄关、过道进入，请核对是否直接开向起居室（厅）"), C_BATH_DOOR_R
         else:
             cw = corridor_width(d, ro, other)
             lim = cfg["r11_corridor"]["max_width_m"]
             if cw is not None and min(cw) <= lim + 0.005:      # V0.2.1 决定 10：门开在起居室中的过道式区域（不大于 1.5 m，含等于）
+                brief = "门开在起居室过道区"
                 st, f, cl = UNKNOWN, (f"门开在起居室中的过道式区域（门外进深 {cw[0]:.2f} m、沿门洞方向净宽 {cw[1]:.2f} m，"
                                       f"不大于 {lim:g} m）{where}，请核对是否直接开向起居室（厅）"), C_BATH_DOOR_R
             elif (wc := walled_corridor(d, ro, other, v.get("cabinets") or [])) is not None:      # V0.2.3：两侧有界的过道（D4 次卫门净宽 1.1–1.8 m）
+                brief = "门经过道进入"
                 st, f, cl = UNKNOWN, (f"门开在两侧有墙或柜体的过道内（净宽约 {wc:.2f} m）{where}，"
                                       f"经过道进入，请核对是否直接开向起居室（厅）"), C_BATH_DOOR_R
             else:
+                brief = "卫生间门直接开向起居室"
                 st, f, cl = SUGGEST, f"无前室的卫生间的门直接开向起居室（厅）{where}", C_BATH_DOOR_R
     else:
         st, f, cl = PASS, f"门开向{ro.get('name') or oi.get('plan_cat') or oi['cat'] or '其他房间'}，不是厨房或起居室（厅）", C_BATH_DOOR_R
+    if presentation is not None:
+        presentation["brief"] = brief
     return st, f, cl
 
 
 def run_r11(a, premise):
     ok, why = plan_state(a)
     if not ok:
-        return rule_result("R11", "卫生间门的位置", [item("整体", UNKNOWN, f"平面模型不可用，无法确定门两侧的房间：{why}")])
+        return rule_result("R11", "卫生间门的位置", [item("整体", UNKNOWN, f"平面模型不可用，无法确定门两侧的房间：{why}", brief='平面模型不可用，门两侧房间不明', notes=[])])
     uobj = (a.get("user") or {}).get("objects") or {}
     uconfirm = (a.get("user") or {}).get("confirm") or {}
     uc_rooms = uconfirm.get("rooms") or {}
@@ -896,7 +908,10 @@ def run_r11(a, premise):
                 continue
             bi, ro, rb = infos[b], rooms[other], rooms[b]
             sides = f"{rb.get('name') or bi['cat']} ↔ {ro.get('name') or oi.get('plan_cat') or oi['cat']}"
-            st, f, cl = _r11_pair(d_eff, bi, oi, ro, rb, other, v, cfg)
+            presentation = {}
+            st, f, cl = _r11_pair(d_eff, bi, oi, ro, rb, other, v, cfg, presentation)
+            brief = presentation["brief"]
+            original_status = st
             ai_side = [x for x in (bi, oi) if x.get("ai_only")]
             if ai_side:
                 # V0.4.1：门一侧或两侧房间只有 AI 判断，按两侧可能类别的组合分别判断
@@ -989,12 +1004,12 @@ def run_r11(a, premise):
             loc.update(x=d["x"], y=d["y"])
             items.append(item(f"卫生间门（{sides}）", st, f, cl, loc, object_id=f"r11-{d['id']}", door_id=d["id"],
                               rooms=[b, other], confidence=conf, user_provided=up,
-                              **({"user_basis": ubasis} if ubasis else {}), **extra_rule, **ai_fields(bi, oi)))
+                              **({"user_basis": ubasis} if ubasis else {}), **extra_rule, **ai_fields(bi, oi), brief=brief, notes=room_notes(info, original_status) + room_notes(bi) + room_notes(oi)))
     if skipped:
         items.append(item("另一侧未识别的卫生间门", UNKNOWN, f"{len(skipped)} 樘卫生间门的另一侧未识别或类别不确定，未检查："
-                          + "；".join(skipped[:6]) + ("等" if len(skipped) > 6 else ""), None, {}, object_id="R11-uncertain", count=len(skipped)))
+                          + "；".join(skipped[:6]) + ("等" if len(skipped) > 6 else ""), None, {}, object_id="R11-uncertain", count=len(skipped), brief=f'{len(skipped)} 樘卫生间门另一侧不明', notes=[]))
     return rule_result("R11", "卫生间门的位置", items, ["门两侧房间取自平面模型；经过道、前室、卧室进入卫生间的不算开向起居室（厅）或厨房"],
-                       empty_finding="平面模型中没有识别出卫生间的门")
+                       empty_finding="平面模型中没有识别出卫生间的门", empty_brief='未识别出可检查的对象')
 
 
 # ---------------------------------------------------------------- 图纸概况（不判定）

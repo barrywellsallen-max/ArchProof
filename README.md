@@ -23,15 +23,18 @@
 
 | 方式（点击下载） | 要先安装 | 读图工具 [LibreDWG](https://github.com/LibreDWG/libredwg) |
 |---|---|---|
-| [Docker（推荐）](https://github.com/barrywellsallen-max/ArchProof/archive/refs/heads/main.zip) | [Docker](https://docs.docker.com/get-docker/)（Windows、macOS 装 [Docker Desktop](https://www.docker.com/products/docker-desktop/)） | 已内置，构建镜像时自动编译 |
-| [Windows 发布包 0.1.0](https://github.com/barrywellsallen-max/ArchProof/releases/download/v0.1.0/archproof-local-0.1.0-win64.zip) | [Python 3.12](https://www.python.org/downloads/) | 已内置 |
+| [Docker（推荐）](https://github.com/barrywellsallen-max/ArchProof/archive/refs/heads/main.zip) | [Docker](https://docs.docker.com/get-docker/)（Windows、macOS 装 [Docker Desktop](https://www.docker.com/products/docker-desktop/)） | 已内置（镜像里已带） |
+| [Windows 发布包 0.1.1](https://github.com/barrywellsallen-max/ArchProof/releases/download/v0.1.1/archproof-local-0.1.1-win64.zip) | [Python 3.12](https://www.python.org/downloads/) | 已内置 |
 | [从源码运行](https://github.com/barrywellsallen-max/ArchProof/archive/refs/heads/main.zip) | [Python 3.12](https://www.python.org/downloads/)、[Node.js](https://nodejs.org/zh-cn/download) 20.19 以上 | 需自行安装 [0.13.3](https://github.com/LibreDWG/libredwg/releases/tag/0.13.3) |
 
 **Docker**：点上表下载代码并解压，在解压后的目录里运行下面的命令，再用浏览器打开 http://127.0.0.1:8080 ，在“设置”页填写 API Key。
 
 ```bash
-docker compose -f docker-compose.local.yml up -d --build
+docker compose -f docker-compose.local.yml pull
+docker compose -f docker-compose.local.yml up -d
 ```
+
+第一条命令下载现成镜像（在 GitHub 镜像仓库，国内网络可能较慢）；以后在“设置”页点“检查更新”即可一键更新。想从源码自己构建，把第二条换成 `docker compose -f docker-compose.local.yml up -d --build`（自己构建的镜像不支持一键更新）。
 
 **Windows 发布包**：点上表下载，解压后双击 `一键启动.bat`；历史版本见 [Releases](https://github.com/barrywellsallen-max/ArchProof/releases)。
 

@@ -50,15 +50,15 @@ def run_r2(a, premise):
         cl = C_BALCONY if "阳台" in r["text"] else C_OUTER
         quote = f"「{r['text'][:80]}」"
         if r.get("atlas") and not hs:
-            items.append(item("说明语句", UNKNOWN, f"写明详见图集，图中未写高度：{quote}", cl, r["location"], object_id=r["object_id"]))
+            items.append(item("说明语句", UNKNOWN, f"写明详见图集，图中未写高度：{quote}", cl, r["location"], object_id=r["object_id"], brief='未读到临空栏杆高度说明', notes=[]))
         elif not hs:
-            items.append(item("说明语句", UNKNOWN, f"未写栏杆高度：{quote}", cl, r["location"], object_id=r["object_id"]))
+            items.append(item("说明语句", UNKNOWN, f"未写栏杆高度：{quote}", cl, r["location"], object_id=r["object_id"], brief='未读到临空栏杆高度说明', notes=[]))
         elif min(hs) < 1.2:
-            items.append(item("说明语句", FAIL, f"栏杆高度 {min(hs):.2f} m，低于 1.20 m：{quote}", cl, r["location"], object_id=r["object_id"]))
+            items.append(item("说明语句", FAIL, f"栏杆高度 {min(hs):.2f} m，低于 1.20 m：{quote}", cl, r["location"], object_id=r["object_id"], brief=f'栏杆高 {min(hs):g} m，低于 1.20 m', notes=[]))
         else:
-            items.append(item("说明语句", PASS, f"栏杆高度 {min(hs):.2f} m：{quote}", cl, r["location"], object_id=r["object_id"]))
+            items.append(item("说明语句", PASS, f"栏杆高度 {min(hs):.2f} m：{quote}", cl, r["location"], object_id=r["object_id"], brief=f'栏杆高 {min(hs):g} m', notes=[]))
     return rule_result("R2", "阳台与临空栏杆高度", items,
-                       empty_finding="未读到阳台、外廊、上人屋面等临空栏杆高度的说明（护窗栏杆、落地窗栏杆不属本条）")
+                       empty_finding="未读到阳台、外廊、上人屋面等临空栏杆高度的说明（护窗栏杆、落地窗栏杆不属本条）", empty_brief='未读到临空栏杆高度说明')
 
 
 def _limits(kind):
@@ -81,7 +81,7 @@ def run_r3(a, premise):
             what = "楼梯扶手高度" if idx == 0 else "楼梯水平段栏杆高度"
             atlas = any(r.get("atlas") for r in stmts)
             items.append(item(label, UNKNOWN, f"未读到{what}" + ("（说明写明详见图集）" if atlas else ""),
-                              C_PUB_STAIR if kinds[0] == "公共" else C_PRI_STAIR))
+                              C_PUB_STAIR if kinds[0] == "公共" else C_PRI_STAIR, brief='未读到扶手高度' if idx == 0 else '未读到水平段栏杆高度', notes=['说明写详见图集'] if atlas else []))
             return
         for v, r in sorted(vals, key=lambda x: x[0]):
             res = []
@@ -92,18 +92,18 @@ def run_r3(a, premise):
             if len(res) == 1:
                 k, st, lim, cl = res[0]
                 items.append(item(label, st, f"{'公共' if k == '公共' else '套内'}楼梯，{v:.2f} m{'，低于' if st == FAIL else '，不低于'} {lim:.2f} m：{quote}", cl,
-                                  r["location"], object_id=r["object_id"]))
+                                  r["location"], object_id=r["object_id"], brief=f'栏杆高 {v:g} m，低于 {lim:g} m', notes=[]))
                 continue
             sts = {k: st for k, st, _, _ in res}
             lims = {k: lim for k, _, lim, _ in res}
             if all(x == PASS for x in sts.values()):
                 items.append(item(label, PASS, f"楼梯类型不确定：{v:.2f} m 同时满足公共楼梯（{lims['公共']:.2f} m）与套内楼梯（{lims['套内']:.2f} m）限值：{quote}",
-                                  res[0][3], r["location"], object_id=r["object_id"]))
+                                  res[0][3], r["location"], object_id=r["object_id"], brief='栏杆高度满足两套限值', notes=[]))
             elif all(x == FAIL for x in sts.values()):
-                items.append(item(label, FAIL, f"楼梯类型不确定：{v:.2f} m 低于两套限值：{quote}", C_PRI_STAIR, r["location"], object_id=r["object_id"]))
+                items.append(item(label, FAIL, f"楼梯类型不确定：{v:.2f} m 低于两套限值：{quote}", C_PRI_STAIR, r["location"], object_id=r["object_id"], brief='栏杆高度低于两套限值', notes=[]))
             else:
                 items.append(item(label, UNKNOWN, f"楼梯类型不确定：{v:.2f} m 介于公共楼梯（{lims['公共']:.2f} m）与套内楼梯（{lims['套内']:.2f} m）限值之间：{quote}",
-                                  res[0][3], r["location"], object_id=r["object_id"]))
+                                  res[0][3], r["location"], object_id=r["object_id"], brief='楼梯类型不确定，栏杆高度待核', notes=[]))
     judge("扶手高度" if kinds != ["套内"] else "梯段临空一侧栏杆高度", hand, 0)
     judge("水平段栏杆高度", horiz, 1)
     return rule_result("R3", "楼梯扶手与栏杆高度", items)

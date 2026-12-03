@@ -47,16 +47,25 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), M
 const POP_GAP = 8
 
 /** 批注浮窗：默认在批注框右侧、上沿对齐；右边放不下换到左边，下边放不下改为向上；不超出画布；按住空白处可拖动 */
-function AnnoPop({ anchor, size, code, label, children, bottomPad = 0 }: {
+function AnnoPop({ anchor, size, code, label, children, bottomPad = 0, tidy = false }: {
   anchor: { l: number; r: number; t: number; b: number }; size: { w: number; h: number }; code: string; label: string; children: ReactNode
   /** 底部留出的高度（px）：带操作按钮的浮窗（给出核对口径）不被底部工具栏盖住 */
   bottomPad?: number
+  tidy?: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [auto, setAuto] = useState<{ left: number; top: number; h: string; v: string } | null>(null)
   const [manual, setManual] = useState<{ left: number; top: number } | null>(null)
+  const [, remeasure] = useState(0)
   const drag = useRef<{ id: number; sx: number; sy: number; ol: number; ot: number } | null>(null)
   useEffect(() => { setManual(null) }, [code])
+  useLayoutEffect(() => {
+    if (!tidy || !ref.current) return
+    // 子组件展开询问、备注或详细说明时，父浮窗也要按实际高度重新避让工具栏。
+    const observer = new ResizeObserver(() => remeasure(n => n + 1))
+    observer.observe(ref.current)
+    return () => observer.disconnect()
+  }, [tidy])
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -77,7 +86,7 @@ function AnnoPop({ anchor, size, code, label, children, bottomPad = 0 }: {
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return
     const t = e.target as HTMLElement
-    if (t.closest('button, select, input, textarea, a, label')) return
+    if (t.closest('button, select, input, textarea, a, label, summary')) return
     const el = ref.current
     if (!el) return
     e.preventDefault()
@@ -95,7 +104,7 @@ function AnnoPop({ anchor, size, code, label, children, bottomPad = 0 }: {
   }
   const pos = manual ?? auto
   return (
-    <div ref={ref} className="anno-pop rs-pop" role="dialog" aria-label={label} title="按住卡片空白处可拖动" data-nopan="1" data-testid="anno-pop" data-code={code}
+    <div ref={ref} className={'anno-pop rs-pop' + (tidy ? ' tidy-pop' : '')} role="dialog" aria-label={label} title="按住卡片空白处可拖动" data-nopan="1" data-testid="anno-pop" data-code={code}
       data-h={auto?.h} data-v={auto?.v} data-dragged={manual ? '1' : undefined}
       style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}
       onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
@@ -359,8 +368,8 @@ export const ResultCanvas = forwardRef<ResultCanvasHandle, Props>(function Resul
     const label = row ? rowLabel(p.labels, row) : undefined
     const give = !mark.members?.length || member ? p.giveFor?.(row, member) : undefined
     return (
-      <AnnoPop anchor={{ l, r, t, b: bt }} size={api.size} code={member?.code ?? mark.code} label={`批注 ${mark.label ?? mark.code}`} bottomPad={give ? 72 : 0}>
-        <PopBody row={row} mark={mark} member={member} label={label} note={p.noteOf(row)} readOnly={p.readOnly} onSend={p.onSend} onClose={() => p.onSelect('')} onPickMember={pickMember}
+      <AnnoPop tidy anchor={{ l, r, t, b: bt }} size={api.size} code={member?.code ?? mark.code} label={`批注 ${mark.label ?? mark.code}`} bottomPad={row ? 72 : 0}>
+        <PopBody row={row} rows={rowByCode} mark={mark} member={member} label={label} note={p.noteOf(row)} readOnly={p.readOnly} onSend={p.onSend} onClose={() => p.onSelect('')} onPickMember={pickMember}
           onShowInList={p.onShowInList ? () => p.onShowInList!(member?.code ?? (mark.members ? mark.members[0].code : mark.code)) : undefined}
           give={give} />
       </AnnoPop>

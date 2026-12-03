@@ -93,7 +93,7 @@ def run_r1(a, premise):
     ub = user_building(a)
     notes = []
     if premise.project == "改造":
-        return rule_result("R1", "层高", [item("整体", UNKNOWN, "R1 依据的条文只针对新建住宅（前提选择了改造）", C_R1)])
+        return rule_result("R1", "层高", [item("整体", UNKNOWN, "R1 依据的条文只针对新建住宅（前提选择了改造）", C_R1, brief='改造住宅，层高规则不适用', notes=[])])
     floors = merged_floors(lv, ub)
     eh = {h["floor"]: (h["height_m"], False) for h in lv.get("storey_heights_by_elev", []) if h["floor"] >= 1}
     if ub.get("floor_elevs"):            # 用户改了楼面标高：受影响的相邻楼层层高重算
@@ -113,7 +113,7 @@ def run_r1(a, premise):
         notes.append(why)
         n = max([f for f in list(floors) + list(eh) + list(th) if f >= 1], default=0)
         if n:
-            items.append(item("层数", UNKNOWN, why + "；以下按读到的楼层逐层检查", C_R1, object_id="building-storeys"))
+            items.append(item("层数", UNKNOWN, why + "；以下按读到的楼层逐层检查", C_R1, object_id="building-storeys", brief='读不到层数', notes=[]))
     for f in range(1, n + 1):
         loc = {"floors": [f], "text": f"{f} 层"}
         oid = f"floor-{f}"
@@ -122,39 +122,39 @@ def run_r1(a, premise):
         if user:          # 用户提供的层高 / 标高：以修正值为准，不再与图上文字比对
             st = FAIL if e < 3.0 else PASS
             items.append(item(f"{f} 层", st, f"层高 {e:.2f} m（{USER_NOTE}）" + ("，低于 3.00 m" if st == FAIL else ""), C_R1, loc,
-                              object_id=oid, user_provided=True))
+                              object_id=oid, user_provided=True, brief=f'层高 {e:.2f} m'+('，低于 3.00 m' if st == FAIL else ''), notes=[]))
             continue
         if f in conflicts:
-            items.append(item(f"{f} 层", UNKNOWN, "该层楼面标高在不同来源中不一致，层高无法确定", C_R1, loc, object_id=oid))
+            items.append(item(f"{f} 层", UNKNOWN, "该层楼面标高在不同来源中不一致，层高无法确定", C_R1, loc, object_id=oid, brief='各处楼面标高不一致', notes=[]))
             continue
         if e is not None and t and any(abs(x - e) > 0.01 for x in t):
             items.append(item(f"{f} 层", UNKNOWN, f"文字层高 {'、'.join(f'{x:.2f}' for x in sorted(t))} m 与标高差 {e:.2f} m 不一致", C_R1, loc,
-                              object_id=oid))
+                              object_id=oid, brief='文字层高与标高差不一致', notes=[]))
             continue
         if e is None and len(t) > 1:
-            items.append(item(f"{f} 层", UNKNOWN, f"说明中该层有多个层高：{'、'.join(f'{x:.2f}' for x in sorted(t))} m", C_R1, loc, object_id=oid))
+            items.append(item(f"{f} 层", UNKNOWN, f"说明中该层有多个层高：{'、'.join(f'{x:.2f}' for x in sorted(t))} m", C_R1, loc, object_id=oid, brief='同层有多个层高', notes=[]))
             continue
         if e is None and len(t) == 1:
             why_t = _text_unconfirmed(lv, floors, f, next(iter(t)), roof)
             if why_t:
-                items.append(item(f"{f} 层", UNKNOWN, why_t, C_R1, loc, object_id=oid))
+                items.append(item(f"{f} 层", UNKNOWN, why_t, C_R1, loc, object_id=oid, brief='文字层高与图中标高不能互证', notes=[]))
                 continue
         v = e if e is not None else (next(iter(t)) if t else None)
         src = "标高差" if e is not None else "层高文字"
         if e is not None and t:
             src = "标高差，与层高文字一致"
         if v is None:
-            items.append(item(f"{f} 层", UNKNOWN, "读不到该层层高（缺楼面标高或层高文字）", C_R1, loc, object_id=oid))
+            items.append(item(f"{f} 层", UNKNOWN, "读不到该层层高（缺楼面标高或层高文字）", C_R1, loc, object_id=oid, brief='读不到该层层高', notes=[]))
         elif v < 3.0:
-            items.append(item(f"{f} 层", FAIL, f"层高 {v:.2f} m（{src}），低于 3.00 m", C_R1, loc, object_id=oid))
+            items.append(item(f"{f} 层", FAIL, f"层高 {v:.2f} m（{src}），低于 3.00 m", C_R1, loc, object_id=oid, brief=f'层高 {v:.2f} m，低于 3.00 m', notes=['按标高差' if e is not None else '按层高文字']))
         else:
-            items.append(item(f"{f} 层", PASS, f"层高 {v:.2f} m（{src}）", C_R1, loc, object_id=oid))
+            items.append(item(f"{f} 层", PASS, f"层高 {v:.2f} m（{src}）", C_R1, loc, object_id=oid, brief=f'层高 {v:.2f} m', notes=[]))
     for v, txt, loc in loose:
         if v < 3.0:
-            items.append(item("说明中的层高", FAIL, f"说明写层高 {v:.2f} m（未写明楼层），低于 3.00 m：「{txt[:40]}」", C_R1, loc))
+            items.append(item("说明中的层高", FAIL, f"说明写层高 {v:.2f} m（未写明楼层），低于 3.00 m：「{txt[:40]}」", C_R1, loc, brief=f'层高 {v:.2f} m，低于 3.00 m', notes=['按层高文字']))
     if ub.get("storeys"):
         notes.append(f"地上层数 {ub['storeys']} 层（{USER_NOTE}）")
-    return rule_result("R1", "层高", items, notes, empty_finding="读不到楼层与层高")
+    return rule_result("R1", "层高", items, notes, empty_finding="读不到楼层与层高", empty_brief='读不到楼层与层高')
 
 
 # ---------------- R7 ----------------
@@ -251,12 +251,12 @@ def _public_r7(a):
 
 def run_r7(a, premise):
     if premise.project == "改造":
-        return rule_result("R7", "电梯设置", [item("整体", UNKNOWN, "R7 依据的条文只针对新建住宅（前提选择了改造）", C_R7)])
+        return rule_result("R7", "电梯设置", [item("整体", UNKNOWN, "R7 依据的条文只针对新建住宅（前提选择了改造）", C_R7, brief='改造住宅，电梯规则不适用', notes=[])])
     private = (PASS, "独栋、联排、双拼（套内楼梯）的最高入户层为首层，不需设置电梯", {})
     # 10/22 产品确认：规则文档 R7 的需核对条件优先——层数文字与图纸矛盾时先判需核对，再套用"套内楼梯最高入户层为首层"
     n, why = top_floor(a.get("levels", {}), user_building(a))
     if n is None and why.startswith(CONTRADICTION):
-        return rule_result("R7", "电梯设置", [item("电梯设置", UNKNOWN, f"层数文字与图纸矛盾：{why}", C_R7, object_id="building-elevator")])
+        return rule_result("R7", "电梯设置", [item("电梯设置", UNKNOWN, f"层数文字与图纸矛盾：{why}", C_R7, object_id="building-elevator", brief='层数文字与图纸矛盾', notes=[])])
     if premise.stair_type == "套内":
         st, f, loc = private
     else:
@@ -268,4 +268,4 @@ def run_r7(a, premise):
                 f = "楼梯类型不确定：按公共楼梯与套内楼梯均满足——" + f
             st = combine_candidates([st, PASS]) if st != UNKNOWN else UNKNOWN
     return rule_result("R7", "电梯设置", [item("电梯设置", st, f, C_R7, loc, object_id="building-elevator",
-                                             user_provided=USER_NOTE in f)])
+                                             user_provided=USER_NOTE in f, brief='达到设置条件，未读到电梯' if st == FAIL else ('读不到层数' if n is None else '无法确定是否须设电梯'), notes=[])])

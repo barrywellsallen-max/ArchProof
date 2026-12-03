@@ -84,20 +84,20 @@ def run_r5(a, premise):
         loc = d.get("location", {})
         name = f"踏步标注 {d['raw']}"
         if d.get("service"):
-            items.append(item(name, NOT_INCLUDED, f"检修楼梯（{d['service']}），未纳入检查", None, loc, object_id=d["object_id"]))
+            items.append(item(name, NOT_INCLUDED, f"检修楼梯（{d['service']}），未纳入检查", None, loc, object_id=d["object_id"], brief='检修楼梯，未纳入检查', notes=[]))
             continue
         if not d.get("usable_view"):
             continue
         s = stairs[d["stair"]] if d.get("stair") is not None else None
         if s is not None and s.get("service"):
-            items.append(item(name, NOT_INCLUDED, f"检修楼梯（{s['service']}），未纳入检查", None, loc, object_id=d["object_id"]))
+            items.append(item(name, NOT_INCLUDED, f"检修楼梯（{s['service']}），未纳入检查", None, loc, object_id=d["object_id"], brief='检修楼梯，未纳入检查', notes=[]))
             continue
         stt = (s or {}).get("_type") or premise.stair_type
         if s is not None and s.get("fan_or_spiral"):
-            items.append(item(name, UNKNOWN, "所属楼梯有扇形或螺旋踏步（STAIR 图层有半径 ≥ 0.5 m 的弧线）", C_PUB_STEP, loc, object_id=d["object_id"]))
+            items.append(item(name, UNKNOWN, "所属楼梯有扇形或螺旋踏步（STAIR 图层有半径 ≥ 0.5 m 的弧线）", C_PUB_STEP, loc, object_id=d["object_id"], brief='有扇形或螺旋踏步', notes=[]))
             continue
         if d["role"] == "区分不了":
-            items.append(item(name, UNKNOWN, f"区分不了踏步宽与踢面高：{d['role_reason']}", C_PUB_STEP, loc, object_id=d["object_id"]))
+            items.append(item(name, UNKNOWN, f"区分不了踏步宽与踢面高：{d['role_reason']}", C_PUB_STEP, loc, object_id=d["object_id"], brief='区分不了踏步宽与踢面高', notes=[]))
             continue
         if not d["consistent"]:
             # 标注常见四舍五入（149X13=1924，实为 148.0）：单级尺寸与"总长 ÷ 级数"两种取值都判，结论相同才采用
@@ -107,14 +107,14 @@ def run_r5(a, premise):
             r2 = _both(stt, *fn(alt, d["count"]))
             if r1[0] != r2[0]:
                 items.append(item(name, UNKNOWN, f"标注文字自身不自洽（{d['size_mm']:g} × {d['count']} ≠ {d['total_mm']:g}），"
-                                                 f"按 {d['size_mm']:g} 与 {alt:g} 判定的结论不同", C_PUB_STEP, loc))
+                                                 f"按 {d['size_mm']:g} 与 {alt:g} 判定的结论不同", C_PUB_STEP, loc, brief='踏步标注自身不自洽', notes=[]))
                 continue
             have_count = True
             have_riser = have_riser or d["role"] == "踢面高"
-            items.append(item(name, r1[0], r1[1] + f"（标注自身不自洽：按 {alt:g} 判定结论相同；{d['role_reason']}）", r1[2], loc, object_id=d["object_id"]))
+            items.append(item(name, r1[0], r1[1] + f"（标注自身不自洽：按 {alt:g} 判定结论相同；{d['role_reason']}）", r1[2], loc, object_id=d["object_id"], brief='踏步标注自身不自洽', notes=[]))
             continue
         if d["measurement_check"].startswith("不一致"):
-            items.append(item(name, UNKNOWN, f"标注文字与尺寸测量值{d['measurement_check']}", C_PUB_STEP, loc, object_id=d["object_id"]))
+            items.append(item(name, UNKNOWN, f"标注文字与尺寸测量值{d['measurement_check']}", C_PUB_STEP, loc, object_id=d["object_id"], brief='踏步标注与尺寸测量值不一致', notes=[]))
             continue
         if d["role"] == "踏步宽":
             have_count = True
@@ -122,13 +122,13 @@ def run_r5(a, premise):
         else:
             have_riser = have_count = True
             r = _both(stt, *_riser(d["size_mm"], d["count"]))
-        items.append(item(name, r[0], r[1] + f"（{d['role_reason']}）", r[2], loc, object_id=d["object_id"]))
+        items.append(item(name, r[0], r[1] + f"（{d['role_reason']}）", r[2], loc, object_id=d["object_id"], brief='楼梯类型不确定，结论不一' if r[0] == UNKNOWN else '踏步尺寸或级数不满足限值', notes=[]))
     for s in stairs:
         loc = s.get("location", {})
         if s.get("service"):
             if s.get("runs") or s.get("dims"):
                 items.append(item(f"楼梯（{s['view'] or '未归属视图'}）", NOT_INCLUDED, f"检修楼梯（{s['service']}），未纳入检查", None, loc,
-                                  object_id=s["object_id"]))
+                                  object_id=s["object_id"], brief='检修楼梯，未纳入检查', notes=[]))
             continue
         if s.get("dims") or s.get("view_type") != "平面":
             continue
@@ -138,20 +138,20 @@ def run_r5(a, premise):
         good = [r for r in runs if r["lines"] >= 5 and r.get("equal")]
         name = f"楼梯踏步线（{s['view'] or '未归属视图'}）"
         if s.get("fan_or_spiral"):
-            items.append(item(name, UNKNOWN, "有扇形或螺旋踏步（STAIR 图层有半径 ≥ 0.5 m 的弧线）", C_PUB_STEP, loc, object_id=s["object_id"]))
+            items.append(item(name, UNKNOWN, "有扇形或螺旋踏步（STAIR 图层有半径 ≥ 0.5 m 的弧线）", C_PUB_STEP, loc, object_id=s["object_id"], brief='有扇形或螺旋踏步', notes=[]))
             continue
         if not good:
-            items.append(item(name, UNKNOWN, "没有踏步标注，踏步线不足 5 根或不等距，不能用图形判定", C_PUB_STEP, loc, object_id=s["object_id"]))
+            items.append(item(name, UNKNOWN, "没有踏步标注，踏步线不足 5 根或不等距，不能用图形判定", C_PUB_STEP, loc, object_id=s["object_id"], brief='踏步线不足，无法判定', notes=[]))
             continue
         v = min(r["tread_mm"] for r in good)
         r = _both(s.get("_type") or st_type, *_tread(v))
-        items.append(item(name, r[0], r[1] + f"（无踏步标注，按踏步线间距量取，比例 k={s['scale_k']:g}）", r[2], loc, object_id=s["object_id"]))
+        items.append(item(name, r[0], r[1] + f"（无踏步标注，按踏步线间距量取，比例 k={s['scale_k']:g}）", r[2], loc, object_id=s["object_id"], brief='楼梯类型不确定，结论不一' if r[0] == UNKNOWN else '踏步宽不满足限值', notes=['按踏步线量取']))
     counted = [i for i in items if i["status"] != NOT_INCLUDED]
     if counted and not have_riser:
-        items.append(item("踢面高", UNKNOWN, "未读到踢面高度标注（层高 ÷ 级数的推算暂未实现）", C_PUB_STEP if st_type != "套内" else C_PRI_STEP))
+        items.append(item("踢面高", UNKNOWN, "未读到踢面高度标注（层高 ÷ 级数的推算暂未实现）", C_PUB_STEP if st_type != "套内" else C_PRI_STEP, brief='未读到踢面高度', notes=[]))
     if counted and st_type != "套内" and not have_count:
-        items.append(item("梯段级数", UNKNOWN, "未读到梯段级数", C_COUNT))
-    return rule_result("R5", "楼梯踏步与级数", items, [], empty_finding="未读到楼梯踏步标注或踏步线")
+        items.append(item("梯段级数", UNKNOWN, "未读到梯段级数", C_COUNT, brief='未读到梯段级数', notes=[]))
+    return rule_result("R5", "楼梯踏步与级数", items, [], empty_finding="未读到楼梯踏步标注或踏步线", empty_brief='未读到踏步')
 
 
 def _heights_known(a):
@@ -220,7 +220,7 @@ def run_r6(a, premise):
         name = f"楼梯梯段（{s['view'] or '未归属视图'}）"
         if s.get("service"):
             if s.get("runs"):
-                items.append(item(name, NOT_INCLUDED, f"检修楼梯（{s['service']}），未纳入检查", None, loc, object_id=s["object_id"]))
+                items.append(item(name, NOT_INCLUDED, f"检修楼梯（{s['service']}），未纳入检查", None, loc, object_id=s["object_id"], brief='检修楼梯，未纳入检查', notes=[]))
             continue
         if s.get("view_type") not in ("平面", ""):
             continue
@@ -233,7 +233,7 @@ def run_r6(a, premise):
             if runs:
                 why = "；".join(sorted({r.get("note") or ("有线段从踏步线中部穿过，线长不能当作梯段宽" if r.get("crossed") else "")
                                          for r in runs} - {""})) or "梯段宽读不到"
-                items.append(item(name, UNKNOWN, why, C_PUB_W, loc, object_id=s["object_id"]))
+                items.append(item(name, UNKNOWN, why, C_PUB_W, loc, object_id=s["object_id"], brief='梯段宽读不到', notes=[]))
             continue
         w = min(r["width_mm"] for r in usable)
         net = w - m
@@ -245,11 +245,11 @@ def run_r6(a, premise):
         pub = _r6_public(net, open_flag, hk, base)
         pri = _r6_private(net, open_flag, base)
         r = _both(s.get("_type") or premise.stair_type, pub, pri)
-        items.append(item(name, r[0], r[1], r[2], loc, object_id=s["object_id"]))
+        items.append(item(name, r[0], r[1], r[2], loc, object_id=s["object_id"], brief=f'楼梯类型不确定，梯段宽 {w:g} mm' if (s.get('_type') or premise.stair_type) == '不确定' else f'梯段宽 {w:g} mm，核查净宽', notes=['量至墙线与踏步线', '未扣装饰层与扶手']))
     for v, locs in unrec.items():
-        items.append(item(f"楼梯图形（{v}）", UNKNOWN, f"{len(locs)} 组楼梯图形中未能识别出踏步线，梯段宽读不到", C_PUB_W, locs[0]))
+        items.append(item(f"楼梯图形（{v}）", UNKNOWN, f"{len(locs)} 组楼梯图形中未能识别出踏步线，梯段宽读不到", C_PUB_W, locs[0], brief='未识别出踏步线', notes=[]))
     notes = ["量取方式：图上量至墙线与踏步线端点，不扣余量（产品 10/21 决定）；规范量至墙体装饰面和扶手中心线，图面值可能略大于实际净宽"
              if not m else f"量法余量 {m:g} mm（环境变量 DRAWING_R6_MARGIN_MM）"]
     if premise.stair_type != "套内":
         notes.append("公共楼梯同时查 GB 55037 第 7.1.4 条第 2 款（≤ 18 m 且一边设栏杆 ≥ 1.0 m，其他 ≥ 1.1 m），限值与上面相同")
-    return rule_result("R6", "楼梯梯段净宽", items, notes, empty_finding="未读到楼梯梯段")
+    return rule_result("R6", "楼梯梯段净宽", items, notes, empty_finding="未读到楼梯梯段", empty_brief='未读到楼梯梯段')

@@ -452,21 +452,26 @@ export interface DrawingFigure {
   marks?: unknown[]
 }
 /** 批注（V0.4）：编号、第一行（代码生成）、第二行（AI 说明或代码模板） */
-export interface ItemAnno { code: string; group: string; line1: string; line2: string; line2_template: string; line2_source: '模板' | 'AI'; line2_reason?: string; line1_parts?: TextPart[] }
+export interface ItemAnno {
+  brief?: string; notes?: string[]; code: string; group: string; line1: string; line2: string; line2_template: string; line2_source: '模板' | 'AI'; line2_reason?: string; line1_parts?: TextPart[] }
 /** 前端打磨第三轮 Q5：文字分段，推测的类别（guess）单独成段，前端以浅色"推测"显示（接口给出，前端不解析"?"） */
 export interface TextPart { text: string; guess?: boolean }
 export interface DrawingItem {
+  brief?: string; notes?: string[];
   item: string; status: Verdict; finding: string; clause: DrawingClause | null; location: DrawingLocation
   object_id: string; user_provided?: boolean; user_basis?: string; category?: string; anno?: ItemAnno
   check_rule_id?: string; check_rule_source?: string; check_rule_text?: string; check_rule_kind?: 'waive' | string
   door_id?: string; room_id?: string
+  r10_waive?: { eligible: boolean; reason_type?: 'missing' | 'only_living' | string; missing?: string[]; unit_categories?: string[]; target_desc?: string; block_reason?: string }
   /** 问题 / 建议 / 需核对的项才有；没有可标对象或生成失败时 figures 为空并带 figure_error */
   figures?: DrawingFigure[]
   figure_error?: string
 }
 /** 合并项里的每一处 */
-export interface IssueMember { object_id: string; item: string; item_parts?: TextPart[]; location: DrawingLocation; finding: string; figures?: DrawingFigure[]; figure_error?: string }
+export interface IssueMember {
+  brief?: string; notes?: string[]; object_id: string; item: string; item_parts?: TextPart[]; location: DrawingLocation; finding: string; figures?: DrawingFigure[]; figure_error?: string }
 export interface DrawingIssue {
+  brief?: string; notes?: string[];
   anno?: ItemAnno
   rule_id: string; rule_name: string; status: Verdict; item: string; item_parts?: TextPart[]; finding: string; object_id: string
   location: DrawingLocation; clause: DrawingClause | null; user_provided?: boolean
@@ -627,19 +632,24 @@ export interface ItemFeedback {
 }
 export interface AnnotationEntity { d: string; scheme: number; text?: string; x?: number; y?: number }
 export interface AnnotationMark {
+  brief?: string; notes?: string[];
   code: string; status: string; rule_id: string; d: string; x: number; y: number; cx: number; cy: number; line1: string; line2: string; entities: AnnotationEntity[]
   line1_parts?: TextPart[]
   /** 前端打磨第三轮 Q4：图上标签文字（合成的批注为"R1-01 共 29 处"）；合成的批注带 count 与每一处 members */
   label?: string; count?: number; members?: AnnotationMember[]
 }
 /** 合成批注中的每一处（页面坐标） */
-export interface AnnotationMember { code: string; line1: string; line1_parts?: TextPart[]; d: string; x: number; y: number; cx: number; cy: number }
+export interface AnnotationMember {
+  brief?: string; notes?: string[]; code: string; line1: string; line1_parts?: TextPart[]; d: string; x: number; y: number; cx: number; cy: number }
 export interface AnnotationPage {
   page_id: string; title: string; floors: number[]; width: number; height: number; base_url: string; marks: AnnotationMark[]
   /** 阶段 3 任务 ③：该页的世界坐标 [x0, y0, x1, y1]（与 /layout 同一坐标系）与世界 mm → 页面像素的比例；旧后端没有 */
   box?: Box4; scale?: number
 }
 export interface RevisionRow {
+  brief?: string; notes?: string[];
+  /** 仅供结果页关联原始检查项展示，不写回接口。 */
+  finding?: string
   key: string; code: string; group: string; rule_id: string; rule_name: string; object_id: string; nth: number; status: string; view: string; floors: number[]; location: string; object: string
   line1: string; line2: string; line2_source?: string; basis: string; clause_text: string; suggestion: string; has_suggestion: boolean; page_id: string | null; feedback?: ItemFeedback | null
   /** 前端打磨第二轮：检查对象（条目首行）与精简位置（第二行小字；房间推测 guess 用浅色加"推测"显示） */

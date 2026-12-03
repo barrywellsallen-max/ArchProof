@@ -1,0 +1,8 @@
+# 本地 Docker 版更新小容器：只替换同一 Compose 项目的 app / web，见 docs/本地单用户模式设计.md 第 10 节。
+FROM python:3.12-slim
+WORKDIR /updater
+RUN pip install --no-cache-dir docker==7.1.0
+COPY deploy/updater.py .
+COPY agent/version.py version.py
+EXPOSE 8090
+CMD ["python", "updater.py"]

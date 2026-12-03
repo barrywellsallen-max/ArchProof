@@ -2,8 +2,8 @@
 """版本检查（本地设置页与在线后台主管理员）与本地发布包一键更新接口。
 
 只在用户主动点击按钮时联网，服务启动时不发起任何检查请求。
-一键更新仅在本地模式（APP_MODE=local）且运行方式为发布包（release）时可用，
-下载后严格校验 SHA-256 与压缩包结构，准备好后以约定退出码 76 交由启动器备份替换。
+本地模式（APP_MODE=local）发布包使用启动器更新；Docker 配置 updater 时使用隔离更新容器。
+发布包下载后严格校验 SHA-256 与压缩包结构，准备好后以约定退出码 76 交由启动器备份替换。
 """
 import hashlib
 import json
@@ -192,6 +192,29 @@ def _http_get_release(url: str, timeout: float = CHECK_TIMEOUT_S) -> dict:
     return data
 
 
+def _docker_updater_enabled():
+    return mode.is_local() and app_version.runtime_kind(config.ROOT) == "docker" and bool(os.environ.get("ARCHPROOF_UPDATER_URL"))
+
+
+def _docker_request(path, body=None):
+    token = (Path(os.environ.get("AGENT_DB", "/data/agent.db")).parent / "_update/updater_token").read_text(encoding="utf-8").strip()
+    url = os.environ["ARCHPROOF_UPDATER_URL"].rstrip("/") + path
+    with httpx.Client(timeout=10, trust_env=False) as client:
+        response = client.request("GET" if body is None else "POST", url,
+                                  headers={"X-ArchProof-Updater-Token": token}, json=body)
+        response.raise_for_status()
+        return response.json()
+
+
+def _docker_reachable():
+    if not _docker_updater_enabled():
+        return False
+    try:
+        return _docker_request("/health?ack_result=1").get("ok") is True
+    except Exception:
+        return False
+
+
 def _build_check_payload(data: dict, runtime: str, cur_mode: str) -> dict:
     tag_name = str(data.get("tag_name") or "").strip()
     latest_version = app_version.normalize_version(tag_name)
@@ -220,6 +243,8 @@ def _build_check_payload(data: dict, runtime: str, cur_mode: str) -> dict:
             "sha256": sha256,
         }
     can_auto = cur_mode == "local" and runtime == "release"
+    if cur_mode == "local" and runtime == "docker":
+        can_auto = _docker_reachable()
     return {
         "ok": True,
         "current_version": current,
@@ -246,6 +271,8 @@ def check_for_updates() -> dict:
         data = _http_get_release(releases_api_url(), timeout=CHECK_TIMEOUT_S)
         return _build_check_payload(data, runtime, cur_mode)
     except Exception:
+        if cur_mode == "local" and runtime == "docker":
+            can_auto = _docker_reachable()
         return {
             "ok": False,
             "message": CHECK_FAIL_MESSAGE,
@@ -644,6 +671,20 @@ async def check_update():
 def update_status():
     if not mode.is_local():
         return _error(404, "not_local_mode", "仅本地模式提供更新状态")
+    if _docker_updater_enabled():
+        with _LOCK:
+            payload = _status_payload_locked()
+        # 打开页面只读共享状态文件，不联网探测 updater。
+        try:
+            root = Path(os.environ.get("AGENT_DB", "/data/agent.db")).parent / "_update"
+            payload.update(json.loads((root / "docker_status.json").read_text(encoding="utf-8")))
+            payload["last_result"] = json.loads((root / "last_result.json").read_text(encoding="utf-8")) if (root / "last_result.json").exists() else None
+            if payload["status"] == "completed" and payload["target_version"] == app_version.VERSION:
+                # 新版已运行，不在每次打开设置页时重复展示成功结果。
+                payload.update(_empty_state(), last_result=None)
+        except (OSError, ValueError):
+            pass
+        return payload
     with _LOCK:
         return _status_payload_locked()
 
@@ -653,6 +694,15 @@ def start_update():
     global _worker_thread
     if not mode.is_local():
         return _error(404, "not_local_mode", "仅本地模式提供一键更新")
+    if _docker_updater_enabled():
+        try:
+            release = _http_get_release(releases_api_url())
+            target = app_version.normalize_version(release.get("tag_name"))
+            if app_version.compare_versions(app_version.VERSION, target) != -1:
+                return _error(400, "no_update", "没有可更新的新版本")
+            return {**_status_payload_locked(), **_docker_request("/start", {"version": target})}
+        except Exception:
+            return _error(502, "updater_unavailable", "无法启动 Docker 更新，请手动执行 docker compose -f docker-compose.local.yml pull 与 docker compose -f docker-compose.local.yml up -d；可用 ARCHPROOF_IMAGE_REPO 更换镜像源")
     if app_version.runtime_kind(config.ROOT) != "release":
         return _error(400, "not_release_runtime", "仅发布包运行方式支持一键更新，请按页面说明手动更新")
     with _LOCK:

@@ -34,7 +34,7 @@ URBAN_MSG = "GB 55038 只适用于城镇住宅项目"
 
 
 def _blanket(rid, name, status, finding):
-    return {"id": rid, "name": name, "status": status, "counts": {}, "items": [item("整体", status, finding)], "notes": []}
+    return {"id": rid, "name": name, "status": status, "counts": {}, "items": [item("整体", status, finding, brief='检查前提不满足，无法检查', notes=[])], "notes": []}
 
 
 _WAIVE_ORDER = {FAIL: 0, UNKNOWN: 1, SUGGEST: 2, PASS: 3, NOT_INCLUDED: 4, NOT_CHECKED: 5}
@@ -48,6 +48,9 @@ def _apply_waive_rules(rules, waive_map):
         for it in r["items"]:
             winfo = waive_map.get(f"{rid}|{it['object_id']}")
             if not winfo or it["status"] in (NOT_INCLUDED, NOT_CHECKED):
+                continue
+            if rid == "R10" and winfo.get("target_type") == "unit":
+                # V0.10.1：R10 按户不适用口径已在 run_r10 内只免掉对应原因、套内面积照查，不在此处整条改为未发现问题
                 continue
             src_loc = winfo.get("source_loc") or ""
             w_text = winfo.get("text") or ""
@@ -106,6 +109,8 @@ def run_rules(analysis, premise: Premise):
                 if cl.get("standard_code") == "GB 55038" and it["status"] in (FAIL, PASS, SUGGEST):
                     it["finding"] = f"{URBAN_MSG}（原判：{it['status']}；{it['finding']}）"
                     it["status"] = UNKNOWN
+                    it["brief"] = "非城镇住宅，条文适用性待核"
+                    it["notes"] = []
             r["status"] = worst(i["status"] for i in r["items"]) or UNKNOWN
         out["rules"].append(r)
     attach_refs(out["rules"], analysis)
@@ -154,6 +159,7 @@ def collect_issues(rules):
             if it.get("check_rule_id"):
                 entry["user_basis"] = it.get("user_basis") or "核对口径"
                 entry["check_rule_id"] = it["check_rule_id"]
+            entry.update({k: it[k] for k in ("brief", "notes") if k in it})
             out.append(entry)
             continue
         members = sorted((x[1] for x in g), key=lambda m: min((m.get("location") or {}).get("floors") or [999]))
@@ -165,6 +171,7 @@ def collect_issues(rules):
         if it.get("check_rule_id"):
             entry["user_basis"] = it.get("user_basis") or "核对口径"
             entry["check_rule_id"] = it["check_rule_id"]
+        entry.update({k: it[k] for k in ("brief", "notes") if k in it})
         out.append(entry)
     out.sort(key=lambda x: x["_k"])
     for x in out:
@@ -208,7 +215,7 @@ def _groups(flat):
 
 
 def _member(it):
-    return {"object_id": it.get("object_id"), "item": it["item"], "location": it.get("location") or {}, "finding": it["finding"],
+    return {**{k: it[k] for k in ("brief", "notes") if k in it}, "object_id": it.get("object_id"), "item": it["item"], "location": it.get("location") or {}, "finding": it["finding"],
             "handle": it.get("handle"), "instances": it.get("instances")}
 
 

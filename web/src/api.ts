@@ -1,3 +1,4 @@
+import { clearDrawingCache } from './components/drawing/cache'
 // 接口调用：登录、问答（SSE 流式）、反馈、项目信息、规范清单。Cookie 由浏览器自动携带（同源）。
 import type {
   AuthLoginResult, Health, LocalSettings, ConnectionResult, RegBuildUploadResp, RegBuildStatus, UpdateCheckResult, UpdateStatus, ChatResult, LibClause, LibDoc, LibInfo, Scope, DrawingAnnotations, DrawingPremise, DrawingQuota, DrawingRules, DrawingTask, DrawingTaskItem, FeedbackValue, Me, ProjectInfo, ProjectUpdate, Quota,
@@ -21,6 +22,7 @@ export class ApiError extends Error {
 }
 
 async function fail(r: Response): Promise<never> {
+  if (r.status === 401) clearDrawingCache()
   let body: Record<string, unknown> = {}
   try { body = await r.json() } catch { /* 非 JSON 响应 */ }
   const detail = body.detail
@@ -31,6 +33,7 @@ async function fail(r: Response): Promise<never> {
 async function json<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, { credentials: 'same-origin', ...init })
   if (!r.ok) return fail(r)
+  if (init?.method && init.method !== 'GET') clearDrawingCache()
   return r.json() as Promise<T>
 }
 

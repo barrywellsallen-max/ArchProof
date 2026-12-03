@@ -159,7 +159,7 @@ export function UpdatePanel({
           try {
             const s = await getUpdateStatus()
             if (!alive) return
-            if (s.boot_id && ctx.bootId && s.boot_id !== ctx.bootId) {
+            if ((s.boot_id && ctx.bootId && s.boot_id !== ctx.bootId) || s.last_result?.ok === false) {
               if (s.last_result && s.last_result.ok === false) {
                 window.clearInterval(timer)
                 setUpdateStatus(s)
@@ -193,6 +193,7 @@ export function UpdatePanel({
       const res = checkFn ? await checkFn() : await checkAppUpdate()
       setCheckResult(res)
       if (res.current_version) setCurrentVersion(res.current_version)
+      if (variant === 'local' && res.runtime === 'docker') await loadLocalStatus()
     } catch (ex) {
       if (variant !== 'local' && ex && typeof ex === 'object' && 'status' in ex && (ex as { status?: number }).status === 401) {
         onUnauthorized?.()
@@ -408,7 +409,7 @@ export function UpdatePanel({
                   <div className="update-bar-fill" style={{ width: `${Math.max(0, Math.min(100, updateStatus.percent))}%` }} />
                 </div>
               )}
-              <div className="update-actions">
+              <div className="update-actions" hidden={runtime === 'docker'}>
                 <button type="button" className="btn btn-secondary" data-testid="update-cancel-btn" onClick={() => { void doCancel() }}>
                   取消
                 </button>

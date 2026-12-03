@@ -11,6 +11,7 @@ import json
 import re
 from pathlib import Path
 
+from drawing.rules.brief import ante_brief
 from drawing.extract.openings import opening_mismatch
 from drawing.rules.common import (FAIL, NOT_APPLICABLE, PASS, UNKNOWN, clause, item, rule_result)
 from drawing.rules.r_levels import USER_NOTE
@@ -68,7 +69,7 @@ def skipped_item(a):
     if not sk:
         return []
     txt = "；".join(f"{v['title']}（{v['skipped']}）" for v in sk[:4]) + ("等" if len(sk) > 4 else "")
-    return [item("未建出平面模型的平面", UNKNOWN, f"{len(sk)} 张平面没有建出平面模型，未检查：{txt}", None, {}, object_id="egress-skipped", count=len(sk))]
+    return [item("未建出平面模型的平面", UNKNOWN, f"{len(sk)} 张平面没有建出平面模型，未检查：{txt}", None, {}, object_id="egress-skipped", count=len(sk), brief=f'{len(sk)} 张平面未建模型，未检查', notes=[])]
 
 
 def not_applicable(a, premise):
@@ -95,7 +96,7 @@ def not_applicable(a, premise):
 
 
 def blanket(rid, status, finding):
-    return {"id": rid, "name": NAMES[rid], "status": status, "counts": {}, "items": [item("整体", status, finding)], "notes": []}
+    return {"id": rid, "name": NAMES[rid], "status": status, "counts": {}, "items": [item("整体", status, finding, brief='疏散模型不可用，无法检查', notes=[])], "notes": []}
 
 
 def _guard(rid, a, premise):
@@ -280,7 +281,7 @@ def run_r13(a, premise):
         items += _r13_view(v, h, ctx)
     return rule_result("R13", NAMES["R13"], items, ["安全出口：标准层数疏散楼梯间，首层数直通室外的门；单元 = 共用同一部（或同一组）疏散楼梯的住户",
                                                     "剪刀楼梯本批不识别，按 1 部计；距离从户门沿可走路线量到最近安全出口"],
-                       empty_finding="没有识别出住宅单元与户门")
+                       empty_finding="没有识别出住宅单元与户门", empty_brief='未识别出可检查的对象')
 
 
 def _r13_view(v, h, ctx=None):
@@ -302,7 +303,7 @@ def _r13_view(v, h, ctx=None):
         items.append(item(f"{v['title']} 未归入单元的户", UNKNOWN, f, C_R13, _where(v, "未归入单元的户"),
                           object_id=f"r13-{v['index']}-orphan",
                           **({"user_provided": True, "user_basis": c_basis} if c_up else {}),
-                          **(check_rule_fields(c_drule) if c_drule else {})))
+                          **(check_rule_fields(c_drule) if c_drule else {}), brief='户门未连通公共空间', notes=[]))
     if not v["units"] and not orphan and v["stairs"]:
         rids = {s["id"] for s in v["stairs"] if s.get("id")}
         dids = {did for s in v["stairs"] for did in (s.get("doors") or [])}
@@ -315,7 +316,7 @@ def _r13_view(v, h, ctx=None):
         items.append(item(f"{v['title']} 单元未识别", UNKNOWN, f, C_R13, _where(v, "楼梯间"),
                           object_id=f"r13-{v['index']}-none",
                           **({"user_provided": True, "user_basis": c_basis} if c_up else {}),
-                          **(check_rule_fields(c_drule) if c_drule else {})))
+                          **(check_rule_fields(c_drule) if c_drule else {}), brief='未识别出楼梯的公共空间和户门', notes=[]))
     return items
 
 
@@ -379,7 +380,7 @@ def _r13_unit(v, u, h, ctx=None):
     return item(f"{u['id']}（{len(u['households'])} 户，{n} 个安全出口）", st, f, C_R13, _where(v, u["id"], x, y), object_id=f"r13-{v['index']}-{u['id']}", unit=u["id"],
                 exit_count=n, floor_area_m2=u.get("floor_area_m2"), farthest_m=fx["dist"], user_provided=up,
                 **({"user_basis": ubasis} if ubasis else {}),
-                **(check_rule_fields(c_drule) if c_drule else {}))
+                **(check_rule_fields(c_drule) if c_drule else {}), brief=('未识别出安全出口' if n == 0 else ('缺建筑高度，出口数无法判定' if h['value_m'] is None else ('安全出口数不足' if fx['must'] == '是' else '安全出口数是否满足尚不确定'))) , notes=(['请补充建筑高度'] if h['value_m'] is None else []) + (['路线经补出空间'] if guessed else []) + (['可能为剪刀楼梯'] if u.get('maybe_scissors') and n == 1 and st != PASS else []))
 
 
 def _why_must(fx, h):
@@ -550,13 +551,13 @@ def run_r14(a, premise):
             items.append(item(f"{name}（{x['id']}）{x['area_m2']:.2f} m²，短边 {x['short_side_m']:.2f} m", st, f, cl, _where(v, f"{name}（{x['id']}）", x["x"], x["y"]),
                               object_id=f"r14-{x.get('object_id') or x['id']}", room_id=x["id"], area_m2=x["area_m2"], short_m=x["short_side_m"], confidence=conf,
                               user_provided=up, **({"user_basis": ubasis} if ubasis else {}),
-                              **(check_rule_fields(c_drule) if c_drule else {})))
+                              **(check_rule_fields(c_drule) if c_drule else {}), brief=ante_brief(x)[0], notes=ante_brief(x)[1] + (['原判 问题·推测封顶'] if res[0] == FAIL and st == UNKNOWN else [])))
     r = rule_result("R14", NAMES["R14"], items, ["前室类别按门的连接关系判定；使用面积取平面模型的墙线内面积；短边取最小外接矩形短边，非矩形前室只有明显不足时判问题"],
-                    empty_finding="没有识别出前室")
+                    empty_finding="没有识别出前室", empty_brief='未识别出可检查的对象')
     if not found and not any(i["status"] == UNKNOWN and i["item"] != "整体" for i in r["items"]):
         # 图上没有前室（封闭或敞开楼梯间的住宅）：没有检查对象，不是看不出
         return {"id": "R14", "name": NAMES["R14"], "status": PASS, "counts": {PASS: 1},
-                "items": [item("整体", PASS, "图中没有识别出前室（楼梯间不是防烟楼梯间，没有消防电梯前室），没有需要检查的前室", None, {}, object_id="R14-整体")], "notes": r["notes"]}
+                "items": [item("整体", PASS, "图中没有识别出前室（楼梯间不是防烟楼梯间，没有消防电梯前室），没有需要检查的前室", None, {}, object_id="R14-整体", brief='没有需要检查的前室', notes=[])], "notes": r["notes"]}
     return r
 
 
@@ -571,7 +572,7 @@ def run_r15(a, premise):
         for s in v["door_swings"]:
             items.append(_r15_door(v, s, ctx))
     return rule_result("R15", NAMES["R15"], items, ["检查疏散楼梯间的门、前室的门；户门不查（V0.3 第七节第 4 条）；开启方向由门块的开启弧线判断"],
-                       empty_finding="没有识别出疏散楼梯间与前室的门")
+                       empty_finding="没有识别出疏散楼梯间与前室的门", empty_brief='未识别出可检查的对象')
 
 
 def refuge_exempt(v, s):
@@ -609,7 +610,7 @@ def _r15_door(v, s, ctx=None):
         f += confirm_note(c_basis, c_cf)
     return item(f"{s['kind']}（开向{opens or '读不出'}）", st, f, C_R15, _where(v, f"{s['kind']}", s["x"], s["y"]), object_id=f"r15-{s['door']}", door_id=s["door"], opens_to=opens, should_open_to=want,
                 **({"user_provided": True, "user_basis": c_basis} if c_up else {}),
-                **(check_rule_fields(c_drule) if c_drule else {}))
+                **(check_rule_fields(c_drule) if c_drule else {}), brief='开启方向读不出' if s['direction'] == '未识别' else ('首层楼梯间门开向反了' if s.get('ground_lobby') else '疏散门开向反了'), notes=[])
 
 
 # ---------------------------------------------------------------- R16
@@ -664,11 +665,11 @@ def run_r16(a, premise):
                 c_up, c_basis = True, c_basis or "修改的边界"
             items.append(item(f"{name}（{c['space']}）净宽 {w:.2f} m", st, f, C_R16, _where(v, f"{name}（{c['space']}）", c["at"][0], c["at"][1]), object_id=f"r16-{c['space']}", width_m=w, inferred=c["inferred"],
                               **({"user_provided": True, "user_basis": c_basis} if c_up else {}),
-                              **(check_rule_fields(c_drule) if c_drule else {})))
+                              **(check_rule_fields(c_drule) if c_drule else {}), brief=f'走道净宽 {w:g} m，核查净宽', notes=[]))
         for x in v.get("outdoor_doors", []):
             items.append(_r16_door(v, x, doors.get(x["door"]) or {}, lim, tol, ctx))
     return rule_result("R16", NAMES["R16"], items, ["走道量到墙线，不扣装饰层，不计家具；门洞处不按走道量；首层疏散外门按门块宽度（门块与墙洞不一致时取较小值），未扣除门框与门扇"],
-                       empty_finding="没有识别出疏散走道与首层疏散外门")
+                       empty_finding="没有识别出疏散走道与首层疏散外门", empty_brief='未识别出可检查的对象')
 
 
 def _r16_door(v, x, d, lim, tol, ctx=None):
@@ -684,7 +685,7 @@ def _r16_door(v, x, d, lim, tol, ctx=None):
     note_tail = door_check_rule_note(c_drule) if c_drule else (confirm_note(c_basis, c_cf) if c_up else "")
     if w is None:
         f = f"{head}的门块宽度读不出" + note_tail
-        return item(f"{head}宽度读不出", UNKNOWN, f, C_R16, where, **extra)
+        return item(f"{head}宽度读不出", UNKNOWN, f, C_R16, where, **extra, brief='首层疏散外门宽度读不出', notes=[])
     m = (small if small is not None else w) / 1000
     st = _width_status(m, lim, tol)
     if small is not None:
@@ -696,7 +697,7 @@ def _r16_door(v, x, d, lim, tol, ctx=None):
     f = f"{head}{desc}" + (f" < {lim * 1000:.0f} mm" if st == FAIL else (f"，请核对" if small is not None else (f" 与 {lim * 1000:.0f} mm 之差在 ±{tol * 1000:.0f} mm 以内" if st == UNKNOWN else f" ≥ {lim * 1000:.0f} mm")))
     if note_tail:
         f += note_tail
-    return item(f"{head} {w} mm", st, f, C_R16, where, **extra)
+    return item(f"{head} {w} mm", st, f, C_R16, where, **extra, brief='门块宽与墙洞宽不一致' if small is not None else f'疏散外门宽 {w:g} mm', notes=[])
 
 
 # ---------------------------------------------------------------- 图纸概况（不判定）

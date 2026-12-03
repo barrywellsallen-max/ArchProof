@@ -763,6 +763,17 @@ def _waive_rule_names():
 
 _WAIVE_DOOR_RULES = frozenset(("R4", "R11", "R15"))
 _WAIVE_ROOM_RULES = frozenset(("R8", "R9", "R14"))
+_WAIVE_UNIT_RULES = frozenset(("R10",))
+
+
+def _norm_r10_unit_cats(cats):
+    from drawing.rules.r_batch2 import _norm_r10_unit_cats as _r10_norm
+    return _r10_norm(cats)
+
+
+def format_waive_r10_desc(reason_type, missing, unit_cats):
+    from drawing.rules.r_batch2 import format_r10_waive_desc
+    return format_r10_waive_desc(reason_type, missing, unit_cats)
 
 
 def waive_condition_texts(cond):
@@ -772,6 +783,20 @@ def waive_condition_texts(cond):
     if (cond or {}).get("target_type") == "single":
         desc = (cond or {}).get("target_desc") or (cond or {}).get("object_id") or "该检查项"
         return [f"规则：{rlabel}", f"仅此一处：{desc}"]
+    if (cond or {}).get("target_type") == "unit":
+        rt = (cond or {}).get("reason_type") or ""
+        cats = _norm_r10_unit_cats((cond or {}).get("unit_categories") or [])
+        cats_txt = "、".join(cats) or "未知"
+        if rt == "only_living":
+            r_txt = "原因类别：有起居室、没有卧室（套内面积仍按兼起居最小套型限值核对）"
+        else:
+            miss = [x for x in ("厨房", "卫生间") if x in ((cond or {}).get("missing") or ())]
+            r_txt = f"原因类别：套内没有{'、'.join(miss) or '基本功能空间'}（套内面积仍按现有限值核对）"
+        return [
+            f"规则：{rlabel}",
+            r_txt,
+            f"户内房间类别集合为「{cats_txt}」（不看房间数量、面积、朝向与楼层，户内房间均须高可信度或已确认）",
+        ]
     if (cond or {}).get("target_type") == "door":
         sc = cond.get("side_categories") or ["?", "?"]
         s0 = "起居室" if sc[0] == "起居室/客厅" else sc[0]
@@ -787,6 +812,12 @@ def default_waive_text(cond):
     if (cond or {}).get("target_type") == "single":
         desc = (cond or {}).get("target_desc") or (cond or {}).get("object_id") or "该处"
         return f"{rid} 对「{desc}」不检查"[:TEXT_MAX_LEN]
+    if (cond or {}).get("target_type") == "unit":
+        return format_waive_r10_desc(
+            (cond or {}).get("reason_type"),
+            (cond or {}).get("missing"),
+            (cond or {}).get("unit_categories"),
+        )[:TEXT_MAX_LEN]
     if (cond or {}).get("target_type") == "door":
         sc = cond.get("side_categories") or []
         if len(sc) == 2:
@@ -804,6 +835,12 @@ def default_waive_text(cond):
 def _waive_target_desc(cond):
     if (cond or {}).get("target_type") == "single":
         return (cond or {}).get("target_desc") or (cond or {}).get("object_id") or "该处"
+    if (cond or {}).get("target_type") == "unit":
+        return format_waive_r10_desc(
+            (cond or {}).get("reason_type"),
+            (cond or {}).get("missing"),
+            (cond or {}).get("unit_categories"),
+        )
     if (cond or {}).get("target_type") == "door":
         sc = cond.get("side_categories") or []
         if len(sc) == 2:
@@ -892,11 +929,11 @@ def _resolve_waive_door_sides(d, eff_rooms, uc_doors=None, car_doors=None, door_
     return cats, err
 
 
-def _extract_waive_target_for_item(rule_id, it, views_list, eff_rooms_by_vid, uc_doors=None, car_doors=None, door_applied_map=None):
+def _extract_waive_target_for_item(rule_id, it, views_list, eff_rooms_by_vid, uc_doors=None, car_doors=None, door_applied_map=None, *, for_source=False):
     """从一条规则检查项提取「不适用」口径的对象类型与特征；不可提取返回 (None, 原因)。"""
     rid = (rule_id or "").strip().upper()
-    if rid not in _WAIVE_DOOR_RULES and rid not in _WAIVE_ROOM_RULES and rid != "R16":
-        return None, "该规则不是针对单个门或房间的检查，不能记为「此类不检查」口径"
+    if rid not in _WAIVE_DOOR_RULES and rid not in _WAIVE_ROOM_RULES and rid not in _WAIVE_UNIT_RULES and rid != "R16":
+        return None, "该规则不是针对单个门、房间或户的检查，不能记为「此类不检查」口径"
     if it.get("status") in ("未纳入检查", "不检查"):
         return None, "该项未纳入检查，不能记为「此类不检查」口径"
     if it.get("check_rule_kind") == "waive":
@@ -911,6 +948,88 @@ def _extract_waive_target_for_item(rule_id, it, views_list, eff_rooms_by_vid, uc
         views_list,
         key=lambda vw: 0 if (loc_view and (vw["title"] == loc_view or (vw.get("plan_view") or {}).get("title") == loc_view)) else 1,
     )
+
+    # R10（套型）：按户提取原因类别（缺项类 / 无卧室类）与户内房间类别集合（V0.10.1 第七节）
+    if rid in _WAIVE_UNIT_RULES:
+        if oid == "R10-unreliable" or not it.get("unit_id"):
+            return None, "户归组不可靠或非按户检查项，不能记为「此类不检查」口径"
+        rw = it.get("r10_waive")
+        if not isinstance(rw, dict):
+            return None, "该户不属于缺项或无卧室原因，不能记为「此类不检查」口径"
+        block = rw.get("block_reason") or ""
+        reason_type = rw.get("reason_type") or ""
+        if block == "line_mismatch":
+            return None, "户归组与套型面积线不一致，不能记为「此类不检查」口径"
+        if block == "cross_floor":
+            return None, "户可能跨层，不能记为「此类不检查」口径"
+        if block == "unreliable":
+            return None, "户归组不可靠，不能记为「此类不检查」口径"
+        if block == "uncertain_room":
+            return None, "套内有类别不确定、推测或仅 AI 判断的房间，不能记为「此类不检查」口径"
+        if reason_type not in ("missing", "only_living"):
+            return None, "该户只因套内面积不足或无需核对，不属于可记不适用口径的情形"
+        if for_source and not rw.get("eligible"):
+            if block == "already_pass":
+                return None, "该户当前结论为未发现问题，无需记为「此类不检查」口径"
+            return None, "该户按兼起居最小套型面积仍不足或待核对，不能记为「此类不检查」口径"
+        unit_cats = _norm_r10_unit_cats(rw.get("unit_categories") or [])
+        if not unit_cats:
+            return None, "无法提取户内房间类别集合，不能记为「此类不检查」口径"
+        missing = [x for x in ("厨房", "卫生间") if x in (rw.get("missing") or ())]
+        if reason_type == "missing" and not missing:
+            return None, "缺少的套型功能空间信息不完整，无法提取特征"
+
+        uid = it.get("unit_id")
+        target_vw, target_pv, target_u = None, None, None
+        for vw in ordered_views:
+            pv = vw.get("plan_view") or {}
+            u_obj = next(
+                (x for x in pv.get("units") or [] if x.get("object_id") == oid or x.get("id") == uid),
+                None,
+            )
+            if u_obj is not None:
+                target_vw, target_pv, target_u = vw, pv, u_obj
+                break
+        if target_vw is None:
+            return None, "没有找到对应的户对象，无法提取套型特征"
+
+        eff_rooms = eff_rooms_by_vid.get(target_vw["view_id"]) or {}
+        room_ids = list(it.get("rooms") or target_u.get("rooms") or [])
+        if not room_ids:
+            return None, "该户没有房间信息，无法提取套型特征"
+        room_oids = []
+        for rm_id in room_ids:
+            info_rm = eff_rooms.get(rm_id)
+            if not info_rm or info_rm["conf"] != "高" or not info_rm["cat"]:
+                return None, "套内有类别不确定、推测或仅 AI 判断的房间，不能记为「此类不检查」口径"
+            if info_rm.get("object_id"):
+                room_oids.append(info_rm["object_id"])
+
+        vtitle = target_pv.get("title") or target_vw.get("title") or "平面"
+        obj_desc = format_waive_r10_desc(reason_type, missing, unit_cats)
+        loc_txt = f"{vtitle} · {uid}"
+        cond = {
+            "rule_id": rid,
+            "target_type": "unit",
+            "reason_type": reason_type,
+            **({"missing": missing} if reason_type == "missing" else {}),
+            "unit_categories": unit_cats,
+        }
+        return {
+            "target_type": "unit",
+            "rule_id": rid,
+            "reason_type": reason_type,
+            "missing": missing,
+            "unit_categories": unit_cats,
+            "unit_id": uid,
+            "room_object_ids": room_oids,
+            "item_object_id": oid,
+            "view_id": target_vw["view_id"],
+            "view_title": target_vw["title"],
+            "location_text": loc_txt,
+            "target_desc": obj_desc,
+            "conditions": cond,
+        }, None
 
     # 先判断是否为门对象（R4 / R11 / R15，以及 R16 的首层疏散外门）
     did_cand = it.get("door_id") or (oid if rid == "R4" else (oid[4:] if oid.startswith(("r11-", "r15-", "r16-")) else None))
@@ -998,6 +1117,11 @@ def _waive_user_override_reason(rule_id, target_info, uobj):
         did = target_info.get("door_object_id")
         if rule_id == "R4" and did and (uobj.get(did) or {}).get("category"):
             return "你已逐个确认，优先按你的确认"
+    elif target_info["target_type"] == "unit":
+        if rule_id == "R10":
+            for roid in target_info.get("room_object_ids") or []:
+                if "unit" in (uobj.get(roid) or {}):
+                    return "你已逐个确认，优先按你的确认"
     else:
         roid = target_info.get("room_object_id")
         uo = uobj.get(roid) or {}
@@ -1622,7 +1746,13 @@ def evaluate_rules_for_analysis(
                     continue
                 if target_info is None:
                     # 对象属于本规则但特征提取不出（如门一侧不确定、房间低可信度），记录到对应同类型规则的未套用原因
-                    if rid in _WAIVE_DOOR_RULES or (rid == "R16" and (it.get("door_id") or "")):
+                    if rid in _WAIVE_UNIT_RULES:
+                        # R10 普通未发现问题户与只因面积不足的户本来就不属两类可记原因，不写入未套用噪声列表
+                        rw_blk = (it.get("r10_waive") or {}).get("block_reason") or ""
+                        if item_oid != "R10-unreliable" and rw_blk not in ("line_mismatch", "cross_floor", "unreliable", "uncertain_room"):
+                            continue
+                        cand_rules = [ru for ru in w_rules if (ru.get("conditions") or {}).get("target_type") == "unit"]
+                    elif rid in _WAIVE_DOOR_RULES or (rid == "R16" and (it.get("door_id") or "")):
                         cand_rules = [ru for ru in w_rules if (ru.get("conditions") or {}).get("target_type") == "door"]
                     else:
                         cand_rules = [ru for ru in w_rules if (ru.get("conditions") or {}).get("target_type") == "room"]
@@ -1674,6 +1804,14 @@ def evaluate_rules_for_analysis(
                         continue
                     if cond.get("target_type") == "door":
                         if sorted(cond.get("side_categories") or []) != target_info["side_categories"]:
+                            continue
+                    elif cond.get("target_type") == "unit":
+                        if (cond.get("reason_type") or "") != target_info["reason_type"]:
+                            continue
+                        if target_info["reason_type"] == "missing":
+                            if sorted(cond.get("missing") or []) != sorted(target_info.get("missing") or []):
+                                continue
+                        if set(_norm_r10_unit_cats(cond.get("unit_categories") or [])) != set(target_info["unit_categories"]):
                             continue
                     else:
                         if _norm_cat(cond.get("room_category") or "") != target_info["room_category"]:
@@ -1768,13 +1906,19 @@ def evaluate_rules_for_analysis(
                 src_loc = src.get("location_text") or ""
                 src_oid = src.get("item_object_id") or src.get("room_object_id") or src.get("door_object_id")
                 is_src = (src.get("series_id") == series_id and src_oid == item_oid and (src.get("rule_id") or winner["category"]) == rid)
-                waive_applied_map[f"{rid}|{item_oid}"] = {
+                waive_entry = {
                     "rule_id": winner["rule_id"],
                     "source_loc": src_loc,
                     "text": winner["text"],
                     "target_desc": target_info["target_desc"],
                     "before_status": it.get("status") or "",
                 }
+                if target_info["target_type"] == "unit":
+                    waive_entry["target_type"] = "unit"
+                    waive_entry["reason_type"] = target_info["reason_type"]
+                    if target_info["reason_type"] == "missing":
+                        waive_entry["missing"] = list(target_info["missing"])
+                waive_applied_map[f"{rid}|{item_oid}"] = waive_entry
                 app_item = {
                     "kind": "waive",
                     "rule_id": winner["rule_id"],
@@ -1807,6 +1951,39 @@ def evaluate_rules_for_analysis(
                 }
                 applied_items.append(app_item)
                 by_rule[winner["rule_id"]]["applied"].append(app_item)
+
+        # V0.10.1：R10 按户不适用口径只免掉对应原因、套内面积照查，算出各命中户的实际套用后结论
+        if any(isinstance(v, dict) and v.get("target_type") == "unit" for v in waive_applied_map.values()):
+            from drawing.rules.common import Premise
+            from drawing.rules.r_batch2 import run_r10
+            r10_user = {}
+            if premise_dict:
+                r10_user["premise"] = dict(premise_dict)
+            if building_dict:
+                r10_user["building"] = dict(building_dict)
+            if uobj:
+                r10_user["objects"] = dict(uobj)
+            eff_uc_r = {**(car_rooms or {}), **(uc_rooms or {})}
+            eff_uc_d = {**(car_doors or {}), **(uc_doors or {})}
+            if eff_uc_r or eff_uc_d:
+                r10_user["confirm"] = {
+                    **({"rooms": eff_uc_r} if eff_uc_r else {}),
+                    **({"doors": eff_uc_d} if eff_uc_d else {}),
+                }
+            if applied_map:
+                r10_user["check_rules"] = applied_map
+            if door_applied_map:
+                r10_user["door_check_rules"] = door_applied_map
+            r10_user["waive_check_rules"] = waive_applied_map
+            r10_a = {**analysis, "user": r10_user}
+            p_kwargs = {k: v for k, v in (premise_dict or {}).items() if k in ("stair_type", "project", "urban", "building_type", "building_height_m")}
+            r10_after = run_r10(r10_a, Premise(**p_kwargs))
+            r10_status_by_oid = {x.get("object_id"): x.get("status") for x in r10_after.get("items") or [] if x.get("object_id")}
+            for app_it in applied_items:
+                if app_it.get("kind") == "waive" and app_it.get("target_rule_id") == "R10":
+                    a_st = r10_status_by_oid.get(app_it.get("object_id"))
+                    if a_st:
+                        app_it["after_status"] = a_st
 
     out = {
         "applied_map": applied_map,
@@ -2247,6 +2424,15 @@ def _lookup_waive_in_analysis(t_row, code, existing_rules, rule_id, item_oid, ve
         if target_item is not None:
             break
 
+    if target_item is not None and rid in _WAIVE_UNIT_RULES and "r10_waive" not in target_item:
+        for r_blk in (base_res or {}).get("rules") or []:
+            if r_blk.get("id") != rid:
+                continue
+            for it in r_blk.get("items") or []:
+                if it.get("object_id") == oid:
+                    target_item = it
+                    break
+
     if target_item is None:
         raise CheckRuleError(422, "invalid_waive_target", f"没有找到 {rid} 里编号为 {oid} 的检查项")
 
@@ -2261,6 +2447,7 @@ def _lookup_waive_in_analysis(t_row, code, existing_rules, rule_id, item_oid, ve
     target_info, why = _extract_waive_target_for_item(
         rid, target_item, views_list, eff_rooms_by_vid,
         uc_doors=uc_doors, door_applied_map=door_applied_map,
+        for_source=True,
     )
     if target_info is None:
         raise CheckRuleError(422, "invalid_waive_target", why)
@@ -2327,6 +2514,8 @@ def _preview_waive_scope(task_id, code, t_row, series_id, project_id, scope, tas
         )
         for it in ev["by_rule"].get(cand["rule_id"], {}).get("applied", []):
             if otid == task_id and it["object_id"] == src_oid:
+                if it.get("after_status"):
+                    applied_all[0]["after_status"] = it["after_status"]
                 continue
             applied_all.append({
                 "is_source": False,
@@ -2344,7 +2533,7 @@ def _preview_waive_scope(task_id, code, t_row, series_id, project_id, scope, tas
                 **({"target_room_object_id": it["target_room_object_id"]} if it.get("target_room_object_id") else {}),
                 "place": it["place"],
                 "before_status": it.get("before_status") or "",
-                "after_status": "未发现问题",
+                "after_status": it.get("after_status") or "未发现问题",
                 "label": f"{it['file_name']} · {it['place']}" if otid != task_id else it["place"],
             })
         for it in ev["by_rule"].get(cand["rule_id"], {}).get("not_applied", []):
@@ -2388,7 +2577,11 @@ def _preview_waive_scope(task_id, code, t_row, series_id, project_id, scope, tas
         "target_desc": src_target_info["target_desc"],
         "original_status": src_status,
         "fail_count": fail_count,
-        "fail_warning": f"将把 {fail_count} 处强制性条文问题改为未发现问题" if fail_count > 0 else "",
+        "fail_warning": (
+            (f"将不再按缺项把 {fail_count} 处强制性条文问题判为问题（套内面积仍照常核对）" if rid == "R10"
+             else f"将把 {fail_count} 处强制性条文问题改为未发现问题")
+            if fail_count > 0 else ""
+        ),
         "applied": applied_all,
         "not_applied": not_applied_all,
         "conflicts": conflicts_all,
@@ -2784,13 +2977,25 @@ def build_result_check_rules_summary(ev, v0_res, new_res, active_rules, orig_ana
     after_oid, after_rid, after_door = _after_item_map(new_res)
     orig_rooms = _orig_room_map(orig_analysis) if orig_analysis else {}
 
+    r10_after_status = {}
+    for r_blk in (new_res or {}).get("rules") or []:
+        if r_blk.get("id") == "R10":
+            for x in r_blk.get("items") or []:
+                if x.get("object_id") and x.get("status"):
+                    r10_after_status[x["object_id"]] = x["status"]
+
     applied_out = []
     for it in ev["applied_items"]:
         if it.get("kind") == "waive":
+            after_st = (
+                r10_after_status.get(it.get("object_id")) or it.get("after_status") or "未发现问题"
+                if it.get("target_rule_id") == "R10"
+                else (it.get("after_status") or "未发现问题")
+            )
             applied_out.append({
                 **it,
                 "before_status": it.get("before_status") or "问题",
-                "after_status": it.get("after_status") or "未发现问题",
+                "after_status": after_st,
                 "before_summary": it.get("before_summary") or "",
             })
             continue
@@ -3165,9 +3370,10 @@ def create_check_rule(task_id, code, body):
             existing_rules, exc_all, cand, target_info, src_status, analysis, orig_analysis, base_res,
         )
         if pv["fail_count"] > 0 and not body.get("confirm_fail"):
+            warn_msg = pv.get("fail_warning") or f"将把 {pv['fail_count']} 处强制性条文问题改为未发现问题"
             raise CheckRuleError(
                 422, "confirm_fail_required",
-                f"将把 {pv['fail_count']} 处强制性条文问题改为未发现问题，请勾选确认后再保存",
+                f"{warn_msg}，请勾选确认后再保存",
                 fail_count=pv["fail_count"],
             )
         with store._lock, store._conn() as c:

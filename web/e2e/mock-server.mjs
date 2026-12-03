@@ -1264,7 +1264,7 @@ const server = http.createServer(async (req, res) => {
         return { command: 'git pull\n.venv/bin/python -m pip install -r requirements.txt\ncd web && npm ci && npm run build', steps: ['在项目目录执行 git pull 拉取最新代码', '安装更新后的依赖', '在 web/ 目录重新构建前端', '重启后端服务'] }
       }
       if (rt === 'release') return { command: '', steps: ['点击下方“一键更新”按钮，程序会自动下载、校验 SHA-256、备份旧版并替换后重启'] }
-      if (rt === 'docker') return { command: 'git pull\ndocker compose -f docker-compose.local.yml up -d --build', steps: ['在项目目录执行 git pull（或重新下载新版代码解压，保留原有 data/ 目录）', '执行 docker compose -f docker-compose.local.yml up -d --build 重新构建并启动', '数据与规范库在 data/ 目录中不会丢失'] }
+      if (rt === 'docker') return { command: 'docker compose -f docker-compose.local.yml pull\ndocker compose -f docker-compose.local.yml up -d', steps: ['在项目目录执行 git pull（或重新下载新版代码解压，保留原有 data/ 目录）', '执行 docker compose -f docker-compose.local.yml up -d --build 重新构建并启动', '数据与规范库在 data/ 目录中不会丢失'] }
       return { command: '', steps: ['关闭程序后运行根目录的 更新.bat（macOS / Linux：./update.sh）', '更新脚本会自动更新代码、补装依赖并重建前端，agent_data/ 与 data/ 中的数据不受影响'] }
     }
     if (p === '/api/update/check' && req.method === 'GET') {
@@ -1282,7 +1282,10 @@ const server = http.createServer(async (req, res) => {
       u.checkCalls += 1
       const curVer = state.config.version || '0.1.0'
       const rt = local ? u.runtime : (u.runtime === 'release' ? 'docker' : u.runtime)
-      const canAuto = local && rt === 'release'
+      const canAuto = local && (rt === 'release' || (rt === 'docker' && u.dockerAuto))
+      if (local && rt === 'docker' && u.dockerAuto && ['failed', 'completed'].includes(u.status)) {
+        Object.assign(u, { status: 'idle', phase: 'idle', target_version: '', error: '', message: '', last_result: null })
+      }
       const steps = updateStepsFor(rt, local)
       if (u.checkMode === 'fail') {
         return send(res, 200, { ok: false, message: '检查失败，请稍后再试，或到 GitHub Releases 页面查看', current_version: curVer, runtime: rt, can_auto_update: canAuto, release_url: 'https://github.com/barrywellsallen-max/ArchProof/releases', update_steps: steps })
@@ -1317,7 +1320,7 @@ const server = http.createServer(async (req, res) => {
         boot_id: u.boot_id,
         current_version: curVer,
         runtime: u.runtime,
-        can_auto_update: u.runtime === 'release',
+        can_auto_update: (u.runtime === 'release' || (u.runtime === 'docker' && u.dockerAuto)),
         status: u.status,
         phase: u.phase,
         target_version: u.target_version,
@@ -1331,6 +1334,9 @@ const server = http.createServer(async (req, res) => {
         update_steps: updateStepsFor(u.runtime, true),
       })
       if (p === '/api/local/update/status' && req.method === 'GET') {
+        if (u.runtime === 'docker' && u.status === 'completed' && u.target_version === curVer) {
+          return send(res, 200, { ...snap(), status: 'idle', phase: 'idle', target_version: '', error: '', message: '', last_result: null })
+        }
         if (['downloading', 'verifying', 'preparing'].includes(u.status)) {
           u.polls += 1
           if (u.startMode === 'fail' && u.polls >= 1) {
@@ -1359,7 +1365,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, snap())
       }
       if (p === '/api/local/update/start' && req.method === 'POST') {
-        if (u.runtime !== 'release') return send(res, 400, { code: 'not_release_runtime', detail: '仅发布包运行方式支持一键更新' })
+        if (u.runtime !== 'release' && !(u.runtime === 'docker' && u.dockerAuto)) return send(res, 400, { code: 'not_release_runtime', detail: '仅发布包运行方式支持一键更新' })
         u.status = 'downloading'
         u.phase = 'downloading'
         u.target_version = u.latestVersion

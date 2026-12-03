@@ -263,6 +263,7 @@ class TestLocalUpdateFlow(unittest.TestCase):
             r = self.client.post("/api/local/update/start")
         self.assertEqual((r.status_code, r.json()["code"]), (400, "not_release_runtime"))
 
+    @mock.patch.object(app_version, "VERSION", "0.1.0")  # 发布接口替身固定为 v0.1.1，发版改 VERSION 后仍须是"有更新"
     def test_missing_sha256_aborts_without_download(self):
         release = {
             "tag_name": "v0.1.1",
@@ -283,6 +284,7 @@ class TestLocalUpdateFlow(unittest.TestCase):
         dl.assert_not_called()
         sched.assert_not_called()
 
+    @mock.patch.object(app_version, "VERSION", "0.1.0")  # 发布接口替身固定为 v0.1.1，发版改 VERSION 后仍须是"有更新"
     def test_sha256_mismatch_aborts(self):
         zip_bytes = _make_release_zip("0.1.1")
         release = {
@@ -345,6 +347,7 @@ class TestLocalUpdateFlow(unittest.TestCase):
                 sched.assert_not_called()
                 self.assertFalse((self.root / "agent_data" / "_update" / "pending.json").exists())
 
+    @mock.patch.object(app_version, "VERSION", "0.1.0")  # 发布接口替身固定为 v0.1.1，发版改 VERSION 后仍须是"有更新"
     def test_valid_package_prepares_pending_and_schedules_exit_76(self):
         zip_bytes = _make_release_zip("0.1.1")
         digest = hashlib.sha256(zip_bytes).hexdigest()
@@ -378,6 +381,7 @@ class TestLocalUpdateFlow(unittest.TestCase):
         self.assertTrue((staged / "VERSION").is_file())
         self.assertFalse((self.root / "agent_data" / "_update" / "download.zip").exists())
 
+    @mock.patch.object(app_version, "VERSION", "0.1.0")  # 发布接口替身固定为 v0.1.1，发版改 VERSION 后仍须是"有更新"
     def test_cancel_during_download(self):
         started = threading.Event()
         release = {

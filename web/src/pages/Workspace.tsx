@@ -1,5 +1,7 @@
+import { RetainedDrawing } from '../components/drawing/Retained'
+import { clearDrawingCache, drawingAccount } from '../components/drawing/cache'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, cancelChat, deleteSession, getProject, getSessionDrawing, getSessionProject, getSidebar, getTurns, libInfo as fetchLibInfo, listMemories, listSessions, mismatchDiffs, moveSession, patchProject, patchSessionProject, setResolution, staleOf, streamChat } from '../api'
+import { ApiError, cancelChat, deleteSession, getDrawingWindow, getProject, getSessionDrawing, getSessionProject, getSidebar, getTurns, libInfo as fetchLibInfo, listMemories, listSessions, mismatchDiffs, moveSession, patchProject, patchSessionProject, setResolution, staleOf, streamChat } from '../api'
 import { StaleDialog, ViewerContext } from '../collab'
 import { AnswerView } from '../components/AnswerView'
 import { FeedbackBar } from '../components/Feedback'
@@ -102,6 +104,11 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   const [pickedProject, setPickedProject] = useState<string | null>(null)
   const [drawingSeed, setDrawingSeed] = useState<{ file: File; projectId: string | null; sessionId?: string } | null>(null)
   const [drawingWin, setDrawingWin] = useState<string | null>(null)
+  const [keptDrawings, setKeptDrawings] = useState<{ id: string; win: string | null; project: string | null }[]>([])
+  const taskWindows = useRef(new Map<string, string>())
+  const knownWindows = useRef(new Set<string>())
+  const drawingHost = useRef<HTMLDivElement>(null)
+  useEffect(() => { drawingAccount(me.uid); return () => clearDrawingCache() }, [me.uid])
   const [dlg, setDlg] = useState<Dlg>(null)
   const [notice, setNotice] = useState('')
   // 阶段 2 任务 ⑤：记忆弹窗、窗口顶部的记忆条数、项目信息冲突的处理结果、规范检索窗口里选的图纸
@@ -146,7 +153,7 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   const refreshSidebar = useCallback(() => {
     // 图纸助手里的对话（关联了图纸任务的规范检索会话）归在对应的图纸窗口下，不在左栏单独列出（沿用原历史栏的做法）。
     // 只过滤 kind === 'qa' 且关联了图纸的窗口：后端把这类窗口标为 kind='drawing' 之后，它们是图纸窗口，正常显示
-    Promise.all([getSidebar(), listSessions().then(d => new Set(d.sessions.filter(x => x.drawing_task_id).map(x => x.id))).catch(() => new Set<string>())])
+    Promise.all([getSidebar(), listSessions().then(d => { for (const w of d.sessions) if (w.drawing_task_id) taskWindows.current.set(w.drawing_task_id, w.id); return new Set(d.sessions.filter(x => x.drawing_task_id).map(x => x.id)) }).catch(() => new Set<string>())])
       .then(([d, linked]) => {
         const keep = (w: SidebarWindow) => !(w.kind === 'qa' && linked.has(w.id))
         setSidebar({ projects: d.projects.map(p => ({ ...p, windows: p.windows.filter(keep) })), windows: d.windows.filter(keep) })
@@ -182,7 +189,7 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   useEffect(() => { refreshSidebar() }, [refreshSidebar])
 
   // 进入图纸自查视图时刷新左栏（图纸窗口的标题、版本会变）
-  useEffect(() => { if (inDrawing) refreshSidebar() }, [inDrawing, refreshSidebar])
+  useEffect(() => { if (inDrawing) refreshSidebar() }, [inDrawing, route.kind === 'drawing' ? route.taskId : null, refreshSidebar])
 
   // 提示（移入 / 删除失败等）几秒后自动消失
   useEffect(() => {
@@ -441,6 +448,7 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   const projectDeleted = (id: string) => {
     const owner = sidebar?.projects.find(p => p.id === id)
     const ids = new Set((owner?.windows ?? []).map(w => w.id))
+    setKeptDrawings(old => old.filter(x => x.project !== id && !ids.has(x.win ?? taskWindows.current.get(x.id) ?? '')))
     const inside = (route.kind === 'chat' && msgs.length > 0 && ids.has(sidRef.current)) || (inDrawing && !!drawingWin && ids.has(drawingWin))
     setDlg(null)
     if (pickedProject === id) setPickedProject(null)
@@ -454,6 +462,7 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
     setDlg({ ...dlg, busy: true, error: '' })
     try {
       await deleteSession(w.id)
+      setKeptDrawings(old => old.filter(x => (x.win ?? taskWindows.current.get(x.id)) !== w.id))
       setDlg(null)
       if ((route.kind === 'chat' && w.id === sidRef.current) || (inDrawing && w.id === drawingWin)) newWindow()
       else refreshSidebar()
@@ -623,15 +632,41 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   const backToApp = () => go(CHAT_HASH)
   const projectsList: SidebarProject[] = sidebar?.projects ?? []
 
-  if (inAccount || inSettings) {
-    const manage = { projects: projectsList, windows: sidebar?.windows ?? [], onNewProject: newProjectDlg, onEditProject: editProjectDlg, onDeleteProject: deleteProjectDlg, onUnauthorized, onBack: backToApp }
-    return (
-      <>
-        {inAccount ? <AccountPage me={me} onLogout={onLogout} {...manage} /> : <LocalSettingsPage {...manage} />}
-        {dialogs}
-      </>
-    )
-  }
+  const drawingProjectId = (drawingWin ? sidebar?.projects.find(p => p.windows.some(w => w.id === drawingWin))?.id : fromProject.current) ?? null
+  const drawingProj = drawingProjectId ? sidebar?.projects.find(p => p.id === drawingProjectId) : undefined
+  const drawingShared = !!drawingProj?.shared       // 阶段 5：评论显示作者
+  const drawingOwner = !drawingProj?.shared || drawingProj.role === 'owner'
+  const drawingBack = drawingProjectId && sidebar?.projects.some(p => p.id === drawingProjectId)
+    ? { label: '‹ 返回项目', onBack: () => openProject(drawingProjectId) }
+    : { label: '‹ 返回首页', onBack: () => newWindow() }
+
+  const activeDrawingId = route.kind === 'drawing' ? route.taskId : null
+  useEffect(() => {
+    if (!activeDrawingId) return
+    let alive = true
+    void getDrawingWindow(activeDrawingId).then(w => {
+      if (!alive || !w.session_id) return
+      taskWindows.current.set(activeDrawingId, w.session_id)
+      setKeptDrawings(old => old.map(x => x.id === activeDrawingId ? { ...x, win: w.session_id } : x))
+    }).catch(unauthorized)
+    return () => { alive = false }
+  }, [activeDrawingId, unauthorized])
+  useEffect(() => {
+    if (!activeDrawingId) return
+    setKeptDrawings(old => [...old.filter(x => x.id !== activeDrawingId), { id: activeDrawingId, win: drawingWin ?? taskWindows.current.get(activeDrawingId) ?? null, project: drawingProjectId }].slice(-3))
+  }, [activeDrawingId, drawingWin, drawingProjectId])
+  useEffect(() => {
+    if (!sidebar) return
+    const ids = new Set([...sidebar.windows, ...sidebar.projects.flatMap(p => p.windows)].map(w => w.id))
+    setKeptDrawings(old => old.filter(x => {
+      const win = x.win ?? taskWindows.current.get(x.id)
+      if (win && ids.has(win)) knownWindows.current.add(win)
+      if (win && knownWindows.current.has(win) && !ids.has(win)) { clearDrawingCache(x.id); return false }
+      return true
+    }))
+  }, [sidebar])
+
+  const accountManage = { projects: projectsList, windows: sidebar?.windows ?? [], onNewProject: newProjectDlg, onEditProject: editProjectDlg, onDeleteProject: deleteProjectDlg, onUnauthorized, onBack: backToApp }
 
   const scopeRow = showScope && libInfo ? (
     <div className="scope-row" data-testid="scope-switch" role="radiogroup" aria-label="检索范围">
@@ -872,14 +907,20 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   ) : null
 
   // 阶段 3 确认页顶栏的返回：图纸窗口在项目里（左栏可查到）或从项目首页打开 → "返回项目"，否则"返回首页"
-  const drawingProjectId = (drawingWin ? sidebar?.projects.find(p => p.windows.some(w => w.id === drawingWin))?.id : fromProject.current) ?? null
-  const drawingProj = drawingProjectId ? sidebar?.projects.find(p => p.id === drawingProjectId) : undefined
-  const drawingShared = !!drawingProj?.shared       // 阶段 5：评论显示作者
-  const drawingOwner = !drawingProj?.shared || drawingProj.role === 'owner'
-  const drawingBack = drawingProjectId && sidebar?.projects.some(p => p.id === drawingProjectId)
-    ? { label: '‹ 返回项目', onBack: () => openProject(drawingProjectId) }
-    : { label: '‹ 返回首页', onBack: () => newWindow() }
-
+  const retainedCols = keptDrawings.map(entry => {
+    const win = entry.win ?? taskWindows.current.get(entry.id)
+    const project = sidebar?.projects.find(p => p.windows.some(w => w.id === win))
+    const backProject = sidebar?.projects.find(p => p.id === entry.project)
+    const active = entry.id === activeDrawingId
+    return <RetainedDrawing key={entry.id} active={active} host={drawingHost}>
+      <div className="chat-col" data-testid="drawing-col">
+        <DrawingPane taskId={entry.id} me={me} mobile={mobile}
+          back={backProject ? { label: '‹ 返回项目', onBack: () => openProject(backProject.id) } : { label: '‹ 返回首页', onBack: () => newWindow() }}
+          shared={!!project?.shared} projectOwner={!project?.shared || project.role === 'owner'}
+          onStarted={drawingStarted} onUnauthorized={onUnauthorized} onNewCheck={openDrawingPage} onSeen={() => {}} onQuota={onQuota} onSessionsChanged={refreshSidebar} />
+      </div>
+    </RetainedDrawing>
+  })
   const drawingCol = (
     <div className="chat-col" data-testid="drawing-col">
       <DrawingPane taskId={route.kind === 'drawing' ? route.taskId : null} me={me} mobile={mobile} back={drawingBack} shared={drawingShared} projectOwner={drawingOwner}
@@ -914,13 +955,14 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   return (
     <ViewerContext.Provider value={{ uid: me.uid, username: me.username }}>
     <LibTextsContext.Provider value={libInfo?.texts ?? null}>
-    <Shell testId={inDrawing ? 'drawing-page' : inLibrary ? 'library-shell' : 'chat-page'}
+    {retainedCols}
+    {inAccount || inSettings ? <>{inAccount ? <AccountPage me={me} onLogout={onLogout} {...accountManage} /> : <LocalSettingsPage {...accountManage} />}{dialogs}</> : <Shell testId={inDrawing ? 'drawing-page' : inLibrary ? 'library-shell' : 'chat-page'}
       sidebar={mobile ? null : sbOpen
         ? <Sidebar {...sbProps} onToggle={() => setSbOpen(() => false)} />
         : <SidebarRail active={navActive} username={me.username} local={local} onToggle={() => setSbOpen(() => true)} onNewWindow={() => newWindow()}
             onLibrary={openLibraryPage} onAccount={sbProps.onAccount} onSettings={sbProps.onSettings} />}
       mobileBar={mobile ? { onOpen: () => setDrawer(true), extra: mobileChip } : null}
-      center={inEvents ? eventsCol : inProject ? projectCol : inDrawing ? drawingCol : inLibrary ? libraryCol : isNewWindow ? newWindowCol : chatCol}
+      center={<><div ref={drawingHost} style={{ display: 'contents' }} />{inEvents ? eventsCol : inProject ? projectCol : inDrawing ? activeDrawingId ? null : drawingCol : inLibrary ? libraryCol : isNewWindow ? newWindowCol : chatCol}</>}
       overlays={
         <>
           {mobile && drawer && (
@@ -949,7 +991,7 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
           {dialogs}
         </>
       }
-    />
+    />}
     </LibTextsContext.Provider>
     </ViewerContext.Provider>
   )

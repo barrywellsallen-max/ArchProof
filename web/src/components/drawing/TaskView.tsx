@@ -1,3 +1,4 @@
+import { clearDrawingCache } from './cache'
 // 某次图纸检查（#/drawing/{task_id}）：轮询进度 → 完成后显示结果；失败、超时、已过期、任务不存在各给出接口提供的说明。
 // 刷新页面后按 task_id 重新读取，回到原处。
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -78,6 +79,9 @@ export function DrawingTaskView({ taskId, me, back, shared, projectOwner, onUnau
   onSessionsChanged: () => void
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' })
+  const [validated, setValidated] = useState(false)
+  const sharedBefore = useRef(shared)
+  useEffect(() => { if (sharedBefore.current !== shared) { clearDrawingCache(taskId); sharedBefore.current = shared } }, [shared, taskId])
   const [switching, setSwitching] = useState(false)
   const [confirming, setConfirming] = useState(false)       // 阶段 3：已进入确认页（再次打开待确认的任务回到等待页的"识别完成"卡片）
   const [editing, setEditing] = useState(false)               // 阶段 3 任务 ③：结果页"回到功能格局修改"（确认页的修改模式，返回时回到结果页）
@@ -85,12 +89,17 @@ export function DrawingTaskView({ taskId, me, back, shared, projectOwner, onUnau
   const [readyErr, setReadyErr] = useState('')
   const startedAt = useRef(Date.now())
   const lastStatus = useRef('')
+  const latestSeen = useRef<number | undefined>(undefined)
   const seen = useRef(onSeen)
   seen.current = onSeen
+  // 确认页沿用既有的离页保存草稿、再次点击“识别完成”进入流程。
+  // 结果画布保留；编辑页切走后关闭，避免旧基准草稿因实例常驻而跳过恢复检查。
+  useEffect(() => () => { setConfirming(false); setEditing(false) }, [])
 
   // 轮询：前 30 秒每 2 秒一次，之后每 5 秒一次；status 不是 queued / running 时停止
   useEffect(() => {
     let alive = true
+    setValidated(false)
     let timer: ReturnType<typeof setTimeout> | undefined
     const t0 = Date.now()
     startedAt.current = t0
@@ -98,6 +107,9 @@ export function DrawingTaskView({ taskId, me, back, shared, projectOwner, onUnau
       try {
         const t = await getDrawingTask(taskId)
         if (!alive) return
+        if (t.files_expired || t.status === 'expired' || (latestSeen.current !== undefined && latestSeen.current !== t.latest_version)) clearDrawingCache(taskId)
+        latestSeen.current = t.latest_version
+        setValidated(true)
         setPhase({ kind: 'task', task: t })
         if (lastStatus.current !== t.status) { lastStatus.current = t.status; seen.current(t) }      // 只在状态变化时通知外框
         if (isActive(t.status)) timer = setTimeout(tick, pollDelay(Date.now() - t0))
@@ -196,7 +208,7 @@ export function DrawingTaskView({ taskId, me, back, shared, projectOwner, onUnau
         onSkipped={() => { setConfirming(false); void refreshLatest().then(onSessionsChanged) }}
         onSubmitted={nt => { setConfirming(false); rechecked(nt); onSessionsChanged() }} />
     }
-    return <Waiting task={t} startedAt={startedAt.current} ready={<ReadyCard confirm={t.confirm} busy={readyBusy} error={readyErr} onConfirm={() => setConfirming(true)} onSkip={() => void skipReady()} />} />
+    return <Waiting task={t} startedAt={startedAt.current} ready={<ReadyCard confirm={t.confirm} busy={readyBusy || !validated} error={readyErr} onConfirm={() => setConfirming(true)} onSkip={() => void skipReady()} />} />
   }
   const backBar = back ?? { label: '‹ 返回首页', onBack: () => go(CHAT_HASH) }
   // 阶段 3 任务 ③：结果页"回到功能格局修改"——带上这一版现有的确认进确认页，提交后回到结果页显示新版本（图纸助手对话框随方案第 1.4 节去掉；任务 ④：在图上评论标注 / 画笔标注，Agent 在评论下回复）
@@ -205,7 +217,7 @@ export function DrawingTaskView({ taskId, me, back, shared, projectOwner, onUnau
       onTaskRefreshed={confirmRefreshed} onSkipped={() => setEditing(false)} onSubmitted={nt => { setEditing(false); rechecked(nt); onSessionsChanged() }} />
   }
   return (
-    <div className="drawing-split" data-testid="drawing-split">
+    <div className="drawing-split" data-testid="drawing-split" inert={!validated}>
       <DrawingResultView task={t} switching={switching} onPickVersion={pickVersion} onRechecked={rechecked} onUnauthorized={onUnauthorized} back={backBar} onEditLayout={() => setEditing(true)} onRefresh={() => refreshLatest()}
         comments={{ me, onQuota, onSessionsChanged, onRefresh: () => void refreshLatest(), shared, projectOwner }} />
     </div>

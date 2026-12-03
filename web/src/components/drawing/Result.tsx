@@ -1,3 +1,4 @@
+import { cachedDrawing, loadDrawing } from './cache'
 // 图纸自查结果页（阶段 3 任务 ③，画板 Ⓓ）：结果显示在整套图画布上（result/ResultCanvas.tsx，复用任务 ② 的 PlanCanvas），
 // 顶栏"返回 · 文件名 · 第 N 版 · 判定版本 | 回到功能格局修改 · 下载"，工具栏"审图批注 / 功能格局 → 图名下拉 → 版本按钮 → 上传修改后的图纸 → 档位筛选与虚线建议"，
 // 右上卡片"功能分区 / 问题清单 / 评论 / 查看口径"（result/ResultCard.tsx）。去掉了建筑信息卡与图纸助手对话框（方案第 1.4 节；检查条件取自项目信息）。
@@ -18,7 +19,7 @@ import { drawingHash, go } from '../../route'
 import { FilesExpiredNote, labelOf, RecheckBox, RecheckTag, ReviseButton } from './Recheck'
 import { entryCount, IssueList } from './IssueList'
 import { PlanFactsAll } from './PlanFacts'
-import { ANNO_COLOR, ANNO_STATUSES, DOWNLOADS, GuessText, SUGGEST_COLOR, useAnnotations } from './annoShared'
+import { ConclusionNotes, FindingDetails, ANNO_COLOR, ANNO_STATUSES, DOWNLOADS, GuessText, SUGGEST_COLOR, useAnnotations } from './annoShared'
 import { ViewSelect } from './canvas/ViewSelect'
 import { ResultCanvas, type Layer, type ResultCanvasHandle } from './result/ResultCanvas'
 import { useComments } from './result/useComments'
@@ -70,7 +71,9 @@ function Members({ members }: { members: IssueMember[] }) {
           {members.map(m => (
             <li key={m.object_id} data-testid="member" data-object={m.object_id}>
               <span className="issue-obj member-obj"><GuessText parts={m.item_parts} text={m.item} /></span>
-              <span className="member-finding" data-testid="member-finding">{m.finding}</span>
+              <span className="member-finding" data-testid="member-finding">{m.brief || m.finding}</span>
+              <ConclusionNotes row={m} />
+              {m.brief && <FindingDetails row={{ key: m.object_id, brief: m.brief, finding: m.finding }} />}
               <ObjectFigure figures={m.figures} error={m.figure_error} />
               {m.location?.text && <span className="member-loc" data-testid="member-loc"><span className="muted">位置</span>　{m.location.text}</span>}
             </li>
@@ -94,7 +97,9 @@ function IssueRow({ it, label }: { it: DrawingIssue; label?: RecheckVerdict }) {
         {it.user_provided && <UserTag />}
         {label && <RecheckTag v={label} />}
       </div>
-      <div className="issue-finding" data-testid="issue-finding">{it.finding}</div>
+      <div className="issue-finding" data-testid="issue-finding">{it.brief || it.finding}</div>
+      <ConclusionNotes row={it} />
+      {it.brief && <FindingDetails row={{ key: it.object_id, brief: it.brief, finding: it.finding }} />}
       {first ? (
         <>
           <ObjectFigure figures={first.figures} error={first.figure_error} />
@@ -231,15 +236,11 @@ export function IssueCountsBar({ result }: { result: DrawingResult }) {
   return (
     <div className="issue-counts" data-testid="issue-counts">
       <div className="ic-headline" data-testid="issue-headline">
-        <span className="ic-lead">发现</span>
-        {LV.map((l, i) => (
+        {LV.map(l => (
           <span key={l} className={'ic-part ' + verdictClass(l) + (c[l] > 0 ? ' nz' : '')} data-testid={`issue-count-${l}`}>
-            <b className="num">{c[l]}</b> 处{l}{i < LV.length - 1 ? '、' : ''}
+            <span title={l === '需核对' ? `按检查项计：${LV.map(k => `${c[k]} 处${k}`).join('、')}${m ? `；同一原因的合并后为 ${LV.map(k => `${m[k]} 条${k}`).join('、')}，问题清单按合并后显示` : ''}` : undefined}>{l} <b className="num">{m?.[l] ?? c[l]}</b></span>
           </span>
         ))}
-      </div>
-      <div className="small muted" data-testid="issue-counts-note">
-        按检查项计{m && <>；同一原因的合并后为 {LV.map(l => `${m[l]} 条${l}`).join('、')}，问题清单按合并后显示</>}
       </div>
     </div>
   )
@@ -518,7 +519,7 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
   const labels = rc?.available ? rc.labels : undefined
   const labelFor = (it: DrawingIssue) => labelOf(rc, it.rule_id, [it.object_id, ...(it.members ?? []).map(m => m.object_id)])
   const expired = !!task.files_expired
-  const anno = useAnnotations({ taskId: task.task_id, version: task.version, admin: readOnly, enabled: !expired, explainStatus: r.explain?.status, onUnauthorized })
+  const anno = useAnnotations({ taskId: task.task_id, version: task.version, admin: readOnly, enabled: !expired, explainStatus: r.explain?.status, context: comments?.shared, onUnauthorized })
 
   // 整套图画布与功能格局（用户页与管理后台只读共用）：画布每份图纸读一次，功能格局随判定版本重读
   const [canvasLoad, setCanvasLoad] = useState<Load<CanvasInfo>>({ s: 'loading' })
@@ -527,24 +528,28 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
   useEffect(() => {
     if (!useApi) return
     let alive = true
-    setCanvasLoad({ s: 'loading' })
-    getDrawingCanvas(task.task_id, readOnly).then(v => { if (alive) setCanvasLoad({ s: 'ok', v }) }).catch(e => {
+    const cached = cachedDrawing<CanvasInfo>(task.task_id, `${readOnly}:canvas`)
+    if (cached) setCanvasLoad({ s: 'ok', v: cached })
+    // 写操作失效后重读底图时保留已挂载画布，避免关闭当前评论串或重置视口。
+    loadDrawing(task.task_id, `${readOnly}:canvas`, () => getDrawingCanvas(task.task_id, readOnly)).then(v => { if (alive) setCanvasLoad({ s: 'ok', v }) }).catch(e => {
       if (!alive) return
       if (e instanceof ApiError && e.status === 401) { onUnauthorized?.(); return }
       setCanvasLoad({ s: 'err', msg: e instanceof ApiError ? e.message : '网络异常，没有读取到整套图画布，请重试。' })
     })
     return () => { alive = false }
-  }, [useApi, task.task_id, readOnly, onUnauthorized])
+  }, [useApi, task, readOnly, onUnauthorized])
   useEffect(() => {
     if (!useApi) return
     let alive = true
-    getDrawingLayout(task.task_id, task.version, readOnly).then(v => { if (alive) setLayoutLoad({ s: 'ok', v }) }).catch(e => {
+    const cached = cachedDrawing<DrawingLayout>(task.task_id, `${readOnly}:layout:${!!comments?.shared}:${task.version}`)
+    if (cached) setLayoutLoad({ s: 'ok', v: cached })
+    loadDrawing(task.task_id, `${readOnly}:layout:${!!comments?.shared}:${task.version}`, () => getDrawingLayout(task.task_id, task.version, readOnly), !!comments?.shared).then(v => { if (alive) setLayoutLoad({ s: 'ok', v }) }).catch(e => {
       if (!alive) return
       if (e instanceof ApiError && e.status === 401) { onUnauthorized?.(); return }
       setLayoutLoad({ s: 'err', msg: e instanceof ApiError ? e.message : '没有读取到功能格局' })
     })
     return () => { alive = false }
-  }, [useApi, task.task_id, task.version, task.result?.check_rules?.applied_count, task.result?.check_rules?.excluded_count, readOnly, onUnauthorized])
+  }, [useApi, task, task.task_id, task.version, task.result?.check_rules?.applied_count, task.result?.check_rules?.excluded_count, readOnly, onUnauthorized, comments?.shared])
 
   const pages = useMemo(() => placedPages(anno.data), [anno.data])
   const canvas = canvasLoad.s === 'ok' ? canvasLoad.v : null
@@ -716,11 +721,16 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
         inProject={task.in_project}
         taskReadyError={taskReadyError}
         compact={compact}
+        onSend={sendFeedback}
         onSaved={t => { setCommentReloadKey(k => k + 1); onRechecked?.(t) }}
         onUnauthorized={onUnauthorized}
       />
     )
-  }, [readOnly, task.task_id, task.version, task.in_project, resultItemMap, layout, taskReadyError, onRechecked, onUnauthorized])
+  }, [readOnly, task.task_id, task.version, task.in_project, resultItemMap, layout, taskReadyError, onRechecked, onUnauthorized, sendFeedback])
+  const displayAnnotations = useMemo(() => {
+    const byCode = new Map([...r.rules, ...(r.consistency?.sections ?? [])].flatMap(rule => rule.items).filter(item => item.anno).map(item => [item.anno!.code, item.finding]))
+    return anno.data && { ...anno.data, rows: anno.data.rows.map(row => ({ ...row, finding: byCode.get(row.code) })) }
+  }, [anno.data, r.rules, r.consistency])
   const giveFor = useCallback((row: RevisionRow | undefined, _m?: AnnotationMember) => {
     if (readOnly || !row) return null
     const waiveNode = waiveFor(row, true)
@@ -739,7 +749,7 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
   const issueCount = (anno.data ? entryCount(anno.data.rows, labels) : r.issues.length) + ruleAppliedInCount.length
 
   const issuesBody = anno.data
-    ? <IssueList data={anno.data} labels={labels} selected={selected} readOnly={readOnly} onPick={pickFromList} onSend={sendFeedback} head={<IssueCountsBar result={r} />}
+    ? <IssueList data={displayAnnotations!} labels={labels} selected={selected} readOnly={readOnly} onPick={pickFromList} onSend={sendFeedback} head={<IssueCountsBar result={r} />}
         confirmDiff={r.confirm_diff} diffNote={diffNote} onPickDiff={pickDiff} diffSelected={diffSel} rules={ruleInfo} waiveFor={readOnly ? undefined : r => waiveFor(r, false)} />
     : (expired || anno.err)
       ? <><IssueCountsBar result={r} /><FallbackIssues r={r} labelFor={labelFor} /></>
@@ -838,7 +848,7 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
     )
   } else {
     main = (
-      <ResultCanvas ref={cv} taskId={task.task_id} canvas={canvas} anno={anno.data} layout={layout} layer={layer}
+      <ResultCanvas ref={cv} taskId={task.task_id} canvas={canvas} anno={displayAnnotations} layout={layout} layer={layer}
         shown={shown} showSuggest={showSuggest} selected={selected} onSelect={selectFromCanvas} hiCat={hiCat} labels={labels} readOnly={readOnly}
         noteOf={noteOf} onSend={sendFeedback} onShowInList={code => { setCardOpen(true); setTab('issues'); setSelected(code); setDiffSel('') }}
         header={header} floating={card}
@@ -904,7 +914,6 @@ function RulesByRule({ r }: { r: DrawingResult }) {
       <button className="by-rule-head" aria-expanded={open} data-testid="by-rule-toggle" onClick={() => setOpen(o => !o)}>
         <span className={'chev' + (open ? ' open' : '')}><IconChevron size={16} /></span>
         <h2 className="sec-title">按规则查看（{r.rules.length} 条规则）</h2>
-        {r.consistency && r.consistency.sections.length > 0 && <span className="small muted">含图纸一致性</span>}
       </button>
       {open && (
         <>

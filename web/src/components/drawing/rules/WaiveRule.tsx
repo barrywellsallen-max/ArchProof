@@ -1,21 +1,31 @@
 // 检查项卡片的"记为口径：此类不检查"操作（V0.10 第四节）：
 // 同一组件共用于右侧问题清单卡片与画布批注弹出卡片；结构化提取规则与对象特征，不经模型；
-// 原结论为"问题"时标红提示"将把 N 处强制性条文问题改为未发现问题"并须再勾一次确认（第 75 条 B）。
+// 原结论为"问题"时标红，点同类后再点确认才保存（第 75 条 B）。
 import { useEffect, useMemo, useState } from 'react'
 import { ApiError, createCheckRule, previewCheckRule } from '../../../api'
 import type { DrawingItem, DrawingLayout, DrawingTask, RevisionRow, RulePreview, RuleScope } from '../../../types'
 import { useStale } from '../stale'
-import { RuleBox } from './RuleBox'
+import { ActionIcon, FeedbackBox, type SendFeedback } from '../annoShared'
 import type { PreviewState } from './usePreviews'
 
 const WAIVE_DOOR_RULES = new Set(['R4', 'R11', 'R15'])
 const WAIVE_ROOM_RULES = new Set(['R8', 'R9', 'R14'])
+const WAIVE_UNIT_RULES = new Set(['R10'])
 const HIGH_STATES = new Set(['确定', '你已确认'])
+
+const R10_BLOCK_REASONS: Record<string, string> = {
+  line_mismatch: '户归组与套型面积线不一致，不能记为「此类不检查」口径',
+  cross_floor: '户可能跨层，不能记为「此类不检查」口径',
+  unreliable: '户归组不可靠，不能记为「此类不检查」口径',
+  uncertain_room: '套内有类别不确定、推测或仅 AI 判断的房间，不能记为「此类不检查」口径',
+  already_pass: '该户当前结论为未发现问题，无需记为「此类不检查」口径',
+  area_only: '该户只因套内面积不足或无需核对，不属于可记不适用口径的情形',
+}
 
 export interface WaiveTargetCheck {
   ok: boolean
   reason?: string
-  targetType?: 'door' | 'room'
+  targetType?: 'door' | 'room' | 'unit'
   featureDesc?: string
 }
 
@@ -29,7 +39,7 @@ export function waiveTargetCheck(
 ): WaiveTargetCheck {
   if (taskReadyError) return { ok: false, reason: taskReadyError }
   const rid = (row.rule_id || '').toUpperCase()
-  if (!WAIVE_DOOR_RULES.has(rid) && !WAIVE_ROOM_RULES.has(rid) && rid !== 'R16') {
+  if (!WAIVE_DOOR_RULES.has(rid) && !WAIVE_ROOM_RULES.has(rid) && !WAIVE_UNIT_RULES.has(rid) && rid !== 'R16') {
     return { ok: false, reason: '该规则不是针对单个门或房间的检查，不能记为「此类不检查」口径' }
   }
   if (row.status === '未纳入检查' || row.status === '不检查') {
@@ -37,6 +47,22 @@ export function waiveTargetCheck(
   }
   if (resultItem?.check_rule_kind === 'waive') {
     return { ok: false, reason: '该项已按不适用口径判定' }
+  }
+  if (WAIVE_UNIT_RULES.has(rid)) {
+    const rw = resultItem?.r10_waive
+    if (!rw) {
+      return { ok: false, reason: row.object_id === 'R10-unreliable' ? '户归组不可靠或非按户检查项，不能记为「此类不检查」口径' : '该户不属于缺项或无卧室原因，不能记为「此类不检查」口径' }
+    }
+    if (rw.eligible === true) {
+      const featureDesc = rw.target_desc || ''
+      if (!featureDesc) return { ok: false, reason: '无法提取户内对象特征，不能记为「此类不检查」口径' }
+      return { ok: true, targetType: 'unit', featureDesc }
+    }
+    const block = rw.block_reason || ''
+    if (block === 'area_only' && rw.reason_type === 'only_living') {
+      return { ok: false, reason: '该户按兼起居最小套型面积仍不足或待核对，不能记为「此类不检查」口径' }
+    }
+    return { ok: false, reason: R10_BLOCK_REASONS[block] || '该户不符合记为「此类不检查」口径的条件' }
   }
   if (!layout) return { ok: false, reason: '没有可用的平面模型，无法提取对象特征' }
 
@@ -98,7 +124,8 @@ export function waiveTargetCheck(
   return { ok: true, targetType: 'room', featureDesc: rDesc }
 }
 
-export function WaiveRule({ taskId, version, row, resultItem, layout, inProject, taskReadyError, onSaved, onUnauthorized, compact = false }: {
+export function WaiveRule({ taskId, version, row, resultItem, layout, taskReadyError, onSaved, onUnauthorized, compact = false, onSend }: {
+  onSend: SendFeedback
   taskId: string
   version?: number
   row: RevisionRow
@@ -113,6 +140,7 @@ export function WaiveRule({ taskId, version, row, resultItem, layout, inProject,
   const stale = useStale()
   const elig = useMemo(() => waiveTargetCheck(row, resultItem, layout, taskReadyError), [row, resultItem, layout, taskReadyError])
   const [open, setOpen] = useState(false)
+  const [pendingNote, setPendingNote] = useState('')
   const [scope, setScope] = useState<RuleScope | ''>('')
   const [pvState, setPvState] = useState<PreviewState | undefined>(undefined)
   const [failConfirmed, setFailConfirmed] = useState(false)
@@ -172,56 +200,18 @@ export function WaiveRule({ taskId, version, row, resultItem, layout, inProject,
 
   return (
     <div className={'rl-waive' + (compact ? ' compact' : '')} data-testid="waive-rule" data-anno-keep>
-      <div className="rl-waive-head">
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm rl-waive-btn"
-          data-testid="waive-open"
-          disabled={!elig.ok || busy}
-          aria-expanded={open}
-          title={elig.ok ? '将该条规则对此类对象记为核对口径（不检查）' : elig.reason}
-          onClick={e => { e.stopPropagation(); if (elig.ok) setOpen(o => !o) }}
-        >
-          记为口径：此类不检查
-        </button>
-        {!elig.ok && elig.reason && <span className="small muted rl-waive-why" data-testid="waive-disabled-reason">{elig.reason}</span>}
-      </div>
-      {open && (
-        <div className="rl-give rl-waive-panel" data-testid="waive-box">
-          <div className="small" data-testid="waive-summary">
-            <strong>{row.rule_id} {row.rule_name}</strong> · 对象特征：<span data-testid="waive-feature">{pv?.target_desc ?? elig.featureDesc}</span>
-          </div>
-          <RuleBox state={pvState} scope={scope} onScope={setScope} inProject={inProject} testId="waive-rule-box" />
-          {needFailConfirm && (
-            <div className="rl-waive-warn" role="alert" data-testid="waive-fail-warn">
-              <div className="rl-waive-warn-text">{pv.fail_warning || `将把 ${failCount} 处强制性条文问题改为未发现问题`}</div>
-              <label className="rl-check rl-waive-confirm">
-                <input
-                  type="checkbox"
-                  checked={failConfirmed}
-                  disabled={busy}
-                  data-testid="waive-fail-confirm"
-                  onChange={e => setFailConfirmed(e.target.checked)}
-                />
-                <span>我已核对并确认将上述强制性条文问题改为未发现问题</span>
-              </label>
-            </div>
-          )}
-          {err && <div className="small a-error" role="alert" data-testid="waive-error">{err}</div>}
-          <div className="rl-actions">
-            <button type="button" className="btn btn-secondary btn-sm" data-testid="waive-cancel" disabled={busy} onClick={() => setOpen(false)}>取消</button>
-            <button
-              type="button"
-              className={'btn btn-sm ' + (needFailConfirm ? 'mem-danger' : 'btn-primary')}
-              data-testid="waive-submit"
-              disabled={busy || !pv || (needFailConfirm && !failConfirmed)}
-              onClick={() => void save()}
-            >
-              {busy ? '重新检查中……' : '保存并重新检查'}
-            </button>
-          </div>
+      <FeedbackBox row={row} readOnly={false} onSend={async (r, v, n) => { await onSend(r, v, n); setOpen(false) }} compact={compact} onDisagree={elig.ok ? note => { setPendingNote(note); setOpen(true) } : undefined} />
+      {open && <div className="rl-give rl-waive-panel" data-testid="waive-box">
+        <div>同类以后也不检查？</div>
+        <div className="small muted" data-testid="waive-feature">{elig.featureDesc}</div>
+        {failCount > 0 && <div className="small a-error" data-testid="waive-fail-warn">原结论是问题，选「同类」后这些位置改为未发现问题</div>}
+        {pvState?.loading && <div className="small muted" role="status">正在读取同类位置……</div>}
+        {(err || pvState?.error) && <div role="alert" className="small a-error">{err || pvState?.error}</div>}
+        <div className="rl-actions">
+          <button className="btn btn-secondary btn-sm" data-testid="waive-submit" title="以后同类都不检查，可在查看口径撤销" disabled={busy || !pv} onClick={() => { if (needFailConfirm && !failConfirmed) setFailConfirmed(true); else void save() }}>{failConfirmed ? '确认改为未发现问题' : <><ActionIcon kind="same" />同类</>}</button>
+          <button className="btn btn-ghost btn-sm" data-testid="waive-only" title="只标这一处为不认同" disabled={busy} onClick={async () => { setBusy(true); setErr(''); try { await onSend(row, 'disagree', pendingNote); setOpen(false) } catch (e) { setErr(e instanceof Error ? e.message : '反馈未保存，请重试') } finally { setBusy(false) } }}><ActionIcon kind="only" />仅此处</button>
         </div>
-      )}
+      </div>}
     </div>
   )
 }

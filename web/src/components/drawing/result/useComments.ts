@@ -54,6 +54,7 @@ export function useComments(env: CommentsEnv) {
   // 阶段 5：共享项目里的图纸窗口，评论按作者显示。后端只在这种窗口里给每轮加 author；刚发出的评论没有 author，按"当前登录人"补
   const [shared, setShared] = useState(!!env.shared)
   const sharedChecked = useRef(false)
+  useEffect(() => { setShared(!!env.shared); sharedChecked.current = false }, [env.shared])
   const busy = threads.some(t => t.msgs.some(m => m.role === 'pending'))
 
   const fromServer = useCallback(async (sid: string): Promise<Thread[]> => {

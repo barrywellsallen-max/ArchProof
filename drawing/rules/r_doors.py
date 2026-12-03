@@ -431,10 +431,10 @@ def run_r4(a, premise):
         if not checked and has_balcony:
             bal_note = cnote or "（依据你确认的门的两侧）"
             items.append(item(head, NOT_CHECKED, f"阳台门，不检查门宽{bal_note}", None, loc,
-                              object_id=oid, category_source=src, **op, **(cfields or {"user_provided": True, "user_basis": "门的两侧"})))
+                              object_id=oid, category_source=src, **op, **(cfields or {"user_provided": True, "user_basis": "门的两侧"}), brief='阳台门，不检查门宽', notes=[]))
             continue
         if d.get("width_mm") is None:
-            items.append(item(head, UNKNOWN, "门块宽度读不到" + cnote, C_55038, loc, object_id=oid, category_source=src, **cfields))
+            items.append(item(head, UNKNOWN, "门块宽度读不到" + cnote, C_55038, loc, object_id=oid, category_source=src, **cfields, brief='门块宽度读不到', notes=[]))
             continue
         small = opening_mismatch(d)
         dj = {**d, "width_mm": small} if small is not None else d      # 判定用的门宽
@@ -446,25 +446,27 @@ def run_r4(a, premise):
             if any(v != PASS for v in loose.values()):
                 desc = "；".join(f"{c} → {v}" for c, v in loose.items())
                 items.append(item(head, UNKNOWN, f"按平面模型不属于 R4 检查的门，但门一侧房间为推测；推测的一侧换成其他房间时可能为：{desc}。"
-                                                 f"{note}。{tail}{tail_note}", C_55038, loc, object_id=oid, category_source=src, **op, **cfields))
+                                                 f"{note}。{tail}{tail_note}", C_55038, loc, object_id=oid, category_source=src, **op, **cfields, brief='一侧房间为推测，可能需检查', notes=door_notes(src, small, cfields)))
                 continue
         if not checked:      # 先判类别：不在检查范围的门不做编号自检
             items.append(item(head, NOT_CHECKED, f"不属于 R4 检查的门（如阳台门、储藏间门、公共空间之间的门）。{tail}{tail_note}", None, loc,
-                              object_id=oid, category_source=src, **op, **cfields))
+                              object_id=oid, category_source=src, **op, **cfields, brief='不属于门宽检查范围', notes=[]))
             continue
         small_fail = small is not None and any(judge(c, dj, premise.project)[0] == FAIL for c in checked)   # 按较小值判为问题的照判
         if numbered and d.get("code_check") not in ("一致", "自定义编号，跳过自检") and not small_fail:
             extra = "；" + "；".join(d["notes"]) if d.get("notes") else ""
             items.append(item(head, UNKNOWN, f"编号自检：{d.get('code_check')}（图中门编号含尺寸，这樘门的编号无法与门宽核对{extra}）。"
                               + (f"{mism}，请核对。" if mism else "") + f"{note}。{tail}{tail_note}",
-                              C_55038, loc, object_id=oid, category_source=src, **op, **cfields))
+                              C_55038, loc, object_id=oid, category_source=src, **op, **cfields, brief='门缺编号，无法核对门宽' if d.get('code_check') == '缺编号' else '门编号与门宽不一致', notes=door_notes(src, small, cfields)))
             continue
         res = [(c, *judge(c, dj, premise.project)) for c in checked]
         if NOT_CHECKED in cats:
             res.append((NOT_CHECKED, PASS, "不在检查范围", None))
         st = combine_candidates([r[1] for r in res])
+        original_status = st
         cap = ""
         if guessed is not None and st in (FAIL, SUGGEST):        # 平面模型一侧为推测：最多需核对
+            cfields["_brief_cap"] = st
             cap, st = f"（原判：{st}；门一侧房间为推测，结论最多为需核对）", UNKNOWN
         elif guessed is not None and st == PASS:
             # 推测的一侧当作未知后结论不同：不据推测判"未发现问题"（错误通过 = 0）
@@ -479,12 +481,12 @@ def run_r4(a, premise):
         if len(res) == 1:
             c, s_, why, cl = res[0]
             items.append(item(head, st, f"类别：{c}；{why}{cap}。{note}。{tail}{tail_note}", cl, loc, category=c, object_id=oid,
-                              category_source=src, **op, **cfields))
+                              category_source=src, **op, **cfields, brief=door_brief(c, dj, premise.project, guessed, small), notes=door_notes(src, small, cfields)))
         else:
             desc = "；".join(f"{c} → {s_}" for c, s_, _, _ in res)
             cl = next((r[3] for r in res if r[1] == FAIL), None) or next((r[3] for r in res if r[3]), C_55038)
             items.append(item(head, st, f"门的类别不确定，可能为：{desc}" + ("" if st != UNKNOWN or cap else "，结论不一致") + f"{cap}。{note}。{tail}{tail_note}",
-                              cl, loc, category="/".join(c for c, *_ in res), object_id=oid, category_source=src, **op, **cfields))
+                              cl, loc, category="/".join(c for c, *_ in res), object_id=oid, category_source=src, **op, **cfields, brief='门类别不确定，结论不一', notes=door_notes(src, small, cfields)))
     notes = [NOTE]
     unmeasured = sum(1 for d in doors if d.get("width_mm") is not None and "opening" in d and (d["opening"] or {}).get("width_mm") is None)
     if unmeasured:
@@ -497,4 +499,39 @@ def run_r4(a, premise):
     ex = a.get("doors", {}).get("stats", {}).get("excluded_by_view") or {}
     if ex:
         notes.append("大样、立面、屋顶等视图中的门不参与统计：" + "、".join(f"{k} {v} 樘" for k, v in ex.items()))
-    return rule_result("R4", "门宽", items, notes, empty_finding="未读到 T3 门块")
+    for it in items:
+        cap_status = it.pop("_brief_cap", None)
+        if cap_status and it.get("notes") is not None:
+            it["notes"] = [f"原判 {cap_status}·推测封顶", *it["notes"]][:4]
+    return rule_result("R4", "门宽", items, notes, empty_finding="未读到 T3 门块", empty_brief='未读到 T3 门块')
+
+
+def door_notes(source, small, fields):
+    notes = ['按两者较小值' if small is not None else '按门块宽度', '未扣门框门扇']
+    if fields.get('user_basis') == '核对口径':
+        notes.append('按核对口径')
+    elif fields.get('user_basis'):
+        notes.append('依据你的确认')
+    else:
+        notes.append('类别来源：平面' if source.startswith('平面') else '类别来源：原方法')
+    return notes
+
+
+def door_brief(category, door, project, guessed, small):
+    if small is not None:
+        return '门块宽与墙洞宽不一致'
+    category = '外门' if category == '公共出入口外门' else category
+    width = door['width_mm']
+    required, _, recommended, _ = limits('公共出入口外门' if category == '外门' else category, project)
+    if required and width < required:
+        return f'{category} {width:g} mm，小于 {required:g} mm'
+    if category == '外门':
+        if door.get('kind') not in ('单扇平开', '双扇平开', '子母门'):
+            return '无开启弧线，读不出单扇宽'
+        if door.get('kind') in ('双扇平开', '子母门') and max(door.get('leaves_mm') or [0]) < 800:
+            return '双扇门没有一扇达到 800 mm'
+    if recommended and width < recommended:
+        return f'{category} {width:g} mm，小于推荐 {recommended:g} mm'
+    if guessed is not None:
+        return f'{category} {width:g} mm，一侧为推测'
+    return f'{category} {width:g} mm'

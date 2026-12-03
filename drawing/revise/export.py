@@ -168,7 +168,7 @@ def build_rows(result, analysis=None):
         loc = it.get("location") or {}
         item = short_item(it.get("item") or "", loc.get("rooms") or "")
         line1 = guess_text(a["line1"])          # Q5：推测类别写作"电梯井（推测）"（旧结果中的"?"在这里改写）；页面按 *_parts 分段显示
-        rows.append({"key": row_key(rid, oid, nth), "code": a["code"], "group": a["group"], "rule_id": rid, "rule_name": name, "object_id": oid, "nth": nth, "status": it["status"],
+        rows.append({**{k: it[k] for k in ("brief", "notes") if k in it}, "key": row_key(rid, oid, nth), "code": a["code"], "group": a["group"], "rule_id": rid, "rule_name": name, "object_id": oid, "nth": nth, "status": it["status"],
                      "view": _page_title(rid, it, plans), "floors": loc.get("floors") or [], "location": guess_text(loc.get("text") or ""), "object": guess_text(loc.get("rooms") or it.get("item") or ""),
                      "item": guess_text(item), "item_parts": guess_parts(item),
                      "line1": line1, "line1_parts": guess_parts(line1), "line2": a["line2"], "line2_source": a.get("line2_source"), "basis": (f"{cl.get('standard_code')} 第 {cl.get('clause_id')} 条" if cl.get("clause_id") else ""),
@@ -243,7 +243,7 @@ def merge_marks(marks, gap_mm=None, max_span_mm=None, min_count=None):
         box = [round(v) for v in c["box"]]
         out.append({**first, "code": first["group"], "box": box, "frame": frame_vertices(box), "label": f"{first['group']} 共 {len(its)} 处", "count": len(its),
                     "with_text": any(m["with_text"] for m in its), "entities": [e for m in its for e in m["entities"]],
-                    "members": [{"code": m["code"], "box": m["box"], "line1": m["line1"]} for m in its]})
+                    "members": [{**{k: m[k] for k in ("brief", "notes") if k in m}, "code": m["code"], "box": m["box"], "line1": m["line1"]} for m in its]})
     out.sort(key=lambda m: m["order"])
     return out
 
@@ -269,7 +269,7 @@ def build_model(result, analysis):
         text = a["group"] not in first_of_group
         first_of_group.add(a["group"])
         ents = [{**e, "scheme": sc["no"]} for sc in ((it.get("suggestion") or {}).get("schemes") or []) for e in sc.get("entities") or []]
-        pg["marks"].append({"code": a["code"], "group": a["group"], "status": it["status"], "rule_id": rid, "box": box, "frame": frame_vertices(box), "line1": guess_text(a["line1"]), "line2": a["line2"],
+        pg["marks"].append({**{k: it[k] for k in ("brief", "notes") if k in it}, "code": a["code"], "group": a["group"], "status": it["status"], "rule_id": rid, "box": box, "frame": frame_vertices(box), "line1": guess_text(a["line1"]), "line2": a["line2"],
                             "with_text": text, "entities": ents, "label": a["code"], "order": len(pg["marks"])})
     for pg in pages.values():
         pg["marks"] = merge_marks(pg["marks"])
@@ -307,12 +307,12 @@ def page_payload(pg):
         for e in m["entities"]:
             d = "M" + "L".join(f"{X(p[0]):.1f} {Y(p[1]):.1f}" for p in e["pts"])
             ents.append({"d": d, "scheme": e["scheme"], **({"text": e["text"], "x": round(X(e["at"][0]), 1), "y": round(Y(e["at"][1]), 1)} if e["kind"] == "dim" else {})})
-        one = {"code": m["code"], "status": m["status"], "rule_id": m["rule_id"], "d": _rect_path(m["frame"], X, Y), "x": round(X(b[2]), 1), "y": round(Y(b[3]), 1),
+        one = {**{k: m[k] for k in ("brief", "notes") if k in m}, "code": m["code"], "status": m["status"], "rule_id": m["rule_id"], "d": _rect_path(m["frame"], X, Y), "x": round(X(b[2]), 1), "y": round(Y(b[3]), 1),
                "cx": round(X((b[0] + b[2]) / 2), 1), "cy": round(Y((b[1] + b[3]) / 2), 1), "line1": m["line1"], "line1_parts": guess_parts(m["line1"]), "line2": m["line2"], "entities": ents,
                "label": m.get("label") or m["code"]}
         if m.get("members"):            # Q4：合成的批注列出每一处（页面坐标），浮窗里可逐处定位
             one["count"] = m["count"]
-            one["members"] = [{"code": x["code"], "line1": x["line1"], "line1_parts": guess_parts(x["line1"]), "d": _rect_path(frame_vertices(x["box"]), X, Y),
+            one["members"] = [{**{k: x[k] for k in ("brief", "notes") if k in x}, "code": x["code"], "line1": x["line1"], "line1_parts": guess_parts(x["line1"]), "d": _rect_path(frame_vertices(x["box"]), X, Y),
                                "x": round(X(x["box"][2]), 1), "y": round(Y(x["box"][3]), 1), "cx": round(X((x["box"][0] + x["box"][2]) / 2), 1), "cy": round(Y((x["box"][1] + x["box"][3]) / 2), 1)}
                               for x in m["members"]]
         marks.append(one)

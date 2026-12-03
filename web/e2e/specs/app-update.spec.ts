@@ -61,7 +61,7 @@ test('本地设置页：Docker 与源码运行方式不显示一键更新按钮�
   await expect(page.getByTestId('update-result')).toContainText('发现新版本：v0.1.1')
   await expect(page.getByTestId('update-start-btn')).toHaveCount(0)
   await expect(page.getByTestId('update-steps')).toBeVisible()
-  await expect(page.getByTestId('update-command')).toContainText('docker compose -f docker-compose.local.yml up -d --build')
+  await expect(page.getByTestId('update-command')).toContainText('docker compose -f docker-compose.local.yml pull')
   await expect(page.getByTestId('update-steps')).toContainText('data/')
 
   // 源码运行方式提示使用根目录更新脚本
@@ -98,4 +98,32 @@ test('在线后台：主管理员看到版本与更新区块并只显示更新�
   await page.goto('/#/account')
   await expect(page.getByTestId('account-page')).toBeVisible()
   await expect(page.getByTestId('update-section')).toHaveCount(0)
+})
+
+
+test('Docker 本地版：可自动更新时显示按钮、进度并刷新到新版本', async ({ page, request }) => {
+  await reset(request, { local: true, keysRequired: [] })
+  await request.post(`${MOCK}/__mock/update`, { data: { runtime: 'docker', dockerAuto: true, checkMode: 'update', latestVersion: '0.1.1', startMode: 'success' } })
+  await page.goto('/#/settings')
+  await page.getByTestId('update-check-btn').click()
+  await expect(page.getByTestId('update-start-btn')).toBeVisible()
+  await page.getByTestId('update-start-btn').click()
+  await expect(page.getByTestId('update-progress')).toBeVisible()
+  await expect(page.getByTestId('update-cancel-btn')).not.toBeVisible()
+  await expect(page.getByTestId('update-current-version')).toContainText('v0.1.1', { timeout: 15000 })
+})
+
+test('Docker 本地版：失败提示在主动检查后消失，重新打开不重复提示', async ({ page, request }) => {
+  await reset(request, { local: true, keysRequired: [] })
+  await request.post(`${MOCK}/__mock/update`, { data: { runtime: 'docker', dockerAuto: true, status: 'failed', phase: 'failed', target_version: '0.1.1', error: '更新失败，已恢复为 0.1.0', last_result: { ok: false, message: '更新失败，已恢复为 0.1.0' } } })
+  await page.goto('/#/settings')
+  await expect(page.getByTestId('update-rollback-error')).toBeVisible()
+  await expect(page.getByTestId('update-error')).toBeVisible()
+  await page.getByTestId('update-check-btn').click()
+  await expect(page.getByTestId('update-rollback-error')).toHaveCount(0)
+  await expect(page.getByTestId('update-error')).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByTestId('update-section')).toBeVisible()
+  await expect(page.getByTestId('update-rollback-error')).toHaveCount(0)
+  await expect(page.getByTestId('update-error')).toHaveCount(0)
 })
