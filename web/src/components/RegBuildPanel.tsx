@@ -61,7 +61,7 @@ export function RegBuildPanel({
   const [uploading, setUploading] = useState('')
   const [actionError, setActionError] = useState('')
   const [status, setStatus] = useState<RegBuildStatus | null>(null)
-  const [restartingWait, setRestartingWait] = useState(false)
+  const [restartFrom, setRestartFrom] = useState<{ bootId: string; sawDown: boolean } | null>(null)
   const [restartTimedOut, setRestartTimedOut] = useState(false)
   const [pickingNew, setPickingNew] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -69,7 +69,6 @@ export function RegBuildPanel({
 
   const folderRef = useRef<HTMLInputElement>(null)
   const filesRef = useRef<HTMLInputElement>(null)
-  const restartRef = useRef<{ startedAt: number; wasMissing: boolean; bootId: string; sawDown: boolean } | null>(null)
 
   const syncStatus = useCallback(async () => {
     try {
@@ -89,86 +88,73 @@ export function RegBuildPanel({
 
   // 运行中轮询进度与已用时间
   useEffect(() => {
-    if (!local || status?.status !== 'running') return
+    if (!local || status?.status !== 'running' || restartFrom) return
     let alive = true
-    const poll = window.setInterval(async () => {
+    let sawDown = false
+    let timer: number
+    const poll = async () => {
       try {
-        const next = await getRegBuildStatus()
+        const next = await getRegBuildStatus(AbortSignal.timeout(5000))
         if (!alive) return
+        // 自动重启可能在两次轮询之间完成，新进程只会返回空闲态。
+        const changed = status.boot_id && next.boot_id && status.boot_id !== next.boot_id
+        if (next.status === 'idle' && (changed || (sawDown && !next.boot_id))) {
+          setRestartFrom({ bootId: status.boot_id, sawDown })
+          return
+        }
         setStatus(next)
       } catch {
-        // 若进程刚好自动重启导致短暂断连，转入重启等待
-        if (alive && status.can_auto_restart) {
-          restartRef.current ??= {
-            startedAt: Date.now(),
-            wasMissing: health?.regulations?.source === '未生成',
-            bootId: status.boot_id,
-            sawDown: true,
-          }
-          setRestartingWait(true)
-        }
+        sawDown = true
       }
-    }, POLL_MS)
+      if (alive) timer = window.setTimeout(poll, POLL_MS)
+    }
+    timer = window.setTimeout(poll, POLL_MS)
     const tick = window.setInterval(() => setNowTick(Date.now()), 1000)
     return () => {
       alive = false
-      window.clearInterval(poll)
+      window.clearTimeout(timer)
       window.clearInterval(tick)
     }
-  }, [local, status?.status, status?.can_auto_restart, status?.boot_id, health?.regulations?.source])
+  }, [local, status?.status, status?.boot_id, restartFrom])
 
-  // 生成完成且允许自动重启：轮询 /api/health 直到服务恢复且规范库可用，超时 2 分钟提示手动重启
+  const restartBoot = restartFrom?.bootId ?? (status?.status === 'done' ? status.boot_id : null)
+  const restartSawDown = restartFrom?.sawDown ?? false
+  const restartingWait = !!restartFrom || (status?.status === 'done' && (status.restarting || status.can_auto_restart))
+  // 源码手动重启也走此流程。超时后继续检查，允许用户稍后重启。
   useEffect(() => {
-    const needRestart = status?.status === 'done' && (status.restarting || status.can_auto_restart)
-    if (!needRestart && !restartingWait) return
-    if (!restartRef.current) {
-      restartRef.current = {
-        startedAt: Date.now(),
-        wasMissing: health?.regulations?.source === '未生成',
-        bootId: status?.boot_id || '',
-        sawDown: false,
-      }
-    }
-    setRestartingWait(true)
-    setRestartTimedOut(false)
+    if (!local || restartBoot === null) return
     let alive = true
-    const timer = window.setInterval(async () => {
-      const ctx = restartRef.current
-      if (!alive || !ctx) return
-      if (Date.now() - ctx.startedAt > RESTART_TIMEOUT_MS) {
-        setRestartTimedOut(true)
-        window.clearInterval(timer)
-        return
-      }
+    let sawDown = restartSawDown
+    let timer: number
+    const deadline = window.setTimeout(() => setRestartTimedOut(true), RESTART_TIMEOUT_MS)
+    const poll = async () => {
       try {
-        const h = await getHealth()
+        const h = await getHealth({ cache: 'no-store', signal: AbortSignal.timeout(5000) })
         if (!alive) return
         const libReady = h.status === 'ok' && !!h.regulations && h.regulations.source !== '未生成'
-        if (!libReady) return
-        if (ctx.wasMissing || ctx.sawDown) {
-          window.clearInterval(timer)
-          window.location.reload()
-          return
-        }
-        // 已有规范库补充更新时，通过 boot_id 变化确认已重启为新进程
-        try {
-          const s = await getRegBuildStatus()
-          if (s.boot_id && ctx.bootId && s.boot_id !== ctx.bootId) {
-            window.clearInterval(timer)
+        if (libReady) {
+          const next = await getRegBuildStatus(AbortSignal.timeout(5000))
+          if (!alive) return
+          const restarted = restartBoot && next.boot_id
+            ? next.boot_id !== restartBoot
+            : sawDown && next.status === 'idle'
+          if (restarted) {
             window.location.reload()
+            return
           }
-        } catch {
-          ctx.sawDown = true
         }
       } catch {
-        ctx.sawDown = true
+        sawDown = true
       }
-    }, POLL_MS)
+      if (alive) timer = window.setTimeout(poll, POLL_MS)
+    }
+    timer = window.setTimeout(poll, POLL_MS)
     return () => {
       alive = false
-      window.clearInterval(timer)
+      window.clearTimeout(timer)
+      window.clearTimeout(deadline)
     }
-  }, [status?.status, status?.restarting, status?.can_auto_restart, status?.boot_id, restartingWait, health?.regulations?.source])
+  }, [local, restartBoot, restartSawDown])
 
   if (!local) return null
 
@@ -230,9 +216,6 @@ export function RegBuildPanel({
   const startBuild = async () => {
     if (!selected.length || uploading || glmMissing) return
     setActionError('')
-    restartRef.current = null
-    setRestartingWait(false)
-    setRestartTimedOut(false)
     try {
       let batchId = ''
       for (let i = 0; i < selected.length; i++) {
@@ -243,6 +226,8 @@ export function RegBuildPanel({
       }
       setUploading('正在启动生成任务…')
       const started = await startRegBuild(batchId)
+      setRestartFrom(null)
+      setRestartTimedOut(false)
       setStatus(started)
       setPickingNew(false)
       setSelected([])
@@ -258,11 +243,10 @@ export function RegBuildPanel({
   const retryBuild = async () => {
     if (!status?.batch_id || glmMissing) return
     setActionError('')
-    restartRef.current = null
-    setRestartingWait(false)
-    setRestartTimedOut(false)
     try {
       const started = await startRegBuild(status.batch_id)
+      setRestartFrom(null)
+      setRestartTimedOut(false)
       setStatus(started)
       setPickingNew(false)
     } catch (e) {
@@ -416,7 +400,7 @@ export function RegBuildPanel({
 
       {actionError && <div className="a-error" role="alert" data-testid="regbuild-action-error">{actionError}</div>}
 
-      {status && status.status === 'running' && (
+      {status && status.status === 'running' && !restartFrom && (
         <div className="regbuild-status-box" data-testid="regbuild-running-box">
           <div className="regbuild-status-head">
             <strong data-testid="regbuild-progress">{progressText}</strong>
@@ -430,24 +414,22 @@ export function RegBuildPanel({
         </div>
       )}
 
-      {status && status.status === 'done' && !pickingNew && (
+      {status && (status.status === 'done' || restartFrom) && !pickingNew && (
         <div className="regbuild-status-box regbuild-done" data-testid="regbuild-done-box">
-          {restartingWait ? (
-            restartTimedOut ? (
-              <div role="alert" data-testid="regbuild-restart-timeout">
-                <strong>服务超过 2 分钟仍未恢复，请手动重启程序后刷新页面。</strong>
-                <div className="regbuild-actions" style={{ marginTop: 8 }}>
-                  <button type="button" className="btn btn-secondary" onClick={() => window.location.reload()}>刷新页面</button>
-                </div>
+          {restartTimedOut ? (
+            <div role="alert" data-testid="regbuild-restart-timeout">
+              <strong>服务超过 2 分钟仍未恢复，请手动重启程序后刷新页面。</strong>
+              <div className="regbuild-actions" style={{ marginTop: 8 }}>
+                <button type="button" className="btn btn-secondary" onClick={() => window.location.reload()}>刷新页面</button>
               </div>
-            ) : (
-              <p role="status" data-testid="regbuild-restart-banner">
-                <strong>规范库已生成，正在重启服务</strong>（恢复后将自动刷新页面…）
-              </p>
-            )
+            </div>
+          ) : restartingWait ? (
+            <p role="status" data-testid="regbuild-restart-banner">
+              <strong>{restartFrom ? '服务已重启，正在检查规范库' : '规范库已生成，正在重启服务'}</strong>（恢复后将自动刷新页面…）
+            </p>
           ) : (
             <p role="status" data-testid="regbuild-manual-restart">
-              <strong>规范库已生成，请重启程序</strong>使新规范库生效。
+              <strong>规范库已生成，请重启程序</strong>（恢复后将自动刷新页面…）
             </p>
           )}
           {status.reports.length > 0 && (

@@ -1,7 +1,7 @@
 import { RetainedDrawing } from '../components/drawing/Retained'
 import { clearDrawingCache, drawingAccount } from '../components/drawing/cache'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, cancelChat, deleteSession, getDrawingWindow, getProject, getSessionDrawing, getSessionProject, getSidebar, getTurns, libInfo as fetchLibInfo, listMemories, listSessions, mismatchDiffs, moveSession, patchProject, patchSessionProject, setResolution, staleOf, streamChat } from '../api'
+import { ApiError, cancelChat, deleteSession, getDrawingWindow, getProject, getSessionDrawing, getSessionProject, getSidebar, getTurns, libInfo as fetchLibInfo, listSessions, mismatchDiffs, moveSession, patchProject, patchSessionProject, setResolution, staleOf, streamChat } from '../api'
 import { StaleDialog, ViewerContext } from '../collab'
 import { AnswerView } from '../components/AnswerView'
 import { FeedbackBar } from '../components/Feedback'
@@ -538,15 +538,16 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
     : { kind: 'window', id: sid, title: winTitle })
   const openMemory = () => setMemDlg(memScope())
 
-  // 窗口顶部的"项目记忆 N / 本窗口记忆 N"：窗口里有回答之后读取；发送、弹窗里增删后刷新
+  // 窗口顶部的"项目记忆 N"：窗口里有回答之后读取；发送、弹窗里增删后刷新
   const chatReady = route.kind === 'chat' && !loading && hasAnswers
   useEffect(() => {
-    if (!chatReady) return
+    if (!chatReady || !winProjectId) return
     let alive = true
-    const req = winProjectId
-      ? getProject(winProjectId).then(d => { projBase.current = { id: winProjectId, at: d.updated_at }; return d.memories_total ?? d.memories?.length ?? 0 })
-      : listMemories({ kind: 'window', id: sid, title: '' }).then(d => d.memories.length)
-    req.then(n => { if (alive) setMemCount(n) }).catch(e => { if (alive) { setMemCount(null); unauthorized(e) } })
+    getProject(winProjectId).then(d => {
+      if (!alive) return
+      projBase.current = { id: winProjectId, at: d.updated_at }
+      setMemCount(d.memories_total ?? d.memories?.length ?? 0)
+    }).catch(e => { if (alive) { setMemCount(null); unauthorized(e) } })
     return () => { alive = false }
   }, [chatReady, winProjectId, sid, memRev, unauthorized])
 
@@ -733,9 +734,11 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
             ) : null}
             <span className="win-title" data-testid="chat-title">{winTitle}</span>
             <span className="grow" />
-            <button type="button" className="btn btn-secondary win-mem" data-testid="open-memory" onClick={openMemory}>
-              {winProjectId ? '项目记忆' : '本窗口记忆'}{memCount !== null && <span className="num" data-testid="memory-count"> {memCount}</span>}
-            </button>
+            {winProjectId && (
+              <button type="button" className="btn btn-secondary win-mem" data-testid="open-memory" onClick={openMemory}>
+                项目记忆{memCount !== null && <span className="num" data-testid="memory-count"> {memCount}</span>}
+              </button>
+            )}
           </div>
 
           <div className="messages" data-testid="messages">

@@ -42,7 +42,7 @@ const post = (body: unknown): RequestInit => ({
 })
 
 export const getMe = () => json<Me>('/api/me')
-export const getHealth = () => json<Health>('/api/health')
+export const getHealth = (init?: RequestInit) => json<Health>('/api/health', init)
 export const getLocalSettings = () => json<LocalSettings>('/api/local/settings')
 export const saveLocalSettings = (values: Record<string, string>) => json<LocalSettings>('/api/local/settings', { ...post(values), method: 'PUT' })
 export const testLocalSettings = () => json<ConnectionResult>('/api/local/settings/test', { method: 'POST' })
@@ -54,7 +54,8 @@ export function uploadRegBuildFiles(files: File[], batchId?: string) {
 }
 export const startRegBuild = (batchId?: string) =>
   json<RegBuildStatus>('/api/local/regbuild/start', post(batchId ? { batch_id: batchId } : {}))
-export const getRegBuildStatus = () => json<RegBuildStatus>('/api/local/regbuild/status')
+export const getRegBuildStatus = (signal?: AbortSignal) =>
+  json<RegBuildStatus>('/api/local/regbuild/status', { cache: 'no-store', signal })
 export const cancelRegBuild = () => json<RegBuildStatus & { ok: boolean }>('/api/local/regbuild/cancel', { method: 'POST' })
 export const checkAppUpdate = () => json<UpdateCheckResult>('/api/update/check')
 export const getUpdateStatus = () => json<UpdateStatus>('/api/local/update/status')

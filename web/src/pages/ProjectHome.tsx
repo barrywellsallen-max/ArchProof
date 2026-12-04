@@ -5,11 +5,12 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { ApiError, getDrawingRules, getDrawingTask, getMembers, getProject, listProjectCheckRules, patchProject, staleOf } from '../api'
 import { Avatar, StaleDialog } from '../collab'
 import { FloatCard, FloatSection } from '../components/FloatCard'
+import { displayedIssueCounts } from '../components/drawing/common'
 import { IconWinDrawing, IconWinQa } from '../components/Icons'
 import { MembersDialog } from '../components/MembersDialog'
 import { fmtMDHM } from '../format'
 import { useLocalMode } from '../localMode'
-import { PROJECT_FIELDS, type CheckRule, type DrawingRules, type DrawingSummary, type Member, type ProjectDetail, type SidebarProject, type SidebarWindow } from '../types'
+import { PROJECT_FIELDS, type CheckRule, type DrawingRules, type IssueCounts, type Member, type ProjectDetail, type SidebarProject, type SidebarWindow } from '../types'
 import { ProjectGrid } from '../components/ProjectPanel'
 import { NwBox } from './NewWindow'
 
@@ -58,7 +59,7 @@ export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, 
   const [members, setMembers] = useState<Member[] | null>(null)
   const [memDlgOpen, setMemDlgOpen] = useState(false)
   const [rev, setRev] = useState(0)
-  const [counts, setCounts] = useState<Record<string, DrawingSummary | null>>({})
+  const [counts, setCounts] = useState<Record<string, IssueCounts | null>>({})
   const sbKey = sidebarProject ? `${sidebarProject.updated_at}:${sidebarProject.name}:${sidebarProject.windows.length}` : ''
 
   useEffect(() => {
@@ -108,7 +109,7 @@ export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, 
     let alive = true
     for (const d of (detail?.drawings ?? []).slice(0, 4)) {
       if (d.status !== 'done' || !d.task_id) continue
-      getDrawingTask(d.task_id).then(t => { if (alive) setCounts(c => ({ ...c, [d.task_id]: t.result?.summary ?? null })) }).catch(() => {})
+      getDrawingTask(d.task_id).then(t => { if (alive) setCounts(c => ({ ...c, [d.task_id]: displayedIssueCounts(t.result) })) }).catch(() => {})
     }
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps

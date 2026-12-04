@@ -13,21 +13,23 @@
 
 ![首页：提问规范，或上传图纸自查](docs/images/ui-home.webp)
 
-![项目首页：窗口、成员、项目信息与记忆](docs/images/ui-project.webp)
-
 ![图纸自查：整套图上的批注与问题清单](docs/images/ui-result.webp)
 
 ![规范检索、功能格局与图上评论的局部界面](docs/images/ui-features.webp)
 
 ## 下载与安装
 
-| 方式（点击下载） | 要先安装 | 读图工具 [LibreDWG](https://github.com/LibreDWG/libredwg) |
-|---|---|---|
-| [Docker（推荐）](https://github.com/barrywellsallen-max/ArchProof/archive/refs/heads/main.zip) | [Docker](https://docs.docker.com/get-docker/)（Windows、macOS 装 [Docker Desktop](https://www.docker.com/products/docker-desktop/)） | 已内置（镜像里已带） |
-| [Windows 发布包 0.1.1](https://github.com/barrywellsallen-max/ArchProof/releases/download/v0.1.1/archproof-local-0.1.1-win64.zip) | [Python 3.12](https://www.python.org/downloads/) | 已内置 |
-| [从源码运行](https://github.com/barrywellsallen-max/ArchProof/archive/refs/heads/main.zip) | [Python 3.12](https://www.python.org/downloads/)、[Node.js](https://nodejs.org/zh-cn/download) 20.19 以上 | 需自行安装 [0.13.3](https://github.com/LibreDWG/libredwg/releases/tag/0.13.3) |
+当前正式版：**V0.1.2**。三种安装方案任选其一：
 
-**Docker**：点上表下载代码并解压，在解压后的目录里运行下面的命令，再用浏览器打开 http://127.0.0.1:8080 ，在“设置”页填写 API Key。
+| 方案（点击下载） | 要先安装 | 读图工具 [LibreDWG](https://github.com/LibreDWG/libredwg) |
+|---|---|---|
+| 方案一：[Docker（推荐）V0.1.2](https://github.com/barrywellsallen-max/ArchProof/archive/refs/tags/v0.1.2.zip) | [Docker](https://docs.docker.com/get-docker/)（Windows、macOS 装 [Docker Desktop](https://www.docker.com/products/docker-desktop/)） | 已内置（镜像里已带） |
+| 方案二：[Windows 发布包 V0.1.2](https://github.com/barrywellsallen-max/ArchProof/releases/download/v0.1.2/archproof-local-0.1.2-win64.zip) | [Python 3.12](https://www.python.org/downloads/) | 已内置 |
+| 方案三：[从源码运行 V0.1.2](https://github.com/barrywellsallen-max/ArchProof/archive/refs/tags/v0.1.2.zip) | [Python 3.12](https://www.python.org/downloads/)、[Node.js](https://nodejs.org/zh-cn/download) 20.19 以上 | 需自行安装 [0.13.3](https://github.com/LibreDWG/libredwg/releases/tag/0.13.3) |
+
+### 方案一：Docker（推荐）
+
+点上表下载代码并解压，在解压后的目录里运行下面的命令，再用浏览器打开 http://127.0.0.1:8080 ，在“设置”页填写 API Key。
 
 ```bash
 docker compose -f docker-compose.local.yml pull
@@ -36,9 +38,15 @@ docker compose -f docker-compose.local.yml up -d
 
 第一条命令下载现成镜像（在 GitHub 镜像仓库，国内网络可能较慢）；以后在“设置”页点“检查更新”即可一键更新。想从源码自己构建，把第二条换成 `docker compose -f docker-compose.local.yml up -d --build`（自己构建的镜像不支持一键更新）。
 
-**Windows 发布包**：点上表下载，解压后双击 `一键启动.bat`；历史版本见 [Releases](https://github.com/barrywellsallen-max/ArchProof/releases)。
+### 方案二：Windows 发布包
 
-从源码运行、macOS / Linux 与团队在线部署的步骤见 [下载与安装](docs/下载与安装.md)，服务器部署见 [部署说明](docs/部署说明.md)。
+点上表下载，解压后双击 `一键启动.bat`；历史版本见 [Releases](https://github.com/barrywellsallen-max/ArchProof/releases)。
+
+### 方案三：从源码运行
+
+点上表下载代码并解压，Windows、macOS / Linux 的步骤见 [下载与安装](docs/下载与安装.md)。团队在线部署（服务器）见 [部署说明](docs/部署说明.md)。
+
+### API Key 与费用
 
 | API Key | 是否必填 | 用途 |
 |---|---|---|

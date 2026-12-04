@@ -162,7 +162,7 @@ test.describe('规范检索窗口', () => {
   }
   const startInProject = async (page: Page, text?: string) => { await openProjectHome(page); await ask(page, text) }
 
-  test('顶部：项目内窗口显示"项目名 / 窗口标题"和"项目记忆 N"；未放入项目只显示标题和"本窗口记忆 N"', async ({ page, request }) => {
+  test('顶部：项目内窗口显示"项目名 / 窗口标题"和"项目记忆 N"；未放入项目只显示标题', async ({ page, request }) => {
     await seedAll(request)
     await post(request, '/__mock/chat-effects', { memory_notice: '已记入项目记忆：地下室不在本次自查范围', memory: { category: '检查范围', text: '地下室不在本次自查范围' } })
     await login(page)
@@ -175,8 +175,8 @@ test.describe('规范检索窗口', () => {
     await ask(page, '消防电梯前室')
     await expect(page.getByTestId('win-project')).toHaveCount(0)
     await expect(page.getByTestId('chat-title')).toHaveText('消防电梯前室')
-    await expect(page.getByTestId('open-memory')).toContainText('本窗口记忆')
-    await expect(page.getByTestId('memory-count')).toHaveText('0')
+    await expect(page.getByTestId('open-memory')).toHaveCount(0)
+    await expect(page.getByTestId('memory-count')).toHaveCount(0)
   })
 
   test('记忆提示：回答上方一行"已记入项目记忆：…"，点"查看"打开记忆弹窗；没有写入时不显示', async ({ page, request }) => {
@@ -408,9 +408,12 @@ test.describe('记忆弹窗', () => {
     await win(page, 'wl1').getByRole('button').click()
     await expect(page.getByTestId('user-msg')).toBeVisible()
     await expect(page.getByTestId('win-project')).toHaveCount(0)
-    await expect(page.getByTestId('open-memory')).toContainText('本窗口记忆')
-    await expect(page.getByTestId('memory-count')).toHaveText('1')
-    await open(page)
+    await expect(page.getByTestId('open-memory')).toHaveCount(0)
+    await page.getByTestId('open-account').click()
+    await page.getByTestId('acc-tab-memory').click()
+    await expect(page.getByTestId('mm-win-text')).toHaveText('1 个窗口共 1 条窗口记忆')
+    await page.getByTestId('mm-win-view').click()
+    await page.getByTestId('mm-win-open').click()
     await expect(page.getByTestId('memory-dialog')).toHaveAttribute('data-scope', 'window')
     await expect(page.getByTestId('mem-title')).toContainText('本窗口记忆')
     await expect(page.getByTestId('mem-note')).toContainText('只在这个窗口内使用')
@@ -419,8 +422,14 @@ test.describe('记忆弹窗', () => {
     await page.getByTestId('mem-new-text').fill('一梯两户，每户设一部入户电梯厅')
     await page.getByTestId('mem-new-save').click()
     await expect(page.getByTestId('mem-item')).toHaveCount(2)
-    await page.getByTestId('mem-forget').first().click()
+    const added = page.getByTestId('mem-item').filter({ hasText: '一梯两户，每户设一部入户电梯厅' })
+    await added.getByTestId('mem-edit').click()
+    await page.getByTestId('mem-edit-text').fill('一梯两户，电梯厅共用')
+    await page.getByTestId('mem-edit-save').click()
+    await page.getByTestId('mem-item').filter({ hasText: '一梯两户，电梯厅共用' }).getByTestId('mem-forget').click()
     await expect(page.getByTestId('mem-forget-box')).toContainText('这个窗口之后不再参考它')
+    await page.getByTestId('mem-forget-confirm').click()
+    await expect(page.getByTestId('mem-item')).toHaveCount(1)
   })
 })
 

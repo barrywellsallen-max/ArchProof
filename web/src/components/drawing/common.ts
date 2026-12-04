@@ -1,5 +1,10 @@
 // 图纸自查：展示用的小工具。只做"状态 → 样式 / 文字标签"和数值显示，不判断、不改写任何结论。
-import type { DrawingStatus } from '../../types'
+import type { DrawingResult, DrawingStatus } from '../../types'
+
+/** 结果页与项目首页共用。同一原因合并后的计数优先。 */
+export function displayedIssueCounts(result: DrawingResult | null | undefined) {
+  return result?.issue_counts_merged ?? result?.issue_counts ?? null
+}
 
 /** 轮询节奏（接口说明 4.1）：前 30 秒每 2 秒一次，之后每 5 秒一次。测试可用 window.__JZ_POLL_MS 加快。 */
 export function pollDelay(elapsedMs: number): number {
