@@ -5,6 +5,7 @@
 // 回答一律是接口的结构化结果，前端不拼写。
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, cancelChat, deleteCommentThread, getComments, getDrawingWindow, streamChat, undoCommentChange } from '../../../api'
+import { notifyMyRulesChanged } from '../../../myRules'
 import { idleStages, mid, newRequestId, newSid, restoreMsgs, type AsstMsg, type Msg, type PendMsg } from '../../../chatMsgs'
 import type { ChatResult, CommentAnchor, CommentAnchorIn, Me, Quota } from '../../../types'
 import type { Fb } from '../../Feedback'
@@ -138,6 +139,7 @@ export function useComments(env: CommentsEnv) {
         onRechecked()
       }
       if (res.rule_proposal) onProposalDone?.()
+      if (res.my_rule?.result === 'saved') notifyMyRulesChanged()
     } catch (e) {
       const note = (t: string, kind: 'error' | 'limit' | 'info', retry?: string, regenerate?: { requestId: string; text: string }) =>
         patchThread(key, th2 => ({ ...th2, msgs: th2.msgs.map(m => (m.id === pid ? { id: pid, role: 'note', text: t, kind, retry, regenerate } : m)) }))

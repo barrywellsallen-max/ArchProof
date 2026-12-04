@@ -141,6 +141,16 @@ def unit_area(rooms, infos=None):
     return round(sum(r["area_m2"] for r in inc), 2), [r for r in rooms if r not in inc]
 
 
+def unit_area_comparison(area, limit, rooms, excluded):
+    """官方 R10 与我的规则共用面积误差带及并入外墙窄条的不确定性。"""
+    res, why = compare(area, limit)
+    strips = round(sum(r.get("strips_m2") or 0 for r in rooms if r not in excluded), 2)
+    if strips and res == "ok" and compare(area - strips, limit)[0] != "ok":
+        res, why = "near", (f"{area:.2f} m² 含并入的外墙窄条 {strips:.2f} m²，不计窄条时 {area - strips:.2f} m² < {limit:g} m²，"
+                            f"请核对窄条是否计入使用面积")
+    return res, why
+
+
 def area_line_check(v, rooms_of_unit):
     """套型面积线核对户归组：→ {户编号: 说明}（不一致的才列）。房间按代表点归入包含它的最小面积线。"""
     outs = [(Polygon(x["outline"]).buffer(0), x) for x in v.get("area_outlines", [])]
@@ -263,13 +273,8 @@ def _r10_judge_detail(cats, u, rooms, area, excluded, cfg, premise, waive=None):
     if missing and not waived_missing:
         checks.append((FAIL, f"套内没有{'、'.join(missing)}（每套住宅应有卧室、起居室、厨房和卫生间等基本功能空间）", C_R10))
     limit = cfg["normal_min_m2"] if living and not only_living else cfg["minimal_min_m2"]
-    res, w = compare(area, limit)
+    res, w = unit_area_comparison(area, limit, rooms, excluded)
     ex = f"（不含{'、'.join(r.get('name') or '' for r in excluded)}）" if excluded else ""
-    strips = round(sum(r.get("strips_m2") or 0 for r in rooms if r not in excluded), 2)
-    if strips and res == "ok" and compare(area - strips, limit)[0] != "ok":
-        # V0.2.3：并入的外墙窄条可能不是使用面积（D2 B 户型窗外带空调符号的 1.22 m²），不计时不满足限值，不能判未发现问题
-        res, w = "near", (f"{area:.2f} m² 含并入的外墙窄条 {strips:.2f} m²，不计窄条时 {area - strips:.2f} m² < {limit:g} m²，"
-                          f"请核对窄条是否计入使用面积")
     if only_living:
         kind = "户内有起居室、没有卧室的套型"
         if res == "ok" and area <= cfg["normal_min_m2"] + _tol(cfg["normal_min_m2"]):

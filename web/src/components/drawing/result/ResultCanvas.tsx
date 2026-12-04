@@ -12,7 +12,7 @@ import { PlanCanvas, type CanvasApi, type CanvasTool, type CvDoor, type CvEmptyV
 import { ToolComment, ToolPan, ToolPen, ToolSelect } from '../canvas/toolIcons'
 import { CommentLayer, type CommentActions, type Draft } from './Comments'
 import { pinPoint, type Rect } from './commentsModel'
-import { findMark, MarkLayer, PopBody } from './MarkLayer'
+import { findMark, MarkLayer, PopBody, type MyRulePopMeta } from './MarkLayer'
 import { useViewer } from '../../../collab'
 import { locate, markWorldBox, placedPages, resultRoom, type PlacedPage } from './model'
 import type { useComments, Thread } from './useComments'
@@ -167,6 +167,8 @@ interface Props {
     applied: AppliedRuleItem[]; selected: string; onSelect: (key: string) => void; readOnly: boolean; taskId: string
     onViewRules: () => void; onChanged: (t: import('../../../types').DrawingTask | null) => void; onUnauthorized?: () => void
   }
+  /** 阶段 7：我的规则批注的元信息（按 mark.code 查；没有时不传） */
+  myRuleMetaFor?: (code: string) => MyRulePopMeta | undefined
 }
 
 export const ResultCanvas = forwardRef<ResultCanvasHandle, Props>(function ResultCanvas(p, ref) {
@@ -367,11 +369,12 @@ export const ResultCanvas = forwardRef<ResultCanvasHandle, Props>(function Resul
     const row = rowByCode.get(p.selected) ?? (mark.members ? rowByCode.get(mark.members[0].code) : undefined)
     const label = row ? rowLabel(p.labels, row) : undefined
     const give = !mark.members?.length || member ? p.giveFor?.(row, member) : undefined
+    const myRuleMeta = p.myRuleMetaFor?.(member?.code ?? mark.members?.[0]?.code ?? mark.code)
     return (
-      <AnnoPop tidy anchor={{ l, r, t, b: bt }} size={api.size} code={member?.code ?? mark.code} label={`批注 ${mark.label ?? mark.code}`} bottomPad={row ? 72 : 0}>
+      <AnnoPop tidy anchor={{ l, r, t, b: bt }} size={api.size} code={member?.code ?? mark.code} label={`批注 ${!member && mark.members?.length ? mark.label ?? mark.code : myRuleMeta?.displayCode ?? mark.label ?? mark.code}`} bottomPad={row ? 72 : 0}>
         <PopBody row={row} rows={rowByCode} mark={mark} member={member} label={label} note={p.noteOf(row)} readOnly={p.readOnly} onSend={p.onSend} onClose={() => p.onSelect('')} onPickMember={pickMember}
           onShowInList={p.onShowInList ? () => p.onShowInList!(member?.code ?? (mark.members ? mark.members[0].code : mark.code)) : undefined}
-          give={give} />
+          give={myRuleMeta ? undefined : give} myRuleMeta={myRuleMeta} />
       </AnnoPop>
     )
   }
@@ -405,7 +408,7 @@ export const ResultCanvas = forwardRef<ResultCanvasHandle, Props>(function Resul
       onViewport={onViewport} floating={p.floating}>
       {api => (
         <>
-          {p.layer === 'anno' && visible.map(({ pg, marks }) => <PageLayer key={pg.page_id} pg={pg} marks={marks} api={api} selected={p.selected} fresh={fresh} showSuggest={p.showSuggest} inert={panTool || capturing} onPick={pick} onLabelRects={onLabelRects} />)}
+          {p.layer === 'anno' && visible.map(({ pg, marks }) => <PageLayer key={pg.page_id} pg={pg} marks={marks} api={api} selected={p.selected} fresh={fresh} showSuggest={p.showSuggest} inert={panTool || capturing} onPick={pick} onLabelRects={onLabelRects} displayCodeOf={p.myRuleMetaFor ? code => p.myRuleMetaFor!(code)?.displayCode : undefined} />)}
           {popFor(api)}
           {rulePopFor(api)}
           {givePopFor(api)}
@@ -417,9 +420,10 @@ export const ResultCanvas = forwardRef<ResultCanvasHandle, Props>(function Resul
 })
 
 /** 一页批注：放在这一页世界坐标范围对应的屏幕矩形上（看不到的页不画） */
-function PageLayer({ pg, marks, api, selected, fresh, showSuggest, inert, onPick, onLabelRects }: {
+function PageLayer({ pg, marks, api, selected, fresh, showSuggest, inert, onPick, onLabelRects, displayCodeOf }: {
   pg: PlacedPage; marks: AnnotationMark[]; api: CanvasApi; selected: string; fresh: Set<string>; showSuggest: boolean; inert: boolean; onPick: (c: string) => void
   onLabelRects: (pageId: string, rects: Rect[]) => void
+  displayCodeOf?: (code: string) => string | undefined
 }) {
   const [x0, y0] = api.toScreen(pg.box[0], pg.box[3])
   const [x1, y1] = api.toScreen(pg.box[2], pg.box[1])
@@ -427,7 +431,7 @@ function PageLayer({ pg, marks, api, selected, fresh, showSuggest, inert, onPick
   const k = (x1 - x0) / pg.width
   return (
     <div className={'rs-page' + (inert ? ' no-hit' : '')} data-testid="anno-page" data-page={pg.page_id} data-title={pg.title} style={{ left: x0, top: y0, width: x1 - x0, height: y1 - y0 }}>
-      <MarkLayer page={pg} marks={marks} selected={selected} onPick={onPick} showSuggest={showSuggest} fresh={fresh} k={k} onLabelRects={onLabelRects} />
+      <MarkLayer page={pg} marks={marks} selected={selected} onPick={onPick} showSuggest={showSuggest} fresh={fresh} k={k} onLabelRects={onLabelRects} displayCodeOf={displayCodeOf} />
     </div>
   )
 }

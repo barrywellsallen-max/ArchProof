@@ -198,6 +198,8 @@ export interface ChatResult {
   rule_proposal?: RuleProposal
   /** V0.11：助手按评论自主修改审查结果 */
   applied_change?: AppliedChange
+  /** 阶段 7：图纸窗口评论中收录 / 拒收我的规则回复卡片 */
+  my_rule?: CommentMyRule
   library_notice?: string
   /** 阶段 6：引用里有处于"核对中"（本地版：有新动态）的规范时才有 */
   reg_notices?: RegNoticeRef[]
@@ -575,6 +577,10 @@ export interface DrawingResult {
   header_info?: { rows: HeaderInfoRow[] }
   /** 阶段 4：核对口径套用情况（只在有口径生效或有排除 / 冲突时出现；没有口径时没有此字段） */
   check_rules?: ResultCheckRules
+  /** 阶段 7：我的规则判定结果（没有生效规则时不出现） */
+  my_rules?: ResultMyRules
+  /** 阶段 7：可选的后端变化提示（无此字段时前端自行比对当前生效规则） */
+  my_rules_changed?: { changed: boolean; reason?: string }
 }
 export interface HeaderInfoRow { key: string; label: string; value: string; source: string; basis?: string; user?: boolean }
 
@@ -1119,3 +1125,154 @@ export interface ProjectEvent {
   target: { series_id?: string | null; task_id?: string | null; session_id?: string | null; file_name?: string; revision?: number; rule_id?: string; room_object_id?: string; memory_id?: string } & Record<string, unknown>
 }
 export interface EventsData { events: ProjectEvent[]; next_before: number | null }
+
+/* ---------- 阶段 7：我的规则（docs/图纸自查接口说明.md 第 19 节） ---------- */
+export type MyRuleObject = 'room' | 'door' | 'unit' | 'floor' | 'stair'
+export type MyRuleStatus = '待验收' | '已验收' | '已暂停'
+export type MyRuleOp = '≥' | '≤' | '>' | '<' | '含' | '不含'
+
+export interface MyRuleSourceClause {
+  type: '条文'
+  standard_code: string
+  clause_id: string
+  tier?: 'official' | 'personal'
+  doc_id?: string
+  text?: string
+  snapshot?: string
+}
+
+export interface MyRuleSourceCustom {
+  type: '自定义要求'
+  text: string
+  series_id?: string
+  thread_id?: string | number
+}
+
+export type MyRuleSource = MyRuleSourceClause | MyRuleSourceCustom
+
+export interface MyRuleFilter {
+  categories?: string[]
+  sides?: [string, string]
+  from?: number
+  to?: number
+}
+
+export interface MyRuleWhen {
+  building_type?: string
+  urban?: boolean
+  project?: '新建' | '改造'
+  stair_type?: '公共' | '套内'
+  building_height_m?: { min?: number; max?: number }
+  storeys?: { min?: number; max?: number }
+}
+
+export interface MyRuleDraft {
+  name: string
+  object: MyRuleObject
+  filter: MyRuleFilter
+  metric: string
+  op: MyRuleOp
+  value: number | string
+  unit: string
+  when?: MyRuleWhen
+  uncovered?: string[]
+  level?: '问题' | '建议'
+  source: MyRuleSource
+}
+
+export interface MyRule extends MyRuleDraft {
+  warnings?: string[]
+  rule_id: string
+  when: MyRuleWhen
+  uncovered: string[]
+  level: '问题' | '建议'
+  status: MyRuleStatus
+  global: boolean
+  pause_reason?: string
+  resume_status?: MyRuleStatus
+}
+
+export interface MyRuleCatalog {
+  objects: Record<string, Record<string, [string, string]>>
+  categories: string[]
+}
+
+export interface MyRuleValidateResult {
+  ok: boolean
+  errors: string[]
+  reasons: string[]
+  warnings: string[]
+  rule: MyRuleDraft & { level?: '问题' | '建议'; status?: MyRuleStatus; global?: boolean; uncovered?: string[]; when?: MyRuleWhen }
+}
+
+export interface MyRuleSaveResult extends MyRuleValidateResult {
+  rule: MyRule
+}
+
+export interface MyRuleItem {
+  code?: string
+  item: string
+  status: Verdict
+  finding: string
+  measured_value: number | boolean | null
+  brief?: string
+  notes?: string[]
+  object_id: string
+  location: DrawingLocation
+  figures?: DrawingFigure[]
+  figure_error?: string
+  my_rule_id: string
+  my_rule_status: MyRuleStatus
+  source_label: string
+  clause: DrawingClause | null
+  anno?: ItemAnno
+}
+
+export interface MyRuleEvalResult {
+  rule_id: string
+  name: string
+  status: MyRuleStatus
+  source_label: string
+  items: MyRuleItem[]
+  counts: DrawingSummary
+}
+
+export interface ResultMyRules {
+  rules: MyRuleEvalResult[]
+  counts: DrawingSummary
+}
+
+export interface ProjectMyRulesResp {
+  rule_ids: string[]
+  rules: MyRule[]
+}
+
+export interface CommentMyRule {
+  scope_warnings?: string[]
+  result: 'saved' | 'unsupported' | 'invalid'
+  rule_id?: string
+  name?: string
+  status?: string
+  source_label?: string
+  summary?: string
+  trial?: {
+    counts: {
+      满足?: number
+      需核对?: number
+      读不出?: number
+      问题?: number
+      建议?: number
+      未发现问题?: number
+    }
+  }
+  message?: string
+}
+
+export interface DrawingFocusTarget {
+  taskId: string
+  objectId?: string
+  x?: number
+  y?: number
+  view?: string
+  ts: number
+}

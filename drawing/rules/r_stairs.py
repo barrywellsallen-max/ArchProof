@@ -75,6 +75,13 @@ def user_stairs(a):
     return out
 
 
+def measurable_runs(s, metric):
+    """R5 / R6 与我的规则共用的量取前提，不改变官方对象顺序。"""
+    if metric == "width_mm":
+        return [r for r in s.get("runs", []) if r.get("width_mm") is not None and not r.get("implausible") and not r.get("crossed")]
+    return [r for r in s.get("runs", []) if r.get("tread_mm") is not None and not r.get("implausible")]
+
+
 def run_r5(a, premise):
     sd = a.get("stairs", {})
     stairs, dims = user_stairs(a), sd.get("step_dims", [])
@@ -132,7 +139,7 @@ def run_r5(a, premise):
             continue
         if s.get("dims") or s.get("view_type") != "平面":
             continue
-        runs = [r for r in s.get("runs", []) if r.get("tread_mm") is not None and not r.get("implausible")]
+        runs = measurable_runs(s, "tread_mm")
         if not runs:
             continue
         good = [r for r in runs if r["lines"] >= 5 and r.get("equal")]
@@ -225,7 +232,7 @@ def run_r6(a, premise):
         if s.get("view_type") not in ("平面", ""):
             continue
         runs = s.get("runs", [])
-        usable = [r for r in runs if r.get("width_mm") is not None and not r.get("implausible") and not r.get("crossed")]
+        usable = measurable_runs(s, "width_mm")
         if not usable:
             if not runs and s.get("segments", 0) >= 20:
                 unrec.setdefault(s["view"] or "未归属视图", []).append(loc)

@@ -18,13 +18,14 @@ import { Shell } from '../components/Shell'
 import { Sidebar, SidebarRail, type NavKey } from '../components/Sidebar'
 import { StandardsDialog } from '../components/StandardsDialog'
 import { changeLines, copyTextOf, idleStages, mid, newRequestId, newSid, restoreMsgs, type AsstMsg, type Msg, type PendMsg } from '../chatMsgs'
-import { ACCOUNT_HASH, CHAT_HASH, DRAWING_HASH, LIBRARY_HASH, SETTINGS_HASH, drawingHash, eventsHash, go, libraryHash, projectHash, type Route } from '../route'
+import { ACCOUNT_HASH, CHAT_HASH, DRAWING_HASH, LIBRARY_HASH, RULES_HASH, SETTINGS_HASH, drawingHash, eventsHash, go, libraryHash, projectHash, rulesHash, type Route } from '../route'
 import { LibTextsContext } from '../library/context'
 import { fieldValue } from '../format'
-import type { InfoDiff, LibInfo, MemoryScope, Me, ProjectConflict, ProjectInfo, Quota, Resolution, Scope, SidebarData, SidebarProject, SidebarWindow } from '../types'
+import type { DrawingFocusTarget, InfoDiff, LibInfo, MemoryScope, Me, ProjectConflict, ProjectInfo, Quota, Resolution, Scope, SidebarData, SidebarProject, SidebarWindow } from '../types'
 import { AccountPage, LocalSettingsPage } from './Account'
 import { DrawingPane } from './Drawing'
 import { LibraryPane } from './Library'
+import { MyRulesPane } from './MyRules'
 import { NewWindow } from './NewWindow'
 import { ProjectEvents } from './ProjectEvents'
 import { ProjectHome } from './ProjectHome'
@@ -78,6 +79,7 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   const inAccount = route.kind === 'account'
   const inDrawing = route.kind === 'drawing'
   const inLibrary = route.kind === 'library'
+  const inRules = route.kind === 'rules'
   const inProject = route.kind === 'project'
   const inEvents = route.kind === 'events'
   const awayFromChat = route.kind !== 'chat'
@@ -104,6 +106,7 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   const [pickedProject, setPickedProject] = useState<string | null>(null)
   const [drawingSeed, setDrawingSeed] = useState<{ file: File; projectId: string | null; sessionId?: string } | null>(null)
   const [drawingWin, setDrawingWin] = useState<string | null>(null)
+  const [focusTarget, setFocusTarget] = useState<DrawingFocusTarget | null>(null)
   const [keptDrawings, setKeptDrawings] = useState<{ id: string; win: string | null; project: string | null }[]>([])
   const taskWindows = useRef(new Map<string, string>())
   const knownWindows = useRef(new Set<string>())
@@ -388,6 +391,8 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   const openDrawing = (taskId: string) => { setDrawer(false); setDrawingWin(null); fromProject.current = route.kind === 'project' ? route.id : null; go(drawingHash(taskId)) }       // 回答里的图纸链接：同时恢复结果和图纸助手的对话
   const openDrawingPage = () => { setDrawer(false); setProjDrop(false); setDrawingSeed(null); setDrawingWin(null); go(DRAWING_HASH) }
   const openLibraryPage = () => { setDrawer(false); setProjDrop(false); go(LIBRARY_HASH) }
+  const openRulesPage = () => { setDrawer(false); setProjDrop(false); go(RULES_HASH) }
+  const locateOnDrawing = (target: DrawingFocusTarget) => { setFocusTarget(target); setDrawer(false); setDrawingWin(null); go(drawingHash(target.taskId)) }
 
   /** 新窗口点"上传图纸"选好文件后按回车：带着文件与项目进入现有的上传页 */
   const startDrawing = (file: File, projectId: string | null) => {
@@ -920,6 +925,8 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
         <DrawingPane taskId={entry.id} me={me} mobile={mobile}
           back={backProject ? { label: '‹ 返回项目', onBack: () => openProject(backProject.id) } : { label: '‹ 返回首页', onBack: () => newWindow() }}
           shared={!!project?.shared} projectOwner={!project?.shared || project.role === 'owner'}
+          drawingProjectId={project?.id ?? backProject?.id ?? null}
+          focusTarget={focusTarget?.taskId === entry.id ? focusTarget : null} onClearFocus={() => setFocusTarget(null)}
           onStarted={drawingStarted} onUnauthorized={onUnauthorized} onNewCheck={openDrawingPage} onSeen={() => {}} onQuota={onQuota} onSessionsChanged={refreshSidebar} />
       </div>
     </RetainedDrawing>
@@ -927,6 +934,7 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   const drawingCol = (
     <div className="chat-col" data-testid="drawing-col">
       <DrawingPane taskId={route.kind === 'drawing' ? route.taskId : null} me={me} mobile={mobile} back={drawingBack} shared={drawingShared} projectOwner={drawingOwner}
+        drawingProjectId={drawingProjectId} focusTarget={focusTarget} onClearFocus={() => setFocusTarget(null)}
         initialFile={drawingSeed?.file ?? null} projectId={drawingSeed?.projectId ?? null} ensureSession={ensureDrawingSession}
         onStarted={drawingStarted}
         onUnauthorized={onUnauthorized} onNewCheck={openDrawingPage} onSeen={() => {}} onQuota={onQuota} onSessionsChanged={refreshSidebar} />
@@ -940,14 +948,21 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
     </div>
   )
 
+  const rulesCol = (
+    <div className="chat-col" data-testid="my-rules-col">
+      <MyRulesPane ruleId={route.kind === 'rules' ? route.ruleId : null} onSelectRule={id => go(id ? rulesHash(id) : RULES_HASH)}
+        onLocateOnDrawing={locateOnDrawing} onUnauthorized={onUnauthorized} />
+    </div>
+  )
+
   // ---------- 左栏 ----------
-  const navActive: NavKey = inLibrary ? 'library' : isNewWindow ? 'new' : 'none'
+  const navActive: NavKey = inLibrary ? 'library' : inRules ? 'rules' : isNewWindow ? 'new' : 'none'
   const currentProject = route.kind === 'project' || route.kind === 'events' ? route.id : null
   const currentWin = inDrawing ? drawingWin : route.kind === 'chat' && msgs.length > 0 ? sid : null
   const sbProps = {
     data: sidebar, currentWin, currentProject, active: navActive, username: me.username, local, libraryCount: libInfo?.used,
     onNewWindow: () => newWindow(), onNewProject: newProjectDlg,
-    onLibrary: openLibraryPage, onAccount: () => { setDrawer(false); go(ACCOUNT_HASH) }, onSettings: () => { setDrawer(false); go(SETTINGS_HASH) },
+    onLibrary: openLibraryPage, onRules: openRulesPage, onAccount: () => { setDrawer(false); go(ACCOUNT_HASH) }, onSettings: () => { setDrawer(false); go(SETTINGS_HASH) },
     onOpenWindow: (w: SidebarWindow) => { void openWindow(w) }, onOpenProject: (p: SidebarProject) => openProject(p.id),
     onEditProject: editProjectDlg, onDeleteProject: deleteProjectDlg,
     onMove: (w: SidebarWindow, p: SidebarProject) => { void doMove(w, { id: p.id, name: p.name }) },
@@ -959,13 +974,13 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
     <ViewerContext.Provider value={{ uid: me.uid, username: me.username }}>
     <LibTextsContext.Provider value={libInfo?.texts ?? null}>
     {retainedCols}
-    {inAccount || inSettings ? <>{inAccount ? <AccountPage me={me} onLogout={onLogout} {...accountManage} /> : <LocalSettingsPage {...accountManage} />}{dialogs}</> : <Shell testId={inDrawing ? 'drawing-page' : inLibrary ? 'library-shell' : 'chat-page'}
+    {inAccount || inSettings ? <>{inAccount ? <AccountPage me={me} onLogout={onLogout} {...accountManage} /> : <LocalSettingsPage {...accountManage} />}{dialogs}</> : <Shell testId={inDrawing ? 'drawing-page' : inLibrary ? 'library-shell' : inRules ? 'my-rules-shell' : 'chat-page'}
       sidebar={mobile ? null : sbOpen
         ? <Sidebar {...sbProps} onToggle={() => setSbOpen(() => false)} />
         : <SidebarRail active={navActive} username={me.username} local={local} onToggle={() => setSbOpen(() => true)} onNewWindow={() => newWindow()}
-            onLibrary={openLibraryPage} onAccount={sbProps.onAccount} onSettings={sbProps.onSettings} />}
+            onLibrary={openLibraryPage} onRules={openRulesPage} onAccount={sbProps.onAccount} onSettings={sbProps.onSettings} />}
       mobileBar={mobile ? { onOpen: () => setDrawer(true), extra: mobileChip } : null}
-      center={<><div ref={drawingHost} style={{ display: 'contents' }} />{inEvents ? eventsCol : inProject ? projectCol : inDrawing ? activeDrawingId ? null : drawingCol : inLibrary ? libraryCol : isNewWindow ? newWindowCol : chatCol}</>}
+      center={<><div ref={drawingHost} style={{ display: 'contents' }} />{inEvents ? eventsCol : inProject ? projectCol : inDrawing ? activeDrawingId ? null : drawingCol : inLibrary ? libraryCol : inRules ? rulesCol : isNewWindow ? newWindowCol : chatCol}</>}
       overlays={
         <>
           {mobile && drawer && (

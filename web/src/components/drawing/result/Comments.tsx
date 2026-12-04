@@ -8,7 +8,8 @@ import { copyTextOf, type AsstMsg } from '../../../chatMsgs'
 import { Avatar } from '../../../collab'
 import { fmtMDHM } from '../../../format'
 import { KeyNotice, useLocalMode } from '../../../localMode'
-import type { Box4, CommentAnchor, Me, RuleProposal } from '../../../types'
+import { go, RULES_HASH, rulesHash } from '../../../route'
+import type { Box4, CommentAnchor, CommentMyRule, Me, RuleProposal } from '../../../types'
 import { AnswerView } from '../../AnswerView'
 import { FeedbackBar, type Fb } from '../../Feedback'
 import { IconSend, IconTrash, IconX } from '../../Icons'
@@ -135,6 +136,56 @@ function DraftCard({ draft, at, size, act, onClose, onSent }: { draft: Draft; at
   )
 }
 
+/** 阶段 7（画板 Ⓐ S8Comment.dc.html）：评论轮次带 my_rule 字段时的回复卡片（收录成功 / 读不出属性 / 无法整理）。 */
+function CommentMyRuleCard({ mr }: { mr: CommentMyRule }) {
+  if (mr.result !== 'saved') {
+    return (
+      <div className="cm-my-rule-plain" data-testid="cm-my-rule-unsupported" data-result={mr.result}>
+        {mr.message || '图纸自查暂无该项数据，无法制定规则'}
+      </div>
+    )
+  }
+  const counts = mr.trial?.counts
+  const passCount = counts?.满足 ?? counts?.未发现问题 ?? 0
+  const failCount = counts?.问题 ?? 0
+  const suggestCount = counts?.建议 ?? 0
+  const checkCount = counts?.需核对 ?? 0
+  const unreadableCount = counts?.读不出 ?? 0
+  const status = mr.status || '待验收'
+  const stCls = status === '已验收' ? 'mr-tag mr-tag-ok' : status === '已暂停' ? 'mr-tag mr-tag-paused' : 'mr-tag mr-tag-pending'
+  return (
+    <div className="cm-my-rule-card" data-testid="cm-my-rule-saved" data-rule-id={mr.rule_id ?? ''}>
+      <span className="small muted">已收录到「我的规则」</span>
+      <div className="cm-my-rule-info">
+        <div className="cm-my-rule-head">
+          <span className="cm-my-rule-name" data-testid="cm-my-rule-name">{mr.name}</span>
+          <span className={stCls} data-testid="cm-my-rule-status">{status}</span>
+          {mr.source_label && <span className="mr-tag mr-tag-src" data-testid="cm-my-rule-source">{mr.source_label}</span>}
+        </div>
+        {mr.summary && <span className="num" data-testid="cm-my-rule-summary">{mr.summary}</span>}
+        {mr.scope_warnings?.map(hint => <span className="small muted" key={hint}>{hint}</span>)}
+      </div>
+      {counts && (
+        <div className="cm-my-rule-stats" data-testid="cm-my-rule-stats">
+          <span className="mr-stat mr-stat-pass"><b className="num">{passCount}</b><span className="small">满足</span></span>
+          {failCount > 0 && <span className="mr-stat mr-stat-fail"><b className="num">{failCount}</b><span className="small">问题</span></span>}
+          {suggestCount > 0 && <span className="mr-stat mr-stat-warn"><b className="num">{suggestCount}</b><span className="small">建议</span></span>}
+          <span className="mr-stat mr-stat-check"><b className="num">{checkCount}</b><span className="small">需核对</span></span>
+          <span className="mr-stat mr-stat-none"><b className="num">{unreadableCount}</b><span className="small">读不出</span></span>
+        </div>
+      )}
+      <button
+        type="button"
+        className="btn btn-primary mr-btn-pri cm-my-rule-go"
+        data-testid="cm-my-rule-go"
+        onClick={() => go(mr.rule_id ? rulesHash(mr.rule_id) : RULES_HASH)}
+      >
+        去「我的规则」验收 ›
+      </button>
+    </div>
+  )
+}
+
 function ThreadCard({ th, n, at, size, act, onClose }: { th: Thread; n: number; at: [number, number]; size: { w: number; h: number }; act: CommentActions; onClose: () => void }) {
   const [text, setText] = useState('')
   const [delConfirm, setDelConfirm] = useState(false)
@@ -231,8 +282,12 @@ function ThreadCard({ th, n, at, size, act, onClose }: { th: Thread; n: number; 
           return (
             <div className="assistant" key={m.id} data-testid="cm-assistant-msg" data-mode={res.answer_mode}>
               {who && <div className="cm-author" data-testid="cm-agent-author"><Avatar name="Agent" size="sm" agent /><strong>Agent</strong><span className="muted">回复 {who.username}</span></div>}
-              <AnswerView res={res} activeCite={null} onCite={() => {}} onAsk={t => void act.send(th.key, t)} onShowStandards={() => {}} compactRefs
-                canConfirm={!act.busy && lastAsst?.id === m.id && !act.noQuota} onConfirmDrawing={() => void act.send(th.key, '确认')} hideDrawingOpen />
+              {res.my_rule ? (
+                <CommentMyRuleCard mr={res.my_rule} />
+              ) : (
+                <AnswerView res={res} activeCite={null} onCite={() => {}} onAsk={t => void act.send(th.key, t)} onShowStandards={() => {}} compactRefs
+                  canConfirm={!act.busy && lastAsst?.id === m.id && !act.noQuota} onConfirmDrawing={() => void act.send(th.key, '确认')} hideDrawingOpen />
+              )}
               {res.drawing?.upload && lastAsst?.id === m.id && (
                 <div className="as-upload" data-testid="cm-revise">
                   <ReviseButton taskId={res.drawing.upload.task_id} primary label={`选择修改后的图纸（作为第 ${res.drawing.upload.revision} 版）`} onUnauthorized={act.onUnauthorized} testId="cm-revise-upload" />

@@ -87,6 +87,8 @@ def plan_extents(analysis):
 
 def _page_title(rid, it, plans=()):
     loc = it.get("location") or {}
+    if it.get("my_rule_id"):
+        return "我的规则 / " + (loc.get("view") or OTHER_PAGE)
     if loc.get("view"):
         return loc["view"]
     box = cloud_box(rid, it)
@@ -241,7 +243,9 @@ def merge_marks(marks, gap_mm=None, max_span_mm=None, min_count=None):
         its = sorted(its, key=lambda m: m["order"])
         first = its[0]
         box = [round(v) for v in c["box"]]
-        out.append({**first, "code": first["group"], "box": box, "frame": frame_vertices(box), "label": f"{first['group']} 共 {len(its)} 处", "count": len(its),
+        group = first["code"] if first["group"].startswith("M-") else first["group"]
+        group_code = f"{group}-group" if group.startswith("M-") else group
+        out.append({**first, "code": group_code, "box": box, "frame": frame_vertices(box), "label": f"{group} 共 {len(its)} 处", "count": len(its),
                     "with_text": any(m["with_text"] for m in its), "entities": [e for m in its for e in m["entities"]],
                     "members": [{**{k: m[k] for k in ("brief", "notes") if k in m}, "code": m["code"], "box": m["box"], "line1": m["line1"]} for m in its]})
     out.sort(key=lambda m: m["order"])
@@ -282,7 +286,10 @@ def build_model(result, analysis):
         x1, y1 = max(max(b[0], b[2]) for b in boxes), max(max(b[1], b[3]) for b in boxes)
         pad = max(x1 - x0, y1 - y0, 1000) * 0.03
         pg["box"] = [round(x0 - pad), round(y0 - pad), round(x1 + pad), round(y1 + pad)]
-    return {"pages": list(pages.values()), "rows": build_rows(result, analysis), "unplaced": unplaced}
+    model = {"pages": list(pages.values()), "rows": build_rows(result, analysis), "unplaced": unplaced}
+    if result.get("my_rules"):
+        model["my_rules"] = result["my_rules"]
+    return model
 
 
 # ---------------------------------------------------------------- 页面内查看
@@ -330,11 +337,13 @@ def to_dxf(model, text_height=250.0, partial=False):
     for st, name in LAYERS.items():
         doc.layers.add(name, color=ACI[st], linetype="Continuous")         # 前端打磨 11/08：三档一律实线，只靠颜色区分
     doc.layers.add(SUGGEST_LAYER, color=ACI["建议线"], linetype="DASHED")     # 虚线只用于虚线修改建议
+    if any(m["rule_id"].startswith("my-") for pg in model["pages"] for m in pg["marks"]):
+        doc.layers.add("我的规则", color=5, linetype="Continuous")
     doc.header["$LTSCALE"] = 50.0
     msp = doc.modelspace()
     for pg in model["pages"]:
         for m in pg["marks"]:
-            layer = LAYERS[m["status"]]
+            layer = "我的规则" if m["rule_id"].startswith("my-") else LAYERS[m["status"]]
             msp.add_lwpolyline(m["frame"], format="xy", close=True, dxfattribs={"layer": layer, "linetype": "BYLAYER"})
             x, y = m["box"][2], m["box"][3]
             msp.add_text(m.get("label") or m["code"], height=text_height * 1.4, dxfattribs={"layer": layer, "insert": (x + 60, y + 60), "style": "AI审图"})
@@ -349,6 +358,11 @@ def to_dxf(model, text_height=250.0, partial=False):
                 else:
                     msp.add_line(e["pts"][0], e["pts"][1], dxfattribs={"layer": SUGGEST_LAYER})
     first = next((m for pg in model["pages"] for m in pg["marks"]), None)
+    if model.get("my_rules"):
+        if "我的规则" not in doc.layers:
+            doc.layers.add("我的规则", color=5)
+        x, y = (first["box"][0], first["box"][3] + text_height * 8) if first else (0, 0)
+        msp.add_mtext("我的规则\\P" + "\\P".join(_my_summary(model["my_rules"])), dxfattribs={"layer": "我的规则", "insert": (x, y), "char_height": text_height, "width": text_height * 40, "style": "AI审图"})
     if partial and first is not None:
         msp.add_text(PARTIAL_NOTE, height=text_height, dxfattribs={"layer": LAYERS[UNKNOWN], "insert": (first["box"][0], first["box"][3] + text_height * 4), "style": "AI审图"})
     buf = io.StringIO()
@@ -520,6 +534,8 @@ def to_pdf(model, geom, meta):
         page = doc.new_page(width=PAGE_W, height=PAGE_H)
         _put_text(page, PAD, 60, "这份图纸没有可在图上标出的批注。", 14)
         _title_block(page, "", [], meta)
+    if model.get("my_rules"):
+        _my_summary_pdf(doc, model["my_rules"])
     doc.subset_fonts()
     return doc.tobytes(garbage=3, deflate=True)
 
@@ -552,6 +568,26 @@ def to_xlsx(rows, meta, feedback=None):
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
+    if meta.get("my_rules"):
+        official = [r for r in rows if not r["rule_id"].startswith("my-")]
+        custom = [r for r in rows if r["rule_id"].startswith("my-")]
+        from openpyxl import load_workbook
+        wb = load_workbook(io.BytesIO(to_xlsx(official, {k: v for k, v in meta.items() if k != "my_rules"}, feedback)))
+        own = wb.create_sheet("我的规则")
+        own.append(["我的规则"])
+        for line in _my_summary(meta["my_rules"]):
+            own.append([line])
+        own.append([c[1] for c in LIST_COLUMNS])
+        for r in list_rows(custom, feedback):
+            own.append([r[c[0]] for c in LIST_COLUMNS])
+        for i, c in enumerate(LIST_COLUMNS, 1):
+            own.column_dimensions[get_column_letter(i)].width = c[2]
+        for row in own:
+            for cell in row:
+                cell.alignment = Alignment(wrap_text=True, vertical="top")
+        buf = io.BytesIO()
+        wb.save(buf)
+        return buf.getvalue()
     wb = Workbook()
     ws = wb.active
     ws.title = "修订清单"
@@ -621,5 +657,25 @@ def list_pdf(rows, meta, feedback=None):
             x += w
         y += h
         page.draw_line((PAD, y), (PAGE_W - PAD, y), color=(0.8, 0.8, 0.8), width=0.3)
+    if meta.get("my_rules"):
+        _my_summary_pdf(doc, meta["my_rules"])
     doc.subset_fonts()
     return doc.tobytes(garbage=3, deflate=True)
+
+
+def _my_summary(section):
+    return [r["name"] + "（" + r["status"] + "；" + r["source_label"] + "）：" + "、".join(f"{s} {n}" for s, n in r["counts"].items()) for r in section["rules"]]
+
+
+def _my_summary_pdf(doc, section):
+    page, y = doc.new_page(width=PAGE_W, height=PAGE_H), 30
+    _put_text(page, PAD, y, "我的规则", 14)
+    y += 24
+    for line in _my_summary(section):
+        for text in wrap_text(line, 10, PAGE_W - 2 * PAD):
+            if y > PAGE_H - PAD:
+                page, y = doc.new_page(width=PAGE_W, height=PAGE_H), 30
+                _put_text(page, PAD, y, "我的规则（续）", 14)
+                y += 24
+            _put_text(page, PAD, y, text, 10)
+            y += 15

@@ -7,6 +7,7 @@ import type {
   CheckRule, RuleAffected, RuleBody, RuleConflict, RulePlace, RulePreview, RuleStatus,
   PendingProposalsResp, ApplyProposalsResp,
   EventsData, Member, MembersData,
+  DrawingResult, MyRule, MyRuleCatalog, MyRuleDraft, MyRuleEvalResult, MyRuleSaveResult, MyRuleValidateResult, ProjectMyRulesResp,
 } from './types'
 
 export class ApiError extends Error {
@@ -384,3 +385,30 @@ export function staleOf(e: unknown): { message: string; by: string } | null {
   if (!(e instanceof ApiError) || e.status !== 409 || e.code !== 'stale_version') return null
   return { message: e.message, by: typeof e.extra.by === 'string' && e.extra.by ? e.extra.by : '项目成员' }
 }
+
+/* ---------- 阶段 7：我的规则（docs/图纸自查接口说明.md 第 19 节） ---------- */
+export const listMyRules = () => json<{ rules: MyRule[] }>('/api/my-rules')
+export const getMyRuleCatalog = () => json<MyRuleCatalog>('/api/my-rules/catalog')
+export const getMyRule = (ruleId: string) => json<MyRule>(`/api/my-rules/${encodeURIComponent(ruleId)}`)
+export const validateMyRule = (draft: MyRuleDraft) => json<MyRuleValidateResult>('/api/my-rules/validate', post(draft))
+export const createMyRule = (draft: MyRuleDraft) => json<MyRuleSaveResult>('/api/my-rules', post(draft))
+export const updateMyRule = (ruleId: string, draft: MyRuleDraft) =>
+  json<MyRuleSaveResult>(`/api/my-rules/${encodeURIComponent(ruleId)}`, { ...post(draft), method: 'PUT' })
+export const deleteMyRule = (ruleId: string) =>
+  json<{ ok: boolean }>(`/api/my-rules/${encodeURIComponent(ruleId)}`, { method: 'DELETE' })
+export const pauseMyRule = (ruleId: string) =>
+  json<MyRule>(`/api/my-rules/${encodeURIComponent(ruleId)}/pause`, post({}))
+export const resumeMyRule = (ruleId: string) =>
+  json<MyRule>(`/api/my-rules/${encodeURIComponent(ruleId)}/resume`, post({}))
+export const setMyRuleGlobal = (ruleId: string, value: boolean) =>
+  json<MyRule>(`/api/my-rules/${encodeURIComponent(ruleId)}/global`, post({ value }))
+export const trialMyRule = (ruleId: string, taskId: string) =>
+  json<MyRuleEvalResult>(`/api/my-rules/${encodeURIComponent(ruleId)}/trial`, post({ task_id: taskId }))
+export const confirmMyRule = (ruleId: string) =>
+  json<MyRule>(`/api/my-rules/${encodeURIComponent(ruleId)}/confirm`, post({}))
+export const getProjectMyRules = (projectId: string) =>
+  json<ProjectMyRulesResp>(`/api/my-rules/projects/${encodeURIComponent(projectId)}`)
+export const putProjectMyRules = (projectId: string, ruleIds: string[]) =>
+  json<ProjectMyRulesResp>(`/api/my-rules/projects/${encodeURIComponent(projectId)}`, { ...post({ rule_ids: ruleIds }), method: 'PUT' })
+export const rejudgeMyRules = (taskId: string) =>
+  json<DrawingResult>(`/api/my-rules/tasks/${encodeURIComponent(taskId)}/rejudge`, post({}))

@@ -88,7 +88,7 @@ def _text_unconfirmed(lv, floors, f, t, roof):
     return f"文字层高 {t:.2f} m 与图中标高不能互证（{fl}；{up}，均不相差 {t:.2f} m）"
 
 
-def run_r1(a, premise):
+def run_r1(a, premise, *, measurements=None):
     lv = a.get("levels", {})
     ub = user_building(a)
     notes = []
@@ -120,6 +120,8 @@ def run_r1(a, premise):
         e, user = eh.get(f, (None, False))
         t = th.get(f, set())
         if user:          # 用户提供的层高 / 标高：以修正值为准，不再与图上文字比对
+            if measurements is not None:
+                measurements[oid] = (e, loc)
             st = FAIL if e < 3.0 else PASS
             items.append(item(f"{f} 层", st, f"层高 {e:.2f} m（{USER_NOTE}）" + ("，低于 3.00 m" if st == FAIL else ""), C_R1, loc,
                               object_id=oid, user_provided=True, brief=f'层高 {e:.2f} m'+('，低于 3.00 m' if st == FAIL else ''), notes=[]))
@@ -140,6 +142,8 @@ def run_r1(a, premise):
                 items.append(item(f"{f} 层", UNKNOWN, why_t, C_R1, loc, object_id=oid, brief='文字层高与图中标高不能互证', notes=[]))
                 continue
         v = e if e is not None else (next(iter(t)) if t else None)
+        if measurements is not None:
+            measurements[oid] = (v, loc)
         src = "标高差" if e is not None else "层高文字"
         if e is not None and t:
             src = "标高差，与层高文字一致"
@@ -150,6 +154,8 @@ def run_r1(a, premise):
         else:
             items.append(item(f"{f} 层", PASS, f"层高 {v:.2f} m（{src}）", C_R1, loc, object_id=oid, brief=f'层高 {v:.2f} m', notes=[]))
     for v, txt, loc in loose:
+        if measurements is not None:
+            measurements[f"loose-{len(measurements)}"] = (v, loc)
         if v < 3.0:
             items.append(item("说明中的层高", FAIL, f"说明写层高 {v:.2f} m（未写明楼层），低于 3.00 m：「{txt[:40]}」", C_R1, loc, brief=f'层高 {v:.2f} m，低于 3.00 m', notes=['按层高文字']))
     if ub.get("storeys"):

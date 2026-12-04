@@ -62,8 +62,8 @@ export function FindingDetails({ row, children, testId, compact = false }: { row
 }
 
 /** 读取某个判定版本的审图批注。通俗说明状态由"生成中"变为完成时重读（第二行换成生成的说明，保留当前选择）。 */
-export function useAnnotations({ taskId, version, admin, enabled, explainStatus, context, onUnauthorized }: {
-  taskId: string; version?: number; admin: boolean; enabled: boolean; explainStatus?: string; context?: boolean; onUnauthorized?: () => void
+export function useAnnotations({ taskId, version, admin, enabled, explainStatus, context, reloadKey, onUnauthorized }: {
+  taskId: string; version?: number; admin: boolean; enabled: boolean; explainStatus?: string; context?: boolean; reloadKey?: number; onUnauthorized?: () => void
 }) {
   const [data, setData] = useState<DrawingAnnotations | null>(null)
   const [err, setErr] = useState('')
@@ -77,7 +77,7 @@ export function useAnnotations({ taskId, version, admin, enabled, explainStatus,
       setErr(e instanceof ApiError ? e.message : '网络异常，没有读取到审图批注，请重试。')
     })
     return () => { alive = false }
-  }, [taskId, version, admin, enabled, onUnauthorized, context])
+  }, [taskId, version, admin, enabled, onUnauthorized, context, reloadKey])
 
   const lastExplain = useRef(explainStatus)
   useEffect(() => {

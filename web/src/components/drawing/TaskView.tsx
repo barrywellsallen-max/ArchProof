@@ -4,7 +4,7 @@ import { clearDrawingCache } from './cache'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ApiError, getDrawingTask, skipDrawingConfirm } from '../../api'
 import { CHAT_HASH, go } from '../../route'
-import type { DrawingTask, Me, Quota } from '../../types'
+import type { DrawingFocusTarget, DrawingTask, Me, Quota } from '../../types'
 import { StepTrack } from '../Progress'
 import { DrawingConfirmPage } from './confirm/ConfirmPage'
 import { ConditionCard, ReadyCard } from './confirm/WaitingCards'
@@ -62,7 +62,7 @@ function Waiting({ task, startedAt, ready }: { task: DrawingTask; startedAt: num
   )
 }
 
-export function DrawingTaskView({ taskId, me, back, shared, projectOwner, onUnauthorized, onNewCheck, onSeen, onQuota, onSessionsChanged }: {
+export function DrawingTaskView({ taskId, me, back, shared, projectOwner, drawingProjectId, focusTarget, onClearFocus, onUnauthorized, onNewCheck, onSeen, onQuota, onSessionsChanged }: {
   taskId: string
   me: Me
   mobile?: boolean
@@ -71,6 +71,10 @@ export function DrawingTaskView({ taskId, me, back, shared, projectOwner, onUnau
   /** 阶段 5：这份图纸的窗口在有其他成员的项目里（评论显示作者）；不确定时不传 */
   shared?: boolean
   projectOwner?: boolean
+  /** 阶段 7：所在项目 id（用于结果页判断项目勾选的我的规则是否变化） */
+  drawingProjectId?: string | null
+  focusTarget?: DrawingFocusTarget | null
+  onClearFocus?: () => void
   onUnauthorized: () => void
   onNewCheck: () => void
   /** 读到任务（含状态变化）时通知外框刷新历史记录 */
@@ -219,6 +223,7 @@ export function DrawingTaskView({ taskId, me, back, shared, projectOwner, onUnau
   return (
     <div className="drawing-split" data-testid="drawing-split" inert={!validated}>
       <DrawingResultView task={t} switching={switching} onPickVersion={pickVersion} onRechecked={rechecked} onUnauthorized={onUnauthorized} back={backBar} onEditLayout={() => setEditing(true)} onRefresh={() => refreshLatest()}
+        drawingProjectId={drawingProjectId} focusTarget={focusTarget} onClearFocus={onClearFocus}
         comments={{ me, onQuota, onSessionsChanged, onRefresh: () => void refreshLatest(), shared, projectOwner }} />
     </div>
   )

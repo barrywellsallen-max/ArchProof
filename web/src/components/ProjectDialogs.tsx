@@ -1,9 +1,11 @@
 // 阶段 2 的对话框：新建 / 编辑项目（画板 Projects、ProjectEdit）、删除项目确认（Delete）、移入项目时的信息差异、删除窗口确认。
 // 接口见 api.ts；错误一律显示后端的 detail（ApiError.message），不在前端改写。
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ApiError, deleteProject, getProject, mismatchDiffs, createProject, patchProject, staleOf } from '../api'
+import { ApiError, deleteProject, getProject, getProjectMyRules, mismatchDiffs, createProject, patchProject, putProjectMyRules, staleOf } from '../api'
 import { StaleDialog } from '../collab'
-import { PROJECT_FIELDS, type InfoDiff, type ProjectDetail, type ProjectInfoValues } from '../types'
+import { formatValueUnit, groupRulesForProject, notifyMyRulesChanged, sourceDetailHead } from '../myRules'
+import { go, RULES_HASH } from '../route'
+import { PROJECT_FIELDS, type InfoDiff, type MyRule, type ProjectDetail, type ProjectInfoValues } from '../types'
 
 export function Dlg({ label, testId, onEsc, danger, children, width = 600, role = 'dialog' }: { label: string; testId: string; onEsc: () => void; danger?: boolean; children: ReactNode; width?: number; role?: 'dialog' | 'alertdialog' }) {
   useEffect(() => {
@@ -47,6 +49,15 @@ export function ProjectFormDialog({ project, onClose, onSaved, onUnauthorized }:
   const [orig, setOrig] = useState<Record<string, string> | null>(null)
   const [stale, setStale] = useState<{ by: string; message: string } | null>(null)
   const [staleBusy, setStaleBusy] = useState(false)
+  // 阶段 7：项目编辑里的"我的规则"标签（只有项目所有者看得到；成员不显示）
+  const [tab, setTab] = useState<'basic' | 'rules'>('basic')
+  const [ownerLoaded, setOwnerLoaded] = useState(false)
+  const [rulesAllowed, setRulesAllowed] = useState(false)
+  const [rulesLoading, setRulesLoading] = useState(false)
+  const [rulesErr, setRulesErr] = useState('')
+  const [allRules, setAllRules] = useState<MyRule[]>([])
+  const [ruleIds, setRuleIds] = useState<string[]>([])
+  const [origRuleIds, setOrigRuleIds] = useState<string[]>([])
   const name0 = useRef<string | null>(null)
   const desc0 = useRef<string | null>(null)
   const infoOf = (d: ProjectDetail) => Object.fromEntries(PROJECT_FIELDS.map(f => [f, d.info?.[f] != null ? String(d.info[f]) : '']))
@@ -54,17 +65,50 @@ export function ProjectFormDialog({ project, onClose, onSaved, onUnauthorized }:
   useEffect(() => {
     if (!project) return
     let alive = true
+    setTab('basic'); setOwnerLoaded(false); setRulesAllowed(false); setRulesErr('')
     getProject(project.id).then(d => {
       if (!alive) return
+      const member = d.role === 'member'
       setName(d.name); setDesc(d.description || ''); name0.current = d.name; desc0.current = d.description || ''
-      setInfo(infoOf(d)); setOrig(infoOf(d)); setBase(d.updated_at); setIsMember(d.role === 'member')
+      setInfo(infoOf(d)); setOrig(infoOf(d)); setBase(d.updated_at); setIsMember(member)
+      setOwnerLoaded(true)
       setLoading(false)
+      if (!member) {
+        setRulesAllowed(true)
+        setRulesLoading(true)
+        getProjectMyRules(project.id).then(mr => {
+          if (!alive) return
+          setAllRules(mr.rules)
+          setRuleIds(mr.rule_ids)
+          setOrigRuleIds(mr.rule_ids)
+          setRulesLoading(false)
+        }).catch(e => {
+          if (!alive) return
+          if (e instanceof ApiError && e.status === 401) { onUnauthorized(); return }
+          if (e instanceof ApiError && e.status === 403 && e.code === 'owner_only') {
+            setRulesAllowed(false)
+            setTab('basic')
+            setRulesLoading(false)
+            return
+          }
+          setRulesErr(e instanceof Error ? e.message : '没有读取到我的规则')
+          setRulesLoading(false)
+        })
+      }
     }).catch(e => {
       if (e instanceof ApiError && e.status === 401) onUnauthorized()
       else if (alive) { setErr(e instanceof Error ? e.message : '没有读取到项目信息，请重试'); setLoading(false) }
     })
     return () => { alive = false }
   }, [project, onUnauthorized])
+
+  const rulesDirty = rulesAllowed && !rulesLoading && (
+    ruleIds.length !== origRuleIds.length || ruleIds.some(id => !origRuleIds.includes(id))
+  )
+
+  const toggleRule = (id: string) => {
+    setRuleIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]))
+  }
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -78,6 +122,11 @@ export function ProjectFormDialog({ project, onClose, onSaved, onUnauthorized }:
       const saved = project
         ? await patchProject(project.id, isMember ? { info: values, ...(base != null ? { base_updated_at: base } : {}) } : { ...body, ...(base != null ? { base_updated_at: base } : {}) })
         : await createProject(body)
+      if (project) setBase(saved.updated_at)
+      if (project && rulesDirty) {
+        await putProjectMyRules(project.id, ruleIds)
+        notifyMyRulesChanged()
+      }
       onSaved(saved)
     } catch (ex) {
       if (ex instanceof ApiError && ex.status === 401) { onUnauthorized(); return }
@@ -106,26 +155,81 @@ export function ProjectFormDialog({ project, onClose, onSaved, onUnauthorized }:
     } finally { setStaleBusy(false) }
   }
 
+  const showRulesTab = edit && ownerLoaded && !isMember && rulesAllowed
+  const ruleGroups = showRulesTab ? groupRulesForProject(allRules) : []
+
   return (
     <>
-    <Dlg label={edit ? '项目编辑' : '新建项目'} testId="project-dialog" onEsc={stale ? () => undefined : onClose}>
+    <Dlg label={edit ? '项目编辑' : '新建项目'} testId="project-dialog" onEsc={stale ? () => undefined : onClose} width={showRulesTab ? 640 : 600}>
       <form className="pd-form" onSubmit={submit}>
         <h2>{edit ? '项目编辑' : '新建项目'}</h2>
-        <label className="pd-f"><span className="k">项目名称</span>
-          <input className="input" value={name} maxLength={40} autoFocus disabled={loading || isMember} data-testid="pf-name" aria-required="true" onChange={ev => setName(ev.target.value)} /></label>
-        <label className="pd-f"><span className="k">项目说明（选填）</span>
-          <textarea className="input" rows={2} maxLength={200} value={desc} disabled={loading || isMember} style={{ resize: 'none' }} data-testid="pf-desc" onChange={ev => setDesc(ev.target.value)} /></label>
-        {isMember && <p className="small muted" data-testid="pf-member-note">项目名称与说明只有所有者可以修改；你可以修改下面的项目信息。</p>}
-        <div className="pd-f">
-          <span className="k">项目信息（选填）</span>
-          <div className="pd-grid">
-            {PROJECT_FIELDS.map(f => (
-              <label className="pd-f" key={f}><span className="small muted">{INFO_LABEL[f].label}</span>
-                <input className="input" value={info[f] ?? ''} placeholder={INFO_LABEL[f].ph} maxLength={30} disabled={loading} data-testid={`pf-info-${f}`}
-                  onChange={ev => setInfo({ ...info, [f]: ev.target.value })} /></label>
-            ))}
+        {showRulesTab && (
+          <div className="pf-tabs" role="tablist" data-testid="pf-tabs">
+            <button type="button" role="tab" className={'pf-tab' + (tab === 'basic' ? ' on' : '')} aria-selected={tab === 'basic'} data-testid="pf-tab-basic" onClick={() => setTab('basic')}>基本信息</button>
+            <button type="button" role="tab" className={'pf-tab' + (tab === 'rules' ? ' on' : '')} aria-selected={tab === 'rules'} data-testid="pf-tab-rules" onClick={() => setTab('rules')}>
+              我的规则 <span className="num small" data-testid="pf-rules-count">{ruleIds.length}</span>
+            </button>
           </div>
-        </div>
+        )}
+        {(!showRulesTab || tab === 'basic') ? (
+          <>
+            <label className="pd-f"><span className="k">项目名称</span>
+              <input className="input" value={name} maxLength={40} autoFocus disabled={loading || isMember} data-testid="pf-name" aria-required="true" onChange={ev => setName(ev.target.value)} /></label>
+            <label className="pd-f"><span className="k">项目说明（选填）</span>
+              <textarea className="input" rows={2} maxLength={200} value={desc} disabled={loading || isMember} style={{ resize: 'none' }} data-testid="pf-desc" onChange={ev => setDesc(ev.target.value)} /></label>
+            {isMember && <p className="small muted" data-testid="pf-member-note">项目名称与说明只有所有者可以修改；你可以修改下面的项目信息。</p>}
+            <div className="pd-f">
+              <span className="k">项目信息（选填）</span>
+              <div className="pd-grid">
+                {PROJECT_FIELDS.map(f => (
+                  <label className="pd-f" key={f}><span className="small muted">{INFO_LABEL[f].label}</span>
+                    <input className="input" value={info[f] ?? ''} placeholder={INFO_LABEL[f].ph} maxLength={30} disabled={loading} data-testid={`pf-info-${f}`}
+                      onChange={ev => setInfo({ ...info, [f]: ev.target.value })} /></label>
+                ))}
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="pf-rules-panel" data-testid="pf-rules-panel">
+            <p className="small muted">勾选的规则在这个项目的图纸自查里生效；官方 16 条照常全部检查。</p>
+            {rulesLoading ? (
+              <div className="small muted" role="status">正在读取规则……</div>
+            ) : rulesErr ? (
+              <div className="pd-err" role="alert" data-testid="pf-rules-error">{rulesErr}</div>
+            ) : ruleGroups.length === 0 ? (
+              <div className="small muted" data-testid="pf-rules-empty">还没有我的规则。可在「我的规则」页新建，或在图纸评论里说出要求。</div>
+            ) : (
+              <div className="pf-rule-groups">
+                {ruleGroups.map(g => (
+                  <fieldset key={g.key} className="pf-rule-group" data-testid="pf-rule-group" data-dup={g.isDuplicate ? '1' : undefined}>
+                    <legend className="small muted">{g.title}</legend>
+                    {g.items.map(({ rule: r, stricter, hints }) => {
+                      const on = ruleIds.includes(r.rule_id)
+                      const stCls = r.status === '已验收' ? 'mr-tag mr-tag-ok' : r.status === '已暂停' ? 'mr-tag mr-tag-paused' : 'mr-tag mr-tag-pending'
+                      return (
+                        <label key={r.rule_id} className="pf-rule-row" data-testid="pf-rule-row" data-rule-id={r.rule_id}>
+                          <input type="checkbox" checked={on} data-testid={`pf-rule-check-${r.rule_id}`} onChange={() => toggleRule(r.rule_id)} />
+                          <span className="pf-rule-body">
+                            <span className="pf-rule-head">
+                              <span className="pf-rule-name">{r.name}</span>
+                              <span className="num">{formatValueUnit(r)}</span>
+                              <span className={stCls}>{r.status}</span>
+                            </span>
+                            <span className="small muted">{sourceDetailHead(r)}</span>
+                            {hints.map((h, i) => (
+                              <span key={i} className="small pf-rule-hint" data-testid={stricter && i === 0 ? 'pf-rule-stricter' : 'pf-rule-hint'}>{h}</span>
+                            ))}
+                          </span>
+                        </label>
+                      )
+                    })}
+                  </fieldset>
+                ))}
+              </div>
+            )}
+            <button type="button" className="btn btn-ghost small pf-manage-link" data-testid="pf-manage-rules" onClick={() => { onClose(); go(RULES_HASH) }}>管理全部规则 ›</button>
+          </div>
+        )}
         {err && <div className="pd-err" role="alert" data-testid="pf-error">{err}</div>}
         <div className="pd-actions">
           <button type="button" className="btn btn-secondary pd-btn" data-testid="pf-cancel" onClick={onClose}>取消</button>

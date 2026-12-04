@@ -4,7 +4,7 @@ import { ConclusionNotes } from '../annoShared'
 // 所以批注框是直线矩形（问题红 / 建议橙 / 需核对蓝）、标签字号按屏幕像素固定、避让与合成逐处细框都沿用原来的做法（labelLayout.ts）。
 // 只按接口字段渲染，不拼写、不改写结论。
 import { useDeferredValue, useEffect, useMemo, type ReactNode } from 'react'
-import type { AnnotationMark, AnnotationMember, RecheckVerdict, RevisionRow } from '../../../types'
+import type { AnnotationMark, AnnotationMember, MyRuleStatus, RecheckVerdict, RevisionRow } from '../../../types'
 import { IconX } from '../../Icons'
 import { ActionIcon, ANNO_COLOR, FeedbackBox, FindingDetails, SUGGEST_COLOR, type SendFeedback } from '../annoShared'
 import { boxOf, layoutLabels, type PlacedLabel } from '../labelLayout'
@@ -24,16 +24,21 @@ export function findMark(marks: AnnotationMark[], code: string): { mark?: Annota
   return {}
 }
 
-export function MarkLayer({ page, marks, selected, onPick, showSuggest, fresh, k, onLabelRects }: {
+export function MarkLayer({ page, marks, selected, onPick, showSuggest, fresh, k, onLabelRects, displayCodeOf }: {
   page: PlacedPage; marks: AnnotationMark[]; selected: string; onPick: (c: string) => void; showSuggest: boolean; fresh: Set<string>
   /** 屏幕像素 / 页面坐标 */
   k: number
   /** 编号标签避让之后每个标签占的矩形（页面坐标）：评论图钉据此让开批注编号（阶段 3 任务 ④）；卸载时传空 */
   onLabelRects?: (pageId: string, rects: { x: number; y: number; w: number; h: number }[]) => void
+  /** 阶段 7：我的规则批注在画布上显示短编号（M-01 等） */
+  displayCodeOf?: (code: string) => string | undefined
 }) {
   const kd = useDeferredValue(k)               // 缩放过程中标签避让按稍旧的比例重排，缩放本身（SVG 的 viewBox）不受影响
   const fs = LABEL_PX / Math.max(kd, 0.0005)
-  const labels = useMemo(() => layoutLabels(marks, fs, page.width, page.height, c => (fresh.has(c) ? ' 新增' : '')), [marks, fs, page.width, page.height, fresh])
+  const displayMarks = useMemo(() => (displayCodeOf
+    ? marks.map(m => { const d = displayCodeOf(m.code); return d ? { ...m, label: d } : m })
+    : marks), [marks, displayCodeOf])
+  const labels = useMemo(() => layoutLabels(displayMarks, fs, page.width, page.height, c => (fresh.has(c) ? ' 新增' : '')), [displayMarks, fs, page.width, page.height, fresh])
   const drawn = new Set<PlacedLabel>()
   const uniq: PlacedLabel[] = []
   for (const m of marks) { const l = labels.get(m.code); if (l && !drawn.has(l)) { drawn.add(l); uniq.push(l) } }
@@ -88,7 +93,7 @@ export function MarkLayer({ page, marks, selected, onPick, showSuggest, fresh, k
           const hidden = sel && l.codes.includes(sel.code)
           return (
             <g key={l.code} data-shape="mark" data-testid="anno-label" data-code={l.code} data-mode={l.mode} data-count={l.codes.length} className="anno-label" role="button"
-              aria-label={`批注 ${l.codes.join('、')}`} style={hidden ? { visibility: 'hidden' } : undefined} onClick={e => { e.stopPropagation(); onPick(l.code) }}>
+              aria-label={`批注 ${l.codes.map(c => c.startsWith('M-') ? marks.find(m => m.code === c)?.label ?? c : c).join('、')}`} style={hidden ? { visibility: 'hidden' } : undefined} onClick={e => { e.stopPropagation(); onPick(l.code) }}>
               <title>{l.codes.map(c => marks.find(m => m.code === c)?.label ?? c).join('、')}</title>
               {l.lead && <line x1={l.lead[0]} y1={l.lead[1]} x2={l.lead[2]} y2={l.lead[3]} stroke={col} strokeWidth={0.8} vectorEffect="non-scaling-stroke" />}
               {l.mode === 'dot'
@@ -106,7 +111,7 @@ export function MarkLayer({ page, marks, selected, onPick, showSuggest, fresh, k
           const y = l && l.mode === 'full' && l.code === sel.code ? l.y + l.h * 0.82 : b.t - f * 0.25
           return (
             <text x={x} y={y} fontSize={f} fontWeight="bold" fill={ANNO_COLOR[sel.status]} paintOrder="stroke" stroke="#fff" strokeWidth={f / 4} data-testid="anno-label-selected" pointerEvents="none">
-              {sel.label ?? sel.code}{fresh.has(sel.code) ? ' 新增' : ''}
+              {displayCodeOf?.(sel.code) ?? sel.label ?? sel.code}{fresh.has(sel.code) ? ' 新增' : ''}
             </text>
           )
         })()}
@@ -125,9 +130,19 @@ function MemberPlace({ row, fallback }: { row?: RevisionRow; fallback: string })
   return <span>{object}{showRooms && <> · {rooms.map((room, i) => 'sep' in room ? <span key={i}>{room.sep}</span> : <span key={i} className={room.guess ? 'pl-guess' : undefined}>{room.text}{room.guess && <small className="pl-guess-tag">推测</small>}</span>)}</>}{axis && <> · {axis}</>}</span>
 }
 
+export interface MyRulePopMeta {
+  displayCode: string
+  ruleId: string
+  ruleName: string
+  ruleStatus: MyRuleStatus
+  sourceLabel: string
+  finding?: string
+  onOpenRule: (ruleId: string) => void
+}
+
 /** 浮窗内容：通俗说明、原判定说明、依据、逐处位置及共用反馈入口。
  *  合成的批注（Q4）：标题为编号与"共 N 处"，列出每一处（编号 + 第一行），点一处高亮并定位，该处的反馈在列表下方。 */
-export function PopBody({ row, rows, mark, member, label, note, readOnly, onSend, onClose, onPickMember, onShowInList, give }: {
+export function PopBody({ row, rows, mark, member, label, note, readOnly, onSend, onClose, onPickMember, onShowInList, give, myRuleMeta }: {
   rows?: Map<string, RevisionRow>
   row?: RevisionRow; mark: AnnotationMark; member?: AnnotationMember; label?: RecheckVerdict
   /** "依据你确认的功能分区"等注明（取自这一项检查结论里的注明文字，不改写） */
@@ -136,20 +151,34 @@ export function PopBody({ row, rows, mark, member, label, note, readOnly, onSend
   onPickMember: (code: string) => void; onShowInList?: () => void
   /** 阶段 4（画板 Ⓔ）：给出核对口径的表单（房间类别拿不准的需核对才有；其余浮窗与原来逐字节相同） */
   give?: ReactNode
+  /** 阶段 7：我的规则批注的元信息（官方批注不传，渲染与改前完全一致） */
+  myRuleMeta?: MyRulePopMeta
 }) {
   const merged = !!mark.members?.length
   return (
     <>
       <div className="pop-head">
         <span className={'tidy-dot ' + (mark.status === '问题' ? 'fail' : mark.status === '建议' ? 'warn' : 'check')} aria-label={mark.status} />
-        <b className="rev-code" style={{ color: ANNO_COLOR[mark.status] }} data-testid="pop-code">{mark.code}</b>
+        <b className="rev-code" style={{ color: ANNO_COLOR[mark.status] }} data-testid="pop-code">{myRuleMeta?.displayCode ?? mark.code}</b>
         {merged && <span className="tag tag-neutral" data-testid="pop-count">共 {mark.count ?? mark.members!.length} 处</span>}
         {onShowInList && <button className="btn btn-ghost btn-sm pop-list" aria-label="在问题清单中查看" title="在问题清单中查看" data-testid="pop-show-in-list" onClick={onShowInList}><ActionIcon kind="list" /></button>}
         {label && <RecheckTag v={label} testId="pop-recheck" />}
         <button className="btn btn-ghost btn-sm pop-close" aria-label="关闭" data-testid="pop-close" onClick={onClose}><IconX size={14} /></button>
       </div>
-      <div className="rev-line2" data-testid="pop-line2">{row?.brief || member?.brief || mark.brief || row?.line2 || row?.finding || mark.line2}{!row?.brief && row?.line2_source === 'AI' && <span className="tag tag-outline rev-src" data-testid="pop-ai" title="由 AI 生成，经代码校对数字与条文号">AI 说明</span>}</div>
+      {myRuleMeta && (
+        <div className="mr-result-tags" data-testid="pop-my-rule-tags">
+          <span className="tag mr-tag-mine">我的规则</span>
+          {myRuleMeta.ruleStatus === '待验收' && <span className="tag mr-tag-pending-dash">待验收</span>}
+          <span className="tag mr-tag-src">{myRuleMeta.sourceLabel}</span>
+        </div>
+      )}
+      <div className="rev-line2" data-testid="pop-line2">{myRuleMeta?.finding || row?.brief || member?.brief || mark.brief || row?.line2 || row?.finding || mark.line2}{!row?.brief && row?.line2_source === 'AI' && <span className="tag tag-outline rev-src" data-testid="pop-ai" title="由 AI 生成，经代码校对数字与条文号">AI 说明</span>}</div>
       <ConclusionNotes row={row || mark} />
+      {myRuleMeta && (
+        <button type="button" className="btn btn-ghost small mr-result-link" data-testid="pop-my-rule-link" onClick={() => myRuleMeta.onOpenRule(myRuleMeta.ruleId)}>
+          规则：{myRuleMeta.ruleName} ›
+        </button>
+      )}
       {note && <div className="small pop-basis-user" data-testid="pop-basis-user">{note}</div>}
       {row?.basis && <details className="small muted" data-testid="pop-basis"><summary>依据：{row.basis}</summary><div className="rev-clause">{row.clause_text || '条文原文暂不可用'}</div></details>}
       {merged && (

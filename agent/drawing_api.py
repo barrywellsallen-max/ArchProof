@@ -483,6 +483,15 @@ def _task(task_id):
 
 def _save_version(task_id, version, kind, result, corrections=None, changes=None, project_info=None, actor=None):
     """actor：提交这个判定版本的账号（阶段 5 任务 ②：确认、重新检查、口径引起的重新判定记给出口径的人；原始识别记上传人）。"""
+    from . import my_rules
+    task = _task(task_id)
+    if task is not None and my_rules.active(task):
+        from drawing.rules.corrections import apply
+        analysis, _ = _analysis_for(task_id, version)
+        if analysis is not None:
+            effective = apply(analysis, corrections) if corrections else analysis
+            premise = {**json.loads(task["premise_json"] or "{}"), **((corrections or {}).get("premise") or {})}
+            my_rules.attach(result, task, effective, premise)
     snap = json.dumps(project_info, ensure_ascii=False) if project_info is not None else None
     with store._lock, store._conn() as c:
         c.execute("INSERT OR REPLACE INTO drawing_versions(task_id, version, kind, created_at, corrections_json, changes_json, "
@@ -876,7 +885,11 @@ def _versions(task_id):
 def _version_result(task_id, version):
     with store._lock, store._conn() as c:
         r = c.execute("SELECT result_json FROM drawing_versions WHERE task_id=? AND version=?", (task_id, version)).fetchone()
-    return json.loads(r["result_json"]) if r and r["result_json"] else None
+    result = json.loads(r["result_json"]) if r and r["result_json"] else None
+    if result and result.get("my_rules"):
+        from drawing.revise.annotate import number_my_rule_items
+        number_my_rule_items(result["my_rules"])
+    return result
 
 
 def expired(t):
@@ -978,6 +991,8 @@ def task_payload(task_id, code, version=None):
                 out["error"] = f"没有第 {want} 版结果"
             else:
                 res = _explain_settle(task_id, want, res)
+                if code is ADMIN and "my_rules" in res:
+                    res["my_rule_counts"] = res.pop("my_rules")["counts"]
                 _fill_urls(res, task_id, admin=code is ADMIN)
                 res["header_info"] = header_info(res, out["premise"])
                 guess_fields(res)
@@ -1685,6 +1700,8 @@ def _export_ctx(task_id, code, version=None, rewrite=False):
     if res is None:
         raise FigureRequestError(404, "version_not_found", f"没有第 {want} 版结果")
     res = _explain_settle(task_id, want, res)
+    if code is ADMIN and "my_rules" in res:
+        res["my_rule_counts"] = res.pop("my_rules")["counts"]
     analysis, _ = _analysis_for(task_id, want)
     if analysis is None:
         raise FigureRequestError(404, "figure_unavailable", "这份图纸没有可用的识别数据")
@@ -1866,6 +1883,11 @@ def page_base_svg(task_id, code, page_id):
     return svg
 
 
+def _export_cache_paths(task_id, version, name):
+    root = _task_dir(task_id) / "exports"
+    return root / f"v{version}_{name}", root / f"v{version}_my-rules-short-code_{name}"
+
+
 def export_file(task_id, code, name, version=None):
     """下载文件 → (字节, 媒体类型, 文件名)。批注图按版本缓存；清单含最新反馈，不缓存。"""
     from drawing.revise import export as X
@@ -1877,12 +1899,15 @@ def export_file(task_id, code, name, version=None):
     stem = re.sub(r"\.dwg$", "", t["file_name"] or "drawing", flags=re.I)
     partial = _explain_generating(res)                    # V0.4.1：说明还在后台生成，文件中注明，且不缓存
     meta = {"file_name": t["file_name"], "checked_at": time.strftime("%Y-%m-%d %H:%M", time.localtime(t["finished_at"] or time.time())), "partial": partial}
+    if res.get("my_rules"):
+        meta["my_rules"] = res["my_rules"]
     fname = f"{stem}_{label}_第{ver}版{Path(name).suffix}"
     if name.startswith("checklist"):
         fb = feedback_map(task_id)
         data = X.to_xlsx(model["rows"], meta, fb) if name.endswith("xlsx") else X.list_pdf(model["rows"], meta, fb)
         return data, media, fname
-    cache = _task_dir(task_id) / "exports" / f"v{ver}_{name}"
+    ordinary_cache, my_rules_cache = _export_cache_paths(task_id, ver, name)
+    cache = my_rules_cache if res.get("my_rules") else ordinary_cache
     if cache.exists() and not partial and not rewritten:
         return cache.read_bytes(), media, fname
     with _fig_lock:

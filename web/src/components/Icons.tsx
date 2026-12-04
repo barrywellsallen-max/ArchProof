@@ -25,6 +25,7 @@ export const IconWarn = (p: P) => <Svg {...p} size={p.size ?? 18}><path d="m21.7
 export const IconUpload = (p: P) => <Svg {...p} size={p.size ?? 36} sw={1.2}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m17 8-5-5-5 5" /><path d="M12 3v12" /></Svg>
 export const IconLock = (p: P) => <Svg {...p}><rect width="18" height="11" x="3" y="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></Svg>
 export const IconBook = (p: P) => <Svg {...p}><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" /></Svg>
+export const IconRules = (p: P) => <Svg {...p} size={p.size ?? 18}><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8l1.5 1.5L12 7M8 14l1.5 1.5L12 13M14 8.5h3M14 14.5h3" /></Svg>
 export const IconSearch = (p: P) => <Svg {...p}><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></Svg>
 /* 阶段 2 左栏与对话框图标（线条取自画板 Sidebar.dc.html） */
 export const IconPlusCircle = (p: P) => <Svg {...p} size={p.size ?? 18} sw={1.8}><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></Svg>

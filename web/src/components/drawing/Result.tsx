@@ -1,31 +1,33 @@
-import { cachedDrawing, loadDrawing } from './cache'
+import { cachedDrawing, clearDrawingCache, loadDrawing } from './cache'
 // 图纸自查结果页（阶段 3 任务 ③，画板 Ⓓ）：结果显示在整套图画布上（result/ResultCanvas.tsx，复用任务 ② 的 PlanCanvas），
 // 顶栏"返回 · 文件名 · 第 N 版 · 判定版本 | 回到功能格局修改 · 下载"，工具栏"审图批注 / 功能格局 → 图名下拉 → 版本按钮 → 上传修改后的图纸 → 档位筛选与虚线建议"，
 // 右上卡片"功能分区 / 问题清单 / 评论 / 查看口径"（result/ResultCard.tsx）。去掉了建筑信息卡与图纸助手对话框（方案第 1.4 节；检查条件取自项目信息）。
 // 本文件保留结果页共用的小组件：检查项与合并项、按规则查看、版本按钮、修正项与复查摘要、退回显示的问题清单等。
 // 只按接口字段渲染，不拼写、不改写任何结论，不自行推算结论、计数、面积。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ApiError, getDrawingCanvas, getDrawingLayout, getPendingProposals, recheckDrawing, staleOf, unexcludeCheckRule } from '../../api'
+import { ApiError, getDrawingCanvas, getDrawingLayout, getPendingProposals, getProjectMyRules, listMyRules, recheckDrawing, rejudgeMyRules, staleOf, unexcludeCheckRule } from '../../api'
 import { StaleDialog } from '../../collab'
 import { StaleContext, useStale, type StaleApi } from './stale'
-import type { AnnotationMember, AppliedRuleItem, ApplyProposalsResp, CanvasInfo, ConfirmDiffItem, DrawingClause, DrawingItem, DrawingIssue, DrawingLayout, DrawingResult, DrawingRule, DrawingTask, InfoChange, IssueMember, Me, PendingProposal, Quota, RecheckVerdict, RevisionRow, RuleProposal } from '../../types'
+import type { AnnotationMember, AppliedRuleItem, ApplyProposalsResp, CanvasInfo, ConfirmDiffItem, DrawingClause, DrawingFocusTarget, DrawingItem, DrawingIssue, DrawingLayout, DrawingResult, DrawingRule, DrawingTask, InfoChange, IssueMember, Me, MyRule, PendingProposal, Quota, RecheckVerdict, RevisionRow, RuleProposal } from '../../types'
 import { useLocalMode } from '../../localMode'
 import { IconChevron, IconWarn } from '../Icons'
 import { ObjectFigure } from './figures'
 import { Quote } from '../parts'
-import { formatClock, verdictClass } from './common'
+import { displayedIssueCounts, formatClock, verdictClass } from './common'
 import { FileName } from './FileName'
-import { drawingHash, go } from '../../route'
+import { drawingHash, go, rulesHash } from '../../route'
+import { detectMyRulesChange, getMyRulesRevision, subscribeMyRulesChanged } from '../../myRules'
 import { FilesExpiredNote, labelOf, RecheckBox, RecheckTag, ReviseButton } from './Recheck'
-import { entryCount, IssueList } from './IssueList'
+import { entryCount, IssueList, type MyRuleListEntry, type MyRulesListInfo } from './IssueList'
 import { PlanFactsAll } from './PlanFacts'
 import { ConclusionNotes, FindingDetails, ANNO_COLOR, ANNO_STATUSES, DOWNLOADS, GuessText, SUGGEST_COLOR, useAnnotations } from './annoShared'
 import { ViewSelect } from './canvas/ViewSelect'
 import { ResultCanvas, type Layer, type ResultCanvasHandle } from './result/ResultCanvas'
+import type { MyRulePopMeta } from './result/MarkLayer'
 import { useComments } from './result/useComments'
 import { CommentsTab } from './result/CommentsTab'
 import { ResultCard, ZonesTab, type CardTab } from './result/ResultCard'
-import { placedPages } from './result/model'
+import { locate, placedPages } from './result/model'
 import { EVAC_CATS } from './confirm/draft'
 import { GiveRule } from './rules/GiveRule'
 import { RejudgeDialog } from './rules/RejudgeDialog'
@@ -229,8 +231,9 @@ function WholeBox({ result }: { result: DrawingResult }) {
 
 /** 顶部问题数（按检查项计）：先看到有多少处问题；合并后条数写在旁边，问题清单按合并后显示。没有 issue_counts 时（旧结果）不显示。 */
 export function IssueCountsBar({ result }: { result: DrawingResult }) {
-  const c = result.issue_counts
-  if (!c) return null
+  const displayed = displayedIssueCounts(result)
+  if (!displayed) return null
+  const c = result.issue_counts ?? displayed
   const m = result.issue_counts_merged
   const LV = ['问题', '建议', '需核对'] as const
   return (
@@ -238,7 +241,7 @@ export function IssueCountsBar({ result }: { result: DrawingResult }) {
       <div className="ic-headline" data-testid="issue-headline">
         {LV.map(l => (
           <span key={l} className={'ic-part ' + verdictClass(l) + (c[l] > 0 ? ' nz' : '')} data-testid={`issue-count-${l}`}>
-            <span title={l === '需核对' ? `按检查项计：${LV.map(k => `${c[k]} 处${k}`).join('、')}${m ? `；同一原因的合并后为 ${LV.map(k => `${m[k]} 条${k}`).join('、')}，问题清单按合并后显示` : ''}` : undefined}>{l} <b className="num">{m?.[l] ?? c[l]}</b></span>
+            <span title={l === '需核对' ? `按检查项计：${LV.map(k => `${c[k]} 处${k}`).join('、')}${m ? `；同一原因的合并后为 ${LV.map(k => `${m[k]} 条${k}`).join('、')}，问题清单按合并后显示` : ''}` : undefined}>{l} <b className="num">{displayed[l]}</b></span>
           </span>
         ))}
       </div>
@@ -390,8 +393,14 @@ export function VersionBar({ task, onPickRevision, onPickVersion, busy, readOnly
 function FallbackIssues({ r, labelFor }: { r: DrawingResult; labelFor: (it: DrawingIssue) => RecheckVerdict | undefined }) {
   const fresh = r.issues.filter(it => labelFor(it) === '本次新增')
   const rest = r.issues.filter(it => labelFor(it) !== '本次新增')
+  const myItems = (r.my_rules?.rules ?? []).flatMap(mr => mr.items.filter(it => it.status !== '未发现问题').map(it => ({ mr, it })))
   return (
     <div className="il" data-testid="issue-list" data-fallback="1">
+      {r.my_rules && (
+        <div className="mr-counts-line small muted" data-testid="my-rules-counts">
+          我的规则：问题 {r.my_rules.counts.问题}{r.my_rules.counts.建议 > 0 ? ` · 建议 ${r.my_rules.counts.建议}` : ''} · 需核对 {r.my_rules.counts.需核对}
+        </div>
+      )}
       {fresh.length > 0 && (
         <section className="issues" data-testid="issues-new">
           <div className="section-head"><h3>本次新增</h3><span className="small muted" data-testid="issues-new-count">{fresh.length} 条 · 上一版没有、这次出现的问题与建议</span></div>
@@ -404,6 +413,28 @@ function FallbackIssues({ r, labelFor }: { r: DrawingResult; labelFor: (it: Draw
           <div className="issues-empty" data-testid="issues-empty"><div>{fresh.length ? '除本次新增的以外，没有问题或建议的项' : '未发现问题或建议的项'}</div></div>
         ) : <ul className="issue-list">{rest.map((it, i) => <IssueRow key={it.object_id + i} it={it} label={labelFor(it)} />)}</ul>}
       </section>
+      {myItems.length > 0 && (
+        <section className="issues" data-testid="list-group-my-rules">
+          <div className="section-head"><h3>我的规则</h3><span className="small muted">{myItems.length} 条</span></div>
+          <ul className="issue-list">
+            {myItems.map(({ mr, it }, idx) => (
+              <li key={it.object_id + idx} className="issue" data-testid="my-rule-list-item">
+                <div className="issue-head">
+                  <VerdictTag v={it.status} />
+                  <b className="rev-code">{it.code ?? `M-${String(idx + 1).padStart(2, '0')}`}</b>
+                  <span className="tag mr-tag-mine">我的规则</span>
+                  {mr.status === '待验收' && <span className="tag mr-tag-pending-dash">待验收</span>}
+                  <span className="tag mr-tag-src">{mr.source_label}</span>
+                </div>
+                <div className="issue-finding">{it.status === '需核对' ? it.finding : it.brief || it.finding}</div>
+                <button type="button" className="btn btn-ghost small mr-result-link" onClick={() => go(rulesHash(mr.rule_id))}>
+                  规则：{mr.name} ›
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   )
 }
@@ -488,7 +519,7 @@ const noop = () => undefined
 const CARD_OPEN_KEY = 'jz.drawing.card'
 type Load<T> = { s: 'loading' } | { s: 'ok'; v: T } | { s: 'err'; msg: string }
 
-export function DrawingResultView({ task, onPickVersion, switching, onRechecked, onUnauthorized, readOnly = false, onPickRevision, back, onEditLayout, comments, onRefresh }: {
+export function DrawingResultView({ task, onPickVersion, switching, onRechecked, onUnauthorized, readOnly = false, onPickRevision, back, onEditLayout, comments, onRefresh, drawingProjectId, focusTarget, onClearFocus }: {
   task: DrawingTask; onPickVersion: (v: number) => void; switching: boolean
   onRechecked?: (t: DrawingTask) => void; onUnauthorized?: () => void
   /** 管理后台的只读结果页：没有返回、上传、反馈按钮、"回到功能格局修改"与"按新信息重新检查"，可看整套图画布、功能格局层与功能分区 */
@@ -503,6 +534,11 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
   comments?: { me: Me; onQuota: (q: Quota) => void; onSessionsChanged: () => void; onRefresh: () => void; shared?: boolean; projectOwner?: boolean }
   /** 阶段 4：撤销核对口径等没有返回新版本的操作之后，重读这份图纸的最新版本 */
   onRefresh?: () => void | Promise<void>
+  /** 阶段 7：图纸窗口所在项目 id（用于比对项目勾选的我的规则是否变化） */
+  drawingProjectId?: string | null
+  /** 阶段 7：从"我的规则"试跑命中跳回图纸定位 */
+  focusTarget?: DrawingFocusTarget | null
+  onClearFocus?: () => void
 }) {
   const r = task.result!
   const { local } = useLocalMode()
@@ -519,7 +555,8 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
   const labels = rc?.available ? rc.labels : undefined
   const labelFor = (it: DrawingIssue) => labelOf(rc, it.rule_id, [it.object_id, ...(it.members ?? []).map(m => m.object_id)])
   const expired = !!task.files_expired
-  const anno = useAnnotations({ taskId: task.task_id, version: task.version, admin: readOnly, enabled: !expired, explainStatus: r.explain?.status, context: comments?.shared, onUnauthorized })
+  const [annoReloadKey, setAnnoReloadKey] = useState(0)
+  const anno = useAnnotations({ taskId: task.task_id, version: task.version, admin: readOnly, enabled: !expired, explainStatus: r.explain?.status, context: comments?.shared, reloadKey: annoReloadKey, onUnauthorized })
 
   // 整套图画布与功能格局（用户页与管理后台只读共用）：画布每份图纸读一次，功能格局随判定版本重读
   const [canvasLoad, setCanvasLoad] = useState<Load<CanvasInfo>>({ s: 'loading' })
@@ -611,7 +648,7 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
   const rows = anno.data?.rows
   const rowByCode = useMemo(() => new Map((rows ?? []).map(x => [x.code, x])), [rows])
   const noteOf = useCallback((row: RevisionRow | undefined) => (row ? userNote(r, row.rule_id, row.object_id, [row.line1, row.line2]) : ''), [r])
-  const tierCount = (t: string) => new Set((rows ?? []).filter(x => x.status === t).map(x => x.group)).size
+  const tierCount = (t: string) => new Set((rows ?? []).filter(x => !x.rule_id.startsWith('my-') && x.status === t).map(x => x.group)).size
 
   const chooseTab = (t: CardTab) => { setTouched(true); setTab(t); if (t === 'zones' || t === 'issues') setLayer(t === 'zones' ? 'plan' : 'anno') }
   const chooseLayer = (l: Layer) => { setTouched(true); setLayer(l); if (l === 'anno') setHiCat(null) }
@@ -728,9 +765,181 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
     )
   }, [readOnly, task.task_id, task.version, task.in_project, resultItemMap, layout, taskReadyError, onRechecked, onUnauthorized, sendFeedback])
   const displayAnnotations = useMemo(() => {
-    const byCode = new Map([...r.rules, ...(r.consistency?.sections ?? [])].flatMap(rule => rule.items).filter(item => item.anno).map(item => [item.anno!.code, item.finding]))
+    const byCode = new Map([
+      ...r.rules,
+      ...(r.consistency?.sections ?? []),
+      ...(r.my_rules?.rules ?? []),
+    ].flatMap(rule => rule.items).filter(item => item.anno).map(item => [item.anno!.code, item.finding]))
     return anno.data && { ...anno.data, rows: anno.data.rows.map(row => ({ ...row, finding: byCode.get(row.code) })) }
-  }, [anno.data, r.rules, r.consistency])
+  }, [anno.data, r.rules, r.consistency, r.my_rules])
+
+  // 阶段 7：我的规则分组、变化检测与重新判定（没有 result.my_rules 且当前无规则变化时为 undefined，清单与改前完全一致）
+  const [myRuleTick, setMyRuleTick] = useState(() => getMyRulesRevision())
+  const [myRuleBaseTick, setMyRuleBaseTick] = useState(() => getMyRulesRevision())
+  const [activeMyRules, setActiveMyRules] = useState<MyRule[] | null>(null)
+  const [myRulesRejudging, setMyRulesRejudging] = useState(false)
+  const [myRulesRejudgeErr, setMyRulesRejudgeErr] = useState('')
+  useEffect(() => subscribeMyRulesChanged(() => setMyRuleTick(getMyRulesRevision())), [])
+  useEffect(() => { setMyRuleBaseTick(getMyRulesRevision()); setMyRulesRejudgeErr('') }, [task.task_id, task.version])
+  useEffect(() => {
+    if (readOnly || expired || !latestShown) { setActiveMyRules(null); return }
+    let alive = true
+    const loadActive = async () => {
+      try {
+        if (drawingProjectId) {
+          if (comments?.projectOwner === false) { if (alive) setActiveMyRules(null); return }
+          const resp = await getProjectMyRules(drawingProjectId)
+          if (!alive) return
+          const idSet = new Set(resp.rule_ids)
+          setActiveMyRules(resp.rules.filter(x => idSet.has(x.rule_id) && x.status !== '已暂停'))
+        } else {
+          const resp = await listMyRules()
+          if (!alive) return
+          setActiveMyRules(resp.rules.filter(x => x.global && x.status !== '已暂停'))
+        }
+      } catch (e) {
+        if (!alive) return
+        if (e instanceof ApiError && e.status === 401) { onUnauthorized?.(); return }
+        setActiveMyRules(null)
+      }
+    }
+    void loadActive()
+    return () => { alive = false }
+  }, [readOnly, expired, latestShown, drawingProjectId, comments?.projectOwner, myRuleTick, task.task_id, task.version, onUnauthorized])
+
+  const myRuleEntries = useMemo<MyRuleListEntry[]>(() => {
+    const mr = r.my_rules
+    if (!mr) return []
+    const allRows = displayAnnotations?.rows ?? []
+    const rowByObj = new Map(allRows.filter(x => x.rule_id.startsWith('my-')).map(x => [x.object_id, x]))
+    const rowByCodeMap = new Map(allRows.filter(x => x.rule_id.startsWith('my-')).map(x => [x.code, x]))
+    const entries: MyRuleListEntry[] = []
+    let seq = 0
+    for (const rule of mr.rules) {
+      for (const item of rule.items) {
+        if (item.status === '未发现问题') continue
+        seq++
+        const code = item.code ?? `M-${String(seq).padStart(2, '0')}`
+        const matchedRow = (item.anno?.code ? rowByCodeMap.get(item.anno.code) : undefined) ?? rowByObj.get(item.object_id)
+        entries.push({
+          code,
+          annoCode: matchedRow?.code ?? item.anno?.code,
+          ruleId: rule.rule_id,
+          ruleName: rule.name,
+          ruleStatus: rule.status,
+          sourceLabel: rule.source_label,
+          item,
+          row: matchedRow,
+        })
+      }
+    }
+    return entries
+  }, [r.my_rules, displayAnnotations])
+
+  const myRuleMetaByCode = useMemo(() => {
+    const m = new Map<string, MyRulePopMeta>()
+    for (const e of myRuleEntries) {
+      const meta: MyRulePopMeta = {
+        displayCode: e.code,
+        ruleId: e.ruleId,
+        ruleName: e.ruleName,
+        ruleStatus: e.ruleStatus,
+        sourceLabel: e.sourceLabel,
+        finding: e.item.status === '需核对' && e.item.finding !== e.item.brief ? e.item.finding : undefined,
+        onOpenRule: rid => go(rulesHash(rid)),
+      }
+      if (e.annoCode) m.set(e.annoCode, meta)
+      m.set(e.code, meta)
+    }
+    return m
+  }, [myRuleEntries])
+
+  const myRulesChangedReason = useMemo(() => {
+    if (readOnly || expired || !latestShown) return null
+    if (r.my_rules_changed?.changed) return r.my_rules_changed.reason || '规则已更新'
+    if (activeMyRules === null) return null
+    return detectMyRulesChange(activeMyRules, r.my_rules, myRuleTick > myRuleBaseTick)
+  }, [readOnly, expired, latestShown, r.my_rules_changed, activeMyRules, r.my_rules, myRuleTick, myRuleBaseTick])
+
+  const handleMyRulesRejudge = useCallback(async () => {
+    if (myRulesRejudging) return
+    setMyRulesRejudging(true); setMyRulesRejudgeErr('')
+    try {
+      const nextResult = await rejudgeMyRules(task.task_id)
+      clearDrawingCache(task.task_id)
+      setMyRuleBaseTick(getMyRulesRevision())
+      setAnnoReloadKey(k => k + 1)
+      if (onRechecked) onRechecked({ ...task, result: nextResult })
+      else await onRefresh?.()
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) { onUnauthorized?.(); return }
+      setMyRulesRejudgeErr(e instanceof Error ? e.message : '重新判定失败，请重试')
+    } finally {
+      setMyRulesRejudging(false)
+    }
+  }, [myRulesRejudging, task, onRechecked, onRefresh, onUnauthorized])
+
+  const pickMyRuleItem = useCallback((entry: MyRuleListEntry) => {
+    setLayer('anno'); setHiCat(null); setDiffSel(''); setRuleSel(''); setGiveRoom(null)
+    if (entry.annoCode && locate(pages, entry.annoCode)) {
+      pickFromList(entry.annoCode)
+      return
+    }
+    setSelected(entry.annoCode ?? entry.code)
+    const loc = entry.item.location
+    if (loc?.x != null && loc?.y != null) {
+      requestAnimationFrame(() => cv.current?.focusPoint(loc.x!, loc.y!))
+    } else if (loc?.view && canvas) {
+      const vw = canvas.views.find(v => v.title === loc.view)
+      if (vw) requestAnimationFrame(() => cv.current?.jumpToView(vw.view_id))
+    }
+  }, [pages, pickFromList, canvas])
+
+  const myRulesInfo = useMemo<MyRulesListInfo | undefined>(() => {
+    if (!r.my_rules && !myRulesChangedReason) return undefined
+    return {
+      entries: myRuleEntries,
+      counts: r.my_rules?.counts,
+      changedReason: myRulesChangedReason,
+      rejudging: myRulesRejudging,
+      rejudgeErr: myRulesRejudgeErr,
+      onRejudge: myRulesChangedReason ? () => void handleMyRulesRejudge() : undefined,
+      onPickItem: pickMyRuleItem,
+      onOpenRule: rid => go(rulesHash(rid)),
+    }
+  }, [r.my_rules, myRuleEntries, myRulesChangedReason, myRulesRejudging, myRulesRejudgeErr, handleMyRulesRejudge, pickMyRuleItem])
+
+  // 阶段 7：从"我的规则"试跑命中点"在图上看"跳过来后定位到对应位置
+  useEffect(() => {
+    if (!focusTarget || focusTarget.taskId !== task.task_id || !canvas) return
+    setTouched(true)
+    setLayer('anno')
+    const hitRow = focusTarget.objectId ? (displayAnnotations?.rows ?? []).find(x => x.object_id === focusTarget.objectId) : undefined
+    if (hitRow && locate(pages, hitRow.code)) {
+      pickFromList(hitRow.code)
+      onClearFocus?.()
+      return
+    }
+    if (focusTarget.x != null && focusTarget.y != null) {
+      requestAnimationFrame(() => cv.current?.focusPoint(focusTarget.x!, focusTarget.y!))
+      onClearFocus?.()
+      return
+    }
+    if (focusTarget.objectId && layout) {
+      const m = /^my-[^-]+-(.+)$/.exec(focusTarget.objectId)
+      const rawId = m ? m[1] : focusTarget.objectId
+      if (layout.rooms.some(rm => rm.object_id === rawId)) {
+        requestAnimationFrame(() => cv.current?.focusRoom(rawId))
+        onClearFocus?.()
+        return
+      }
+    }
+    if (focusTarget.view) {
+      const vw = canvas.views.find(v => v.title === focusTarget.view)
+      if (vw) requestAnimationFrame(() => cv.current?.jumpToView(vw.view_id))
+    }
+    onClearFocus?.()
+  }, [focusTarget, task.task_id, canvas, displayAnnotations, pages, layout, pickFromList, onClearFocus])
   const giveFor = useCallback((row: RevisionRow | undefined, _m?: AnnotationMember) => {
     if (readOnly || !row) return null
     const waiveNode = waiveFor(row, true)
@@ -750,7 +959,7 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
 
   const issuesBody = anno.data
     ? <IssueList data={displayAnnotations!} labels={labels} selected={selected} readOnly={readOnly} onPick={pickFromList} onSend={sendFeedback} head={<IssueCountsBar result={r} />}
-        confirmDiff={r.confirm_diff} diffNote={diffNote} onPickDiff={pickDiff} diffSelected={diffSel} rules={ruleInfo} waiveFor={readOnly ? undefined : r => waiveFor(r, false)} />
+        confirmDiff={r.confirm_diff} diffNote={diffNote} onPickDiff={pickDiff} diffSelected={diffSel} rules={ruleInfo} waiveFor={readOnly ? undefined : r => waiveFor(r, false)} myRules={myRulesInfo} />
     : (expired || anno.err)
       ? <><IssueCountsBar result={r} /><FallbackIssues r={r} labelFor={labelFor} /></>
       : <div className="il" data-testid="list-loading"><div className="small muted" role="status">正在读取问题清单……</div></div>
@@ -775,7 +984,7 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
           <>
             {(r.corrections?.length || r.recheck) ? <div className="dr-folds rs-folds"><Corrections result={r} /><RecheckFold task={task} onPick={pickRevision} /></div> : null}
             {issuesBody}
-            <RulesByRule r={r} />
+            {readOnly && <RulesByRule r={r} />}
           </>
         )}
       <TaskMeta task={task} />
@@ -857,7 +1066,8 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
         commentsOff={readOnly ? '管理后台只读查看，不显示评论' : undefined}
         giveFor={giveFor}
         giveRoom={giveRoom ? { objectId: giveRoom.objectId, category: giveRoom.category, version: task.version, inProject: task.in_project, onSaved: t => { setGiveRoom(null); setCommentReloadKey(k => k + 1); onRechecked?.(t) }, onClose: () => setGiveRoom(null), onUnauthorized } : undefined}
-        rules={cr && ruleApplied.length ? { applied: ruleApplied, selected: ruleSel, onSelect: setRuleSel, readOnly, taskId: task.task_id, onViewRules: openRules, onChanged: refreshAfter, onUnauthorized } : undefined} />
+        rules={cr && ruleApplied.length ? { applied: ruleApplied, selected: ruleSel, onSelect: setRuleSel, readOnly, taskId: task.task_id, onViewRules: openRules, onChanged: refreshAfter, onUnauthorized } : undefined}
+        myRuleMetaFor={myRuleMetaByCode.size ? code => myRuleMetaByCode.get(code) : undefined} />
     )
   }
   const noBox = !!anno.data && pages.length === 0 && anno.data.pages.length > 0

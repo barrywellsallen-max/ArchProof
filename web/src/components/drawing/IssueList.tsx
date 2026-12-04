@@ -4,7 +4,7 @@ import { ConclusionNotes } from './annoShared'
 // 点条目 → 图切到对应图名、定位并弹出该条浮窗；点图上编号 → 清单滚动并高亮对应条目。只按接口字段渲染。
 // 前端打磨第三轮：顶部摘要卡移到标题行（不再在清单中重复）；检查对象与第一行中推测的类别按接口分段（item_parts / line1_parts）浅色显示"推测"。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { AppliedRuleItem, ConfirmDiff, ConfirmDiffItem, DrawingAnnotations, RecheckVerdict, RevisionRow } from '../../types'
+import type { AppliedRuleItem, ConfirmDiff, ConfirmDiffItem, DrawingAnnotations, DrawingSummary, MyRuleItem, MyRuleStatus, RecheckVerdict, RevisionRow } from '../../types'
 import { IconChevron } from '../Icons'
 import { FeedbackBox, rowLabel, type SendFeedback } from './annoShared'
 import { RecheckTag } from './Recheck'
@@ -15,11 +15,36 @@ const GROUPS = ['本次新增', '问题', '建议', '需核对'] as const
 type GroupKey = typeof GROUPS[number]
 interface Entry { group: string; rows: RevisionRow[]; label?: RecheckVerdict }
 
-/** 按档位分组（本次新增单独一组）、同一原因合并成一条：清单与右上卡片标签上的条数共用 */
+export interface MyRuleListEntry {
+  code: string
+  annoCode?: string
+  ruleId: string
+  ruleName: string
+  ruleStatus: MyRuleStatus
+  sourceLabel: string
+  item: MyRuleItem
+  row?: RevisionRow
+}
+
+export interface MyRulesListInfo {
+  entries: MyRuleListEntry[]
+  counts?: DrawingSummary
+  changedReason: string | null
+  rejudging: boolean
+  rejudgeErr: string
+  onRejudge?: () => void
+  onPickItem: (entry: MyRuleListEntry) => void
+  onOpenRule: (ruleId: string) => void
+}
+
+const isMyRuleRow = (r: RevisionRow) => r.rule_id.startsWith('my-')
+
+/** 按档位分组（本次新增单独一组）、同一原因合并成一条：清单与右上卡片标签上的条数共用；我的规则（rule_id 以 my- 开头）单列，不计入官方组。 */
 export function groupRows(rows: RevisionRow[], labels?: Record<string, RecheckVerdict>): Record<GroupKey, Entry[]> {
   const out: Record<GroupKey, Entry[]> = { 本次新增: [], 问题: [], 建议: [], 需核对: [] }
   const byGroup = new Map<string, Entry>()
   for (const r of rows) {
+    if (isMyRuleRow(r)) continue
     const lab = rowLabel(labels, r)
     const key = `${lab === '本次新增' ? '新' : ''}${r.group}|${r.status}`
     let e = byGroup.get(key)
@@ -167,7 +192,128 @@ function EntryRow({ e, selected, readOnly, onPick, onSend, open, setOpen, rules,
   )
 }
 
-export function IssueList({ data, labels, selected, readOnly, onPick, onSend, head, confirmDiff, diffNote, onPickDiff, diffSelected = '', rules, waiveFor }: {
+function syntheticRow(e: MyRuleListEntry): RevisionRow {
+  const it = e.item
+  return {
+    key: `my-${e.ruleId}|${it.object_id}|1`,
+    code: e.annoCode ?? e.code,
+    group: e.annoCode ?? e.code,
+    rule_id: `my-${e.ruleId}`,
+    rule_name: `我的规则 / ${e.ruleName}`,
+    object_id: it.object_id,
+    nth: 1,
+    status: it.status,
+    view: it.location?.view ?? '',
+    floors: it.location?.floors ?? [],
+    location: it.location?.text ?? '',
+    object: it.item,
+    line1: it.anno?.line1 ?? it.finding,
+    line2: it.anno?.line2 ?? it.finding,
+    brief: it.brief,
+    notes: it.notes,
+    finding: it.finding,
+    basis: '',
+    clause_text: '',
+    suggestion: '',
+    has_suggestion: false,
+    page_id: null,
+  }
+}
+
+/** 阶段 7（画板 Ⓓ S8Result.dc.html）：我的规则分组，位于官方 问题 / 建议 / 需核对 之后。 */
+function MyRulesGroup({ info, selected, readOnly, onSend }: {
+  info: MyRulesListInfo; selected: string; readOnly: boolean; onSend: SendFeedback
+}) {
+  const [open, setOpen] = useState(true)
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+
+  useEffect(() => {
+    if (!selected) return
+    const hit = info.entries.find(e => e.annoCode === selected || e.code === selected)
+    if (hit) {
+      setOpen(true)
+      setExpanded(cur => (cur[hit.code] ? cur : { ...cur, [hit.code]: true }))
+    }
+  }, [selected, info.entries])
+
+  return (
+    <section className="il-group il-my-rules" data-testid="list-group-my-rules" data-group="我的规则">
+      <button className="il-ghead" aria-expanded={open} data-testid="list-group-toggle-my-rules" onClick={() => setOpen(o => !o)}>
+        <span className={'chev' + (open ? ' open' : '')}><IconChevron size={14} /></span>
+        <span className="tag mr-tag-mine">我的规则</span>
+        <span className="small muted" data-testid="list-group-count-my-rules">{info.entries.length} 条</span>
+      </button>
+      {open && (
+        <ul className="il-items">
+          {info.entries.map(e => {
+            const it = e.item
+            const isOpen = !!expanded[e.code]
+            const isSel = !!selected && (e.annoCode === selected || e.code === selected)
+            const dotCls = it.status === '问题' ? 'fail' : it.status === '建议' ? 'warn' : 'check'
+            const fbRow = e.row ?? syntheticRow(e)
+            return (
+              <li
+                key={e.code + '|' + it.object_id}
+                className={'il-item tidy-item' + (isSel ? ' on' : '')}
+                data-testid="my-rule-list-item"
+                data-code={e.annoCode ?? e.code}
+                data-display-code={e.code}
+                data-rule-id={e.ruleId}
+                data-status={it.status}
+              >
+                <div className="il-row">
+                  <button
+                    type="button"
+                    className="il-main"
+                    title={`我的规则 · ${e.ruleName}`}
+                    data-anno-keep
+                    aria-expanded={isOpen}
+                    onClick={() => {
+                      setExpanded(cur => ({ ...cur, [e.code]: !cur[e.code] }))
+                      info.onPickItem(e)
+                    }}
+                  >
+                    <span className="il-head">
+                      <span className={'tidy-dot ' + dotCls} />
+                      <b className="rev-code" data-testid="my-rule-code">{e.code}</b>
+                      <span className={'tidy-line' + (isOpen ? ' expanded' : '')} data-testid="my-rule-conclusion">{it.brief || it.finding}</span>
+                      <IconChevron size={12} />
+                    </span>
+                  </button>
+                </div>
+                {isOpen && (
+                  <div className="tidy-detail" data-testid="my-rule-list-detail">
+                    <div className="mr-result-tags" data-testid="my-rule-tags">
+                      <span className="tag mr-tag-mine">我的规则</span>
+                      {e.ruleStatus === '待验收' && <span className="tag mr-tag-pending-dash" data-testid="my-rule-pending-tag">待验收</span>}
+                      <span className="tag mr-tag-src" data-testid="my-rule-source-tag">{e.sourceLabel}</span>
+                      {(it.notes ?? []).map(n => <span className="tag mr-tag-src" key={n}>{n}</span>)}
+                    </div>
+                    {it.status === '需核对' && it.finding !== it.brief && (
+                      <div className="small muted" data-testid="my-rule-finding">{it.finding}</div>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-ghost small mr-result-link"
+                      data-testid="my-rule-link"
+                      data-anno-keep
+                      onClick={() => info.onOpenRule(e.ruleId)}
+                    >
+                      规则：{e.ruleName}{e.ruleStatus === '待验收' ? '（去「我的规则」验收）' : ''} ›
+                    </button>
+                    <FeedbackBox row={fbRow} readOnly={readOnly} onSend={onSend} compact />
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+export function IssueList({ data, labels, selected, readOnly, onPick, onSend, head, confirmDiff, diffNote, onPickDiff, diffSelected = '', rules, waiveFor, myRules }: {
   data: DrawingAnnotations; labels?: Record<string, RecheckVerdict>; selected: string; readOnly: boolean
   onPick: (code: string) => void; onSend: SendFeedback; head?: React.ReactNode
   /** 阶段 3：因你的确认而变化（result.confirm_diff）、每条的注明与点条目的处理 */
@@ -176,6 +322,8 @@ export function IssueList({ data, labels, selected, readOnly, onPick, onSend, he
   rules?: RuleListInfo
   /** V0.10：检查项"记为口径：此类不检查"操作 */
   waiveFor?: (row: RevisionRow) => ReactNode
+  /** 阶段 7：我的规则分组与变化提示（没有 result.my_rules 且无变化时不传） */
+  myRules?: MyRulesListInfo
 }) {
   const groups = useMemo(() => groupRows(data.rows, labels), [data.rows, labels])
   // 需核对的条目多，默认收起；问题、建议、本次新增默认展开
@@ -200,7 +348,9 @@ export function IssueList({ data, labels, selected, readOnly, onPick, onSend, he
     const t = setTimeout(() => {
       const root = box.current
       if (!root) return
-      const el = root.querySelector<HTMLElement>(`[data-testid="member"][data-code="${CSS.escape(selected)}"]`) ?? root.querySelector<HTMLElement>(`[data-testid="list-item"].on`)
+      const el = root.querySelector<HTMLElement>(`[data-testid="member"][data-code="${CSS.escape(selected)}"]`)
+        ?? root.querySelector<HTMLElement>(`[data-testid="list-item"].on`)
+        ?? root.querySelector<HTMLElement>(`[data-testid="my-rule-list-item"].on`)
       if (!el) return
       // 只滚动清单所在的滚动容器（阶段 3 任务 ③：右上卡片的内容区；退回显示 / 管理后台时是清单自身），页面不跳动
       let c: HTMLElement | null = root
@@ -215,10 +365,24 @@ export function IssueList({ data, labels, selected, readOnly, onPick, onSend, he
   const total = GROUPS.reduce((n, g) => n + groups[g].length, 0)
   return (
     <div className="il" ref={box} data-testid="issue-list">
+      {myRules?.changedReason && myRules.onRejudge && !readOnly && (
+        <div className="mr-changed-bar" role="status" data-testid="my-rules-changed-banner">
+          <span className="grow">我的规则有变化（{myRules.changedReason}），可按新规则重新判定</span>
+          <button type="button" className="btn btn-secondary btn-sm mr-rejudge-btn" data-testid="my-rules-rejudge" disabled={myRules.rejudging} onClick={myRules.onRejudge}>
+            {myRules.rejudging ? '判定中…' : '重新判定'}
+          </button>
+        </div>
+      )}
+      {myRules?.rejudgeErr && <div className="small a-error" role="alert" data-testid="my-rules-rejudge-err">{myRules.rejudgeErr}</div>}
       <div className="tidy-summary small muted">
         {head}
         <span data-testid="fb-counts">已处理 {GROUPS.flatMap(g => groups[g]).filter(e => e.rows.every(r => r.feedback?.value === 'resolved' || r.feedback?.value === 'disagree')).length}/{total}</span>
       </div>
+      {myRules?.counts && (
+        <div className="mr-counts-line small muted" data-testid="my-rules-counts">
+          我的规则：问题 {myRules.counts.问题}{myRules.counts.建议 > 0 ? ` · 建议 ${myRules.counts.建议}` : ''} · 需核对 {myRules.counts.需核对}
+        </div>
+      )}
       {groups['问题'].length + groups['建议'].length + groups['本次新增'].length === 0 && (
         <div className="issues-empty" data-testid="issues-empty">
           <div>未发现问题或建议的项</div>
@@ -248,6 +412,7 @@ export function IssueList({ data, labels, selected, readOnly, onPick, onSend, he
           </section>
         )
       })}
+      {myRules && myRules.entries.length > 0 && <MyRulesGroup info={myRules} selected={selected} readOnly={readOnly} onSend={onSend} />}
       {rules && rules.applied.length > 0 && <RuleGroup info={rules} />}
       {confirmDiff && confirmDiff.items.length > 0 && <DiffGroup diff={confirmDiff} noteFor={diffNote ?? (() => '')} onPick={onPickDiff ?? (() => undefined)} selectedKey={diffSelected} />}
     </div>

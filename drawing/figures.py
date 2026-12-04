@@ -856,7 +856,7 @@ def attach_figures(result, analysis):
 
 def all_figures(result):
     """result 中出现的每一份定位图参数（同一张图在检查项、问题清单与合并项成员中各有一份，逐份列出）。"""
-    for r in result.get("rules", []) + list((result.get("consistency") or {}).get("sections") or []):
+    for r in result.get("rules", []) + list((result.get("consistency") or {}).get("sections") or []) + list((result.get("my_rules") or {}).get("rules") or []):
         for it in r.get("items", []):
             yield from it.get("figures") or []
     for iss in result.get("issues", []):

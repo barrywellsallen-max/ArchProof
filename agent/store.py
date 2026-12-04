@@ -440,6 +440,13 @@ def add_turn(sid, rec):
              json.dumps(rec["result"], ensure_ascii=False), code, seq, fl["total_ms"], fl["is_timeout"], fl["is_fallback"], fl["is_degraded"], opening,
              rec.get("drawing_task_id") or "", 1 if rec.get("uses_personal") else 0, rec.get("scope") or "",
              json.dumps(rec["anchor"], ensure_ascii=False) if rec.get("anchor") else None))
+        rule_id = (rec["result"].get("my_rule") or {}).get("rule_id")
+        if rule_id and not (rec.get("anchor") or {}).get("thread_id"):
+            c.execute(
+                "UPDATE user_rules SET rule_json=json_set(rule_json, '$.source.thread_id', ?) "
+                "WHERE rule_id=? AND owner=? AND json_extract(rule_json, '$.source.type')='自定义要求'",
+                (str(cur.lastrowid), rule_id, code),
+            )
         if not opening:
             srow = c.execute("SELECT kind, title FROM sessions WHERE id=?", (sid,)).fetchone()
             if srow and (srow["kind"] or "qa") == "qa" and not (srow["title"] or ""):

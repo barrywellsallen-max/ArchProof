@@ -13,6 +13,7 @@ import { createStage3 } from './mock-stage3.mjs'
 import { createStage4 } from './mock-stage4.mjs'
 import { createStage5 } from './mock-stage5.mjs'
 import { createStage6 } from './mock-stage6.mjs'
+import { createMyRules } from './mock-my-rules.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '../..')
@@ -540,6 +541,7 @@ function taskPayload(t, version, peek = false) {      // peek：批注接口取�
     ], summary: { 需核对: [6, 2], 问题: [1, 1], 建议: [1, 2], 未发现问题: [3, 6] } }
   }
   s4.decorateResult(t, own, v)          // 阶段 4：文件名含"口径"的任务才加工（R8 三项落到模拟布局的房间上；有口径时加 result.check_rules）
+  myRules.decorateResult(t, own)        // 阶段 7：有我的规则结果时附 result.my_rules（无时不加任何字段）
   const dev = !!state.config.drawingDev          // V0.5.1 开发期：不自动删除，两个到期时刻为 null
   return { ...head, status: 'done', stage: '完成', finished_at: t.finished ?? t.created + 20, seconds: 22.69, counted: t.counted, expires_at: dev ? null : t.created + DRAW_TTL,
     results_expire_at: dev ? null : t.created + 7 * 86400, auto_delete: { files: !dev, results: !dev }, revise_quota: !dev, files_expired: t.filesExpired, revise_note: t.converted ? '与上一版差异过大（120 / 130 个对象对应不上，超过 50%），已作为新的检查' : '',
@@ -934,7 +936,11 @@ const ANNO_STATUSES = ['问题', '建议', '需核对']
 function annotationsOf(t, version) {
   const v = version == null ? t.latest : version
   const own = taskPayload(t, v, true).result
-  const blocks = [...(own.rules || []), ...((own.consistency && own.consistency.sections) || [])]
+  const blocks = [
+    ...(own.rules || []),
+    ...((own.consistency && own.consistency.sections) || []),
+    ...((own.my_rules && own.my_rules.rules) || []).map(mr => ({ ...mr, id: 'my-' + mr.rule_id, name: '我的规则 / ' + mr.name })),
+  ]
   const rows = [], seen = {}, byView = new Map()
   for (const r of blocks) {
     for (const it of r.items || []) {
@@ -948,7 +954,7 @@ function annotationsOf(t, version) {
       const placed = loc.view && loc.x != null && loc.y != null
       const item = shortItem(it.item || '', loc.rooms || '')
       const line1 = guessText(it.anno.line1)
-      const row = { key: `${k0}|${seen[k0]}`, code: it.anno.code, group: it.anno.group, rule_id: r.id, rule_name: r.name, object_id: oid, nth: seen[k0], status: it.status,
+      const row = { ...(it.brief ? { brief: it.brief } : {}), ...(it.notes ? { notes: it.notes } : {}), key: `${k0}|${seen[k0]}`, code: it.anno.code, group: it.anno.group, rule_id: r.id, rule_name: r.name, object_id: oid, nth: seen[k0], status: it.status,
         view: loc.view || '其他图面', floors: loc.floors || [], location: guessText(loc.text || ''), object: guessText(loc.rooms || it.item || ''), item: guessText(item), item_parts: guessParts(item),
         place: placeOf(loc.view || '其他图面', loc, loc.rooms || it.item || ''),
         line1, line1_parts: guessParts(line1), line2: it.anno.line2, line2_source: it.anno.line2_source, basis: cl.clause_id ? `${cl.standard_code} 第 ${cl.clause_id} 条` : '',
@@ -970,7 +976,7 @@ function annotationsOf(t, version) {
     const marks = ms.map(({ row, x, y, sug }) => {
       const cx = Math.round(X(x)), cy = Math.round(Y(y)), h = 18
       const ents = sug.available ? [{ d: `M${cx - h} ${cy + h + 8}L${cx + h} ${cy + h + 8}`, scheme: 1, text: '+100', x: cx - h, y: cy + h + 20 }] : []
-      return { code: row.code, group: row.group, status: row.status, rule_id: row.rule_id, d: `M${cx - h} ${cy + h}L${cx - h} ${cy - h}L${cx + h} ${cy - h}L${cx + h} ${cy + h}Z`,
+      return { ...(row.brief ? { brief: row.brief } : {}), ...(row.notes ? { notes: row.notes } : {}), code: row.code, group: row.group, status: row.status, rule_id: row.rule_id, d: `M${cx - h} ${cy + h}L${cx - h} ${cy - h}L${cx + h} ${cy - h}L${cx + h} ${cy + h}Z`,
         x: cx + h, y: cy - h, cx, cy, line1: row.line1, line1_parts: row.line1_parts, line2: row.line2, entities: ents, label: row.code }
     })
     const merged = state.config.merge ? mergeMarks(marks) : marks.map(({ group, ...m }) => m)     // 合成显示（Q4）由 /__mock/config {merge: true} 打开，旧用例按逐处批注
@@ -1071,6 +1077,8 @@ const s5 = createStage5({ state, send, readBody, pjm, dstate, addVersion, viewer
 pjm.st.ext = s5.ext
 // 阶段 6：规范时效（后台抓取状态与公告、/api/standards 的 notice、回答的 reg_notices）
 const s6 = createStage6({ state, send, readBody, cookieOf })
+// 阶段 7：我的规则（默认空，不改变任何既有接口）
+const myRules = createMyRules({ state, dstate, pjm, s5, taskPayload, send, readBody })
 s4.hooks.rule = s5.ruleExt
 s4.hooks.note = s5.noteExt
 Object.assign(s3.hooks, { layout: s4.decorateLayout, onConfirm: s4.onConfirm, onSkip: s4.onSkip })
@@ -1124,7 +1132,7 @@ async function chatStream(req, res, body) {
   if (reqEntry) state.reqs.set(body.request_id, reqEntry)
   let closed = false
   req.on('close', () => { closed = true })
-  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' })
+  res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' })
   res.write(sse('accepted', { session_id: sid, ...quota() }))
   const cfg = state.config
   if (anchor && cfg.commentFail) { if (reqEntry) reqEntry.done = true; res.write(sse('error', { code: 'server_error', message: '这一轮处理出错，请稍后重试' })); return res.end() }
@@ -1162,6 +1170,9 @@ async function chatStream(req, res, body) {
       fx.structured = { kind: 'drawing', text: chgRes.answer, ...fx.drawing }
       fx.applied_change = chgRes.applied_change
     }
+    if (anchor && !fx.error && !chgRes) {
+      myRules.decorateCommentChat(fx, body.message, anchor, body.drawing_task_id || ses.drawingTask)
+    }
     ses.turns.push({ turn_id: fx.turn_id, turn_index: ses.turns.length, created_at: ses.updated, user_message: body.message, answer: fx.answer, answer_mode: fx.answer_mode, result: clone(fx), legacy: false, feedback: null, ...(anchor ? { anchor } : {}), _authorUid: state.curViewer?.uid || 'U001' })
   }
   if (reqEntry) reqEntry.commit = commitTurn
@@ -1195,11 +1206,13 @@ const server = http.createServer(async (req, res) => {
     if (p === '/__mock/stage5' && req.method === 'POST') return send(res, 200, s5.seed(await readBody(req)))      // 阶段 5：成员、操作记录、确认人、给出人的播种
     if (p === '/__mock/stage6' && req.method === 'POST') return send(res, 200, s6.seed(await readBody(req)))      // 阶段 6：播种抓取状态、公告、最近核对时间、回答里的提示
     if (p === '/__mock/stage6' && req.method === 'GET') return send(res, 200, s6.st.log)
+    if (p === '/__mock/my-rules' && req.method === 'POST') return send(res, 200, myRules.seed(await readBody(req))) // 阶段 7：播种我的规则、项目勾选、结果与过期任务
+    if (p === '/__mock/my-rules' && req.method === 'GET') return send(res, 200, myRules.st.log)
     if (p === '/__mock/stale' && req.method === 'POST') return send(res, 200, s5.arm(await readBody(req)))      // 阶段 5：让下一次提交返回 409 stale_version
     if (p === '/__mock/rules' && req.method === 'POST') return send(res, 200, s4.seed(await readBody(req)))      // 阶段 4：播种核对口径
     if (p === '/__mock/memory' && req.method === 'POST') return send(res, 200, pjm.seedMem(await readBody(req)))
     if (p === '/__mock/chat-effects' && req.method === 'POST') return send(res, 200, pjm.setChatEffects(await readBody(req)))
-    if (p === '/__mock/reset') { resetState(); resetDrawing(); library.reset(); pjm.reset(); s5.reset(); s6.reset(); state.chats = []; state.tokens.clear(); state.sawProject = false; return send(res, 200, { ok: true }) }
+    if (p === '/__mock/reset') { resetState(); resetDrawing(); library.reset(); pjm.reset(); s5.reset(); s6.reset(); myRules.reset(); state.chats = []; state.tokens.clear(); state.sawProject = false; return send(res, 200, { ok: true }) }
     if (p === '/__mock/regbuild' && req.method === 'POST') { Object.assign(state.regbuild, await readBody(req)); return send(res, 200, state.regbuild) }
     if (p === '/__mock/update' && req.method === 'POST') { Object.assign(state.update, await readBody(req)); return send(res, 200, state.update) }
     if (p === '/__mock/update' && req.method === 'GET') return send(res, 200, state.update)
@@ -1658,6 +1671,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { uid: authedUser.uid, username: authedUser.username, must_change: !!authedUser.must_change, need_secq: !authedUser.secq_answer, appearance, ...quota() })
     }
     { const r = await s6.userRoutes(req, res, p); if (r !== null) return r }      // 阶段 6：本地版 POST /api/reg-notices/{id}/dismiss
+    { const r = await myRules.routes(req, res, p); if (r !== null) return r }     // 阶段 7：我的规则接口
     if (p === '/api/standards') {
       const list = catalog.map(c => {
         const dep = c['废止信息'] || {}
@@ -1690,6 +1704,7 @@ const server = http.createServer(async (req, res) => {
       const fx = pick(b.message || '')
       fx.session_id = b.session_id || 'mocksession'; fx.turn_id = ++state.turn
       s6.decorateChat(fx)
+      if (b.anchor) myRules.decorateCommentChat(fx, b.message || '', b.anchor, b.drawing_task_id)
       return send(res, 200, fx)
     }
     const mp = p.match(/^\/api\/session\/([^/]+)\/project$/)

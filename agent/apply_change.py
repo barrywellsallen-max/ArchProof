@@ -1457,6 +1457,9 @@ def _apply_completion_in_conn(c, change_id, turn_id, thread_id=None, res=None, e
         err_msg = getattr(err, "message", None) or str(err)
         fail_text = f"按评论修改未能完成：{err_msg}"
         full = json.loads(row["full_json"])
+        if full.get("my_rule"):
+            from . import my_rule_comments
+            fail_text += "\n\n" + my_rule_comments.render(full["my_rule"])
         full["answer"] = fail_text
         full["drawing"] = {**(full.get("drawing") or {}), "status": "error"}
         full["structured"] = {"kind": "drawing", "text": fail_text, **full["drawing"]}
@@ -1474,11 +1477,15 @@ def _apply_completion_in_conn(c, change_id, turn_id, thread_id=None, res=None, e
     if not row or not row["full_json"]:
         return False
     from .render import compose
-    ans_txt = compose(res["text"], clean_apply_lead(lead), note)
     full = json.loads(row["full_json"])
+    body = res["text"]
+    if full.get("my_rule"):
+        from . import my_rule_comments
+        body += "\n\n" + my_rule_comments.render(full["my_rule"])
+    ans_txt = compose(body, clean_apply_lead(lead), note)
     full["answer"] = ans_txt
     full["drawing"] = {**(full.get("drawing") or {}), "status": "ok", "version": res["payload"]["version"]}
-    full["structured"] = {"kind": "drawing", "text": res["text"], **full["drawing"]}
+    full["structured"] = {"kind": "drawing", "text": body, **full["drawing"]}
     full["applied_change"] = res["applied_change"]
     c.execute(
         "UPDATE turns SET answer=?, full_json=? WHERE id=?",

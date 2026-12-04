@@ -102,6 +102,8 @@ drawing_api.init()
 personal_api.init()
 app.include_router(admin_api.router)
 app.include_router(drawing_api.router)
+from . import my_rules_api
+app.include_router(my_rules_api.router)
 app.include_router(personal_api.router)
 app.include_router(local_api.router)
 app.include_router(regbuild_api.router, include_in_schema=mode.is_local())
@@ -596,7 +598,7 @@ def _prepare_chat_request(body: ChatIn, inv):
     if rid and not cancel.register(rid, inv["code"], sid, msg):
         return None, None, None, err(409, "duplicate_request", "同一请求正在处理或已提交，请勿重复提交"), None
     free = cancel.claim_regenerate(body.regenerate_of, inv["code"], sid, msg)
-    if not free:
+    if not free and not core.my_rule_comments.enabled(anchor, msg):
         deny = _take_quota(inv)
         if deny:
             if rid:
@@ -781,6 +783,17 @@ def _decorate_turn_items(sid, s, items, code):
         if spk and spk != code:
             it["answer"] = collab.other_voice(it["answer"], spk, code, names)
             it["result"] = collab.other_voice(it["result"], spk, code, names)
+            rule = (it["result"] or {}).get("my_rule")
+            if rule and core.my_rule_comments.MEMBER_MESSAGE in rule.get("message", ""):
+                old = core.my_rule_comments.MEMBER_MESSAGE
+                speaker = collab.display_name(spk, names)
+                message = f"{speaker} 不是这个项目的所有者，这条规则不会在本项目生效，可由 {speaker} 在「我的规则」里打开'应用到全局图纸自查'用于自己的其他图纸"
+                rule["message"] = rule["message"].replace(old, message)
+                it["answer"] = it["answer"].replace(old, message)
+                result = it["result"]
+                result["answer"] = result["answer"].replace(old, message)
+                if result.get("structured") and "text" in result["structured"]:
+                    result["structured"]["text"] = result["structured"]["text"].replace(old, message)
 
 
 @app.get("/api/session/{sid}/turns")

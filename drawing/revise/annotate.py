@@ -47,6 +47,8 @@ def core_text(it):
 
 
 def line_one(it):
+    if it.get("my_rule_id"):
+        return "｜".join(("我的规则", it["status"], it.get("brief") or it["finding"], it["source_label"]))
     parts = [it.get("status") or "", core_text(it)]
     c = clause_text(it)
     if c:
@@ -102,6 +104,8 @@ def template(rid, it):
     f = it.get("finding") or ""
     st = it.get("status")
     s = it.get("suggestion")
+    if it.get("my_rule_id"):
+        return f
     if st == UNKNOWN:
         return f"请核对：{reason_text(it)}"
     tail = _scheme_text(s)
@@ -159,6 +163,9 @@ def _rule_blocks(result):
         yield r["id"], r
     for sec in ((result.get("consistency") or {}).get("sections") or []):
         yield sec["id"], sec
+    for r in (result.get("my_rules") or {}).get("rules", []):
+        rid = "my-" + r["rule_id"]
+        yield rid, {**r, "id": rid, "name": "我的规则 / " + r["name"]}
 
 
 def attach_annotations(result):
@@ -167,9 +174,10 @@ def attach_annotations(result):
     for rid, r in _rule_blocks(result):
         flat = [(r, it, None) for it in r.get("items", []) if it.get("status") in STATUSES]
         for i, g in enumerate(_groups(flat)):
-            base = f"{rid}-{i + 1:02d}"
+            base = g[0][1].get("code") if rid.startswith("my-") else None
+            base = base or f"{rid}-{i + 1:02d}"
             for j, (_, it, _) in enumerate(g):
-                code = base if len(g) == 1 else f"{base}-{j + 1}"
+                code = (it.get("code") if rid.startswith("my-") else None) or (base if len(g) == 1 else f"{base}-{j + 1}")
                 tpl = template(rid, it)
                 it["anno"] = {**{k: it[k] for k in ("brief", "notes") if k in it}, "code": code, "group": base, "line1": line_one(it), "line2": tpl, "line2_template": tpl, "line2_source": TEMPLATE_SOURCE}
                 by_key.setdefault((rid, it.get("object_id"), it.get("item")), it)
@@ -184,6 +192,16 @@ def attach_annotations(result):
             if iss["members"][0].get("anno"):
                 iss["anno"] = dict(iss["members"][0]["anno"])
     return result
+
+
+def number_my_rule_items(section):
+    """与结果页编号口径一致，按规则及项顺序给可展示的检查项编号。"""
+    items = [it for rule in section["rules"] for it in rule["items"] if it["status"] in STATUSES]
+    if all(it.get("code") for it in items):
+        return
+    for i, it in enumerate(items, 1):
+        it["code"] = f"M-{i:02d}"
+    attach_annotations({"my_rules": section})
 
 
 def annotated_items(result):

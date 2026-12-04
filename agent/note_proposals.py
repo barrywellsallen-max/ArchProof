@@ -132,7 +132,7 @@ def _parse_json_obj(raw_text):
     return data if isinstance(data, dict) else None
 
 
-def call_model(messages, timeout_s=COMMENT_TIMEOUT_S):
+def call_model(messages, timeout_s=COMMENT_TIMEOUT_S, *, model=None, deadline=None):
     """调用 DeepSeek deepseek-flash（关闭思考，JSON 模式，temperature=0）。单元测试可替身替换。"""
     creds = config.credentials("DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL")
     api_key = (creds.get("DEEPSEEK_API_KEY") or "").strip()
@@ -140,7 +140,7 @@ def call_model(messages, timeout_s=COMMENT_TIMEOUT_S):
         raise RuntimeError("DEEPSEEK_API_KEY 未配置")
     base = (creds.get("DEEPSEEK_BASE_URL") or config.DEEPSEEK_DEFAULT_URL).rstrip("/")
     url = base + "/chat/completions"
-    model = config.llm_model("deepseek")
+    model = model or config.llm_model("deepseek")
     body = {
         "model": model,
         "messages": messages,
@@ -152,6 +152,9 @@ def call_model(messages, timeout_s=COMMENT_TIMEOUT_S):
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
     connect_to = min(CONNECT_TIMEOUT, max(1.0, float(timeout_s)))
     read_to = max(1.0, float(timeout_s))
+    if deadline is not None:
+        connect_to = deadline.cap(connect_to)
+        read_to = deadline.cap(read_to)
     r = _SESSION.post(url, json=body, headers=headers, timeout=(connect_to, read_to))
     if r.status_code != 200:
         raise RuntimeError(f"deepseek http {r.status_code}")

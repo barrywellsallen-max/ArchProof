@@ -3,9 +3,9 @@
 // 数据来自 GET /api/sidebar（由 Workspace 读取并在增删移动后刷新）；本组件只负责显示与菜单，所有动作交给外层。
 import { useEffect, useState } from 'react'
 import type { SidebarData, SidebarProject, SidebarWindow } from '../types'
-import { IconBook, IconEdit, IconFolder, IconFolderPlus, IconPlusCircle, IconSidebar, IconTrash, IconWinDrawing, IconWinQa, IconX } from './Icons'
+import { IconBook, IconEdit, IconFolder, IconFolderPlus, IconPlusCircle, IconRules, IconSidebar, IconTrash, IconWinDrawing, IconWinQa, IconX } from './Icons'
 
-export type NavKey = 'new' | 'library' | 'account' | 'none'
+export type NavKey = 'new' | 'library' | 'rules' | 'account' | 'none'
 
 export interface SidebarProps {
   data: SidebarData | null
@@ -23,6 +23,7 @@ export interface SidebarProps {
   onNewWindow: () => void
   onNewProject: () => void
   onLibrary: () => void
+  onRules: () => void
   onAccount: () => void
   onSettings: () => void
   onOpenWindow: (w: SidebarWindow) => void
@@ -41,13 +42,14 @@ type Menu =
   | { kind: 'project'; id: string; x: number; y: number }
   | { kind: 'window'; id: string; x: number; y: number; sub: boolean }
 
-/** 收起后的窄条：展开、新建窗口、我的规范库、账号 */
-export function SidebarRail({ active, username, local, onToggle, onNewWindow, onLibrary, onAccount, onSettings }: Pick<SidebarProps, 'active' | 'username' | 'local' | 'onToggle' | 'onNewWindow' | 'onLibrary' | 'onAccount' | 'onSettings'>) {
+/** 收起后的窄条：展开、新建窗口、我的规范库、我的规则、账号 */
+export function SidebarRail({ active, username, local, onToggle, onNewWindow, onLibrary, onRules, onAccount, onSettings }: Pick<SidebarProps, 'active' | 'username' | 'local' | 'onToggle' | 'onNewWindow' | 'onLibrary' | 'onRules' | 'onAccount' | 'onSettings'>) {
   return (
     <aside className="sb-rail" data-testid="sidebar-rail">
       <button className="btn btn-secondary btn-icon btn-quiet" style={{ width: 32, height: 32 }} title="展开左栏" aria-label="展开左栏" data-testid="expand-sidebar" onClick={onToggle}><IconSidebar /></button>
       <button className="btn btn-secondary btn-icon btn-quiet" style={{ width: 32, height: 32 }} title="新建窗口" aria-label="新建窗口" data-testid="new-chat-rail" onClick={onNewWindow}><IconPlusCircle size={16} /></button>
       <button className={'btn btn-secondary btn-icon btn-quiet' + (active === 'library' ? ' btn-on' : '')} style={{ width: 32, height: 32 }} title="我的规范库" aria-label="我的规范库" data-testid="open-library-rail" onClick={onLibrary}><IconBook size={16} /></button>
+      <button className={'btn btn-secondary btn-icon btn-quiet' + (active === 'rules' ? ' btn-on' : '')} style={{ width: 32, height: 32 }} title="我的规则" aria-label="我的规则" data-testid="open-rules-rail" onClick={onRules}><IconRules size={16} /></button>
       <span className="grow" />
       <button className="sb-avatar sb-avatar-btn" title={local ? '本地版 · 设置' : '个人中心'} aria-label={local ? '本地版 · 设置' : '个人中心'} data-testid="open-account-rail" onClick={local ? onSettings : onAccount}>
         {local ? '本' : (username || '?').slice(0, 1).toUpperCase()}
@@ -121,6 +123,9 @@ export function Sidebar(p: SidebarProps) {
       <button className="sb-nav" data-testid="sb-new-project" onClick={p.onNewProject}><IconFolderPlus /><span>新建项目</span></button>
       <button className={navCls('library')} data-testid="open-library" aria-current={p.active === 'library' ? 'page' : undefined} onClick={p.onLibrary}>
         <IconBook size={18} /><span>我的规范库</span>{p.libraryCount ? <span className="lib-entry-n num" data-testid="library-count">{p.libraryCount}</span> : null}
+      </button>
+      <button className={navCls('rules')} data-testid="open-rules" aria-current={p.active === 'rules' ? 'page' : undefined} onClick={p.onRules}>
+        <IconRules size={18} /><span>我的规则</span>
       </button>
 
       {menu && <div className="sb-menu-cover" data-testid="menu-cover" onClick={() => setMenu(null)} onContextMenu={e => ctx(e, null)} />}

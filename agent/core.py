@@ -25,12 +25,14 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeout
+from contextlib import ExitStack
 
 from retrieval import library
 from retrieval.personal import search as psearch
 from retrieval.qa.project_context import clean as clean_project, describe as describe_project
 
 from . import apply_change, auth, cancel, drawing_tools, glm, members, memory, personal_api, project, projects, reg_watch, render, store, structured, tools
+from . import my_rule_comments
 
 MAX_CALLS = 5
 KEEP_TURNS = 8
@@ -294,8 +296,9 @@ def chat(session_id, message, invite_code="", on_stage=None, drawing_task_id=Non
     anchor：评论标注 / 画笔标注在图上的位置（阶段 3 任务 ④，调用方已校验并填好 object；只有图纸窗口有），为空时与改动前完全相同。
     范围与用户身份在这里按邀请码构造（personal_api.scope_for），注入三个检索工具，不经过调度模型。"""
     personal = personal_api.scope_for(invite_code, scope)
-    with psearch.use(personal):         # 渲染引用与附图时也按同一范围解析个人库条文
-        return _chat(session_id, message, invite_code, on_stage, drawing_task_id, personal, project_id=project_id, request_id=request_id, anchor=anchor)
+    with psearch.use(personal), ExitStack() as turn_resources:  # 渲染引用与附图时也按同一范围解析个人库条文
+        return _chat(session_id, message, invite_code, on_stage, drawing_task_id, personal, turn_resources,
+                     project_id=project_id, request_id=request_id, anchor=anchor)
 
 
 def _describe_in_project_changes(new_changes, conflict_changes):
@@ -311,7 +314,8 @@ def _describe_in_project_changes(new_changes, conflict_changes):
     return "。".join(parts)
 
 
-def _chat(session_id, message, invite_code, on_stage, drawing_task_id, personal, project_id=None, request_id=None, anchor=None):
+def _chat(session_id, message, invite_code, on_stage, drawing_task_id, personal, turn_resources,
+          project_id=None, request_id=None, anchor=None):
     t0 = time.time()
     _stage(on_stage, "understand")
     deadline = t0 + TURN_BUDGET_S
@@ -361,11 +365,20 @@ def _chat(session_id, message, invite_code, on_stage, drawing_task_id, personal,
     mem_proj = projects.get_project(s.get("project_id"), mem_owner) if s.get("project_id") else None
     mem_scope_pid = mem_proj["id"] if mem_proj else None
     mem_existing = memory.list_for_extract(mem_owner, project_id=mem_scope_pid, session_id=s["id"])
-    tool_defs = tools.TOOLS + (drawing_tools.tools_for(anchor) if drawing_tools.linked_task(s) else [])
-    fut_proj = _pool.submit(project.extract, message, base_proj, deadline, PROJECT_TIMEOUT_S)
-    fut_mem = _pool.submit(memory.extract, message, mem_existing, deadline, memory.TIMEOUT_S)
+    task_id = drawing_tools.linked_task(s)
+    rule_enabled = bool(task_id and my_rule_comments.enabled(anchor, message))
+    rule_slot = turn_resources.enter_context(my_rule_comments.DraftSlot(who)) if rule_enabled else None
+    rule_limited = rule_slot is not None and not rule_slot.allowed
+    rule_result = my_rule_comments.invalid(my_rule_comments.LIMIT_MESSAGE) if rule_limited else None
+    tool_defs = tools.TOOLS + (drawing_tools.tools_for(anchor) if task_id else [])
+    fut_proj = _pool.submit(project.extract, message, base_proj, deadline, PROJECT_TIMEOUT_S) if not rule_limited else None
+    fut_mem = _pool.submit(memory.extract, message, mem_existing, deadline, memory.TIMEOUT_S) if not rule_enabled else None
+    rule_record_called = False
     scope_who = who if members.is_shared_window(s) else None          # 共享图纸窗口：调度上下文只取本人的轮次
     messages = _messages(s, message, proj_override=active_proj["info"] if active_proj else None, anchor=anchor, who=scope_who)
+    if rule_enabled and not rule_limited:
+        tool_defs.append(my_rule_comments.TOOL)
+        messages.insert(1, {"role": "system", "content": my_rule_comments.GUIDE})
     tool_log, results, final_text = [], [], None
     agent_ms = tool_ms = tokens_agent = tokens_tool = 0
     calls, retried, proj, changes, proj_call = 0, False, None, [], None
@@ -376,6 +389,8 @@ def _chat(session_id, message, invite_code, on_stage, drawing_task_id, personal,
 
     def ensure_project():
         nonlocal proj, changes, proj_call
+        if proj is None and fut_proj is None:
+            proj = base_proj
         if proj is None:
             try:
                 extracted, proj_call = fut_proj.result(timeout=max(0.5, min(PROJECT_TIMEOUT_S + 5, remaining())))
@@ -397,7 +412,7 @@ def _chat(session_id, message, invite_code, on_stage, drawing_task_id, personal,
             drawing_tools.AFFIRM.match(message or "") and pending.get("turn_index") == store.count_turns(s["id"]) - 1):
         s["state"].pop("pending", None)
         pending = {}
-    if pending.get("type") in DRAWING_PENDING:
+    if pending.get("type") in DRAWING_PENDING and not rule_limited:
         if is_cancelled():
             cancelled = True
             calls = MAX_CALLS
@@ -415,7 +430,7 @@ def _chat(session_id, message, invite_code, on_stage, drawing_task_id, personal,
     fresh = not s["summary"] and store.count_turns(s["id"]) == 0 and not pending
     # 首轮预执行：与调度模型并行提前调用 regulation_qa；模型选的是 regulation_qa 时直接使用，否则丢弃
     prefetch = _pool.submit(_prefetch_qa, message, fut_proj if project.has_cue(message) else None, base_proj,
-                            deadline - FALLBACK_RESERVE_S, on_stage, personal) if fresh and PREFETCH else None
+                            deadline - FALLBACK_RESERVE_S, on_stage, personal) if fresh and PREFETCH and not rule_enabled else None
     prefetch_status = "miss" if prefetch else None
     fallback_failed, fallback_question = False, ""
 
@@ -451,7 +466,7 @@ def _chat(session_id, message, invite_code, on_stage, drawing_task_id, personal,
         degraded.append(f"regulation_qa {entry_reason}，已由代码改用条文列表")
         return True
 
-    while calls < MAX_CALLS:
+    while calls < MAX_CALLS and not rule_limited:
         if is_cancelled():
             cancelled = True
             break
@@ -510,6 +525,12 @@ def _chat(session_id, message, invite_code, on_stage, drawing_task_id, personal,
                     for j, x in enumerate(tcs)
                     if j == first_idx or j not in set(apply_idxs[1:])
                 ]
+        mixed_rule_edit = rule_enabled and any(
+            tc["function"]["name"] == my_rule_comments.NAME for tc in tcs
+        ) and bool(apply_idxs)
+        if mixed_rule_edit:
+            # 先改结果再试跑，两个请求独立校验。
+            tcs = sorted(tcs, key=lambda tc: {"drawing_apply_change": 0, my_rule_comments.NAME: 1}.get(tc["function"]["name"], 2))
         stop = False
         for tc in tcs:
             if is_cancelled():
@@ -522,7 +543,9 @@ def _chat(session_id, message, invite_code, on_stage, drawing_task_id, personal,
                 args = json.loads(tc["function"].get("arguments") or "{}")
             except ValueError:
                 args = None
-            if name in drawing_tools.NAMES and drawing_tools.linked_task(s):
+            if name == my_rule_comments.NAME and rule_enabled:
+                errs = my_rule_comments.validate_args(args, message)
+            elif name in drawing_tools.NAMES and task_id:
                 errs = drawing_tools.validate(
                     name, args,
                     task_id=drawing_tools.linked_task(s) if name == "drawing_apply_change" else None,
@@ -540,6 +563,19 @@ def _chat(session_id, message, invite_code, on_stage, drawing_task_id, personal,
                     break
                 retried = True
                 continue
+            if name == my_rule_comments.NAME and rule_enabled:
+                if rule_result is None:
+                    rule_record_called = True
+                    t1 = time.time()
+                    rule_result = my_rule_comments.record(message, who, task_id, anchor, remaining(), is_cancelled, rule_slot)
+                    ms_tool = round((time.time() - t1) * 1000)
+                    tool_ms += ms_tool
+                    if rule_result is not None:
+                        status = rule_result["result"]
+                        tool_log.append({"name": name, "args": args, "status": "ok" if status == "saved" else status,
+                                         "mode": "DRAWING", "ms": ms_tool, "result_status": status})
+                stop = True
+                break
             if name == "drawing_apply_change":
                 t1 = time.time()
                 try:
@@ -591,6 +627,8 @@ def _chat(session_id, message, invite_code, on_stage, drawing_task_id, personal,
                     tool_log.append({"name": name, "args": args,
                                      "status": "ok" if r["status"] in ("ok", "processing") else "error",
                                      "ms": ms_tool, "mode": "DRAWING", "result_status": r["status"]})
+                if mixed_rule_edit:
+                    continue
                 stop = True
                 break
             if name in drawing_tools.NAMES:
@@ -696,7 +734,7 @@ def _chat(session_id, message, invite_code, on_stage, drawing_task_id, personal,
     cancelled = cancelled or is_cancelled()
     if cancelled:
         if proj is None:
-            if fut_proj.done():
+            if fut_proj is not None and fut_proj.done():
                 try:
                     extracted, proj_call = fut_proj.result(timeout=0)
                     proj, changes = project.merge(base_proj, extracted)
@@ -819,6 +857,15 @@ def _chat(session_id, message, invite_code, on_stage, drawing_task_id, personal,
             out["structured"] = {"kind": "chat", "text": body}
         if not (cancelled or is_cancelled()):
             _last_raw[s["id"]] = (None, None)
+    if rule_result is not None:
+        rule_body = my_rule_comments.render(rule_result)
+        body = body + "\n\n" + rule_body if results else rule_body
+        out["my_rule"] = rule_result
+        if not results:
+            out["answer_mode"] = "DRAWING"
+            out["structured"] = {"kind": "chat", "text": body}
+        elif out.get("structured") and "text" in out["structured"]:
+            out["structured"]["text"] = body
     if fallback_from and out["search"] is not None:
         out["fallback_from"], out["fallback_error"] = fallback_from, fallback_error
     out["model_text"] = final_text or ""   # 模型自由文本原文只记日志，不随接口返回
@@ -830,6 +877,7 @@ def _chat(session_id, message, invite_code, on_stage, drawing_task_id, personal,
         out["lead"] = "" if body.startswith("结合你的项目条件") else render.clean_lead(lead)   # 与 compose 的判断一致，前端单独渲染
         skip_guide = (
             cancelled
+            or rule_result is not None
             or (results and results[-1][0] == "drawing_apply_change")
             or (not results and anchor and not proj_note and ("？" in out["answer"] or "?" in out["answer"]))
         )
@@ -863,7 +911,8 @@ def _chat(session_id, message, invite_code, on_stage, drawing_task_id, personal,
         "tokens": tokens_agent + tokens_tool + (proj_call or {}).get("tokens", 0), "project": proj,
         "result": {k: out.get(k) for k in ("deprecation_notices", "outline", "folded_groups", "removed_items", "degraded",
                                             "model_text", "prefetch", "fallback_from", "fallback_error")
-                   + (("reg_notices",) if "reg_notices" in out else ())},
+                   + (("reg_notices",) if "reg_notices" in out else ())
+                   + (("my_rule",) if "my_rule" in out else ())},
         "invite_code": who,
         "drawing_task_id": drawing_tools.linked_task(s) or "",         # 关联了图纸任务的会话中的各轮归入图纸自查模块（管理后台日志）
         "uses_personal": uses_personal, "scope": out["scope"]["scope"]}
@@ -906,7 +955,11 @@ def _chat(session_id, message, invite_code, on_stage, drawing_task_id, personal,
     turn_id, idx = store.add_turn(s["id"], turn_rec)
     memory_updates, memory_notice = [], ""
     mem_call = None
-    if not memory.has_cue(message):
+    if rule_enabled and not rule_limited and not rule_record_called:
+        fut_mem = _pool.submit(memory.extract, message, mem_existing, deadline, memory.TIMEOUT_S)
+    if fut_mem is None:
+        pass
+    elif not memory.has_cue(message):
         try:
             _, mem_call = fut_mem.result(timeout=0.5)
         except Exception:
@@ -947,7 +1000,7 @@ def _chat(session_id, message, invite_code, on_stage, drawing_task_id, personal,
     p_now = s["state"].get("pending") or {}
     if p_now.get("type") in DRAWING_PENDING and "turn_index" not in p_now:
         p_now["turn_index"] = store.count_turns(s["id"]) - 1     # 复述所在的轮次：只有紧接着的下一轮确认才有效
-    if store.count_turns(s["id"]) - s["summarized_turns"] > KEEP_TURNS:
+    if not rule_limited and store.count_turns(s["id"]) - s["summarized_turns"] > KEEP_TURNS:
         summary_ms = _summarize(s, deadline, who=scope_who)
     store.save_session(s)
     timings["summary_ms"] = summary_ms

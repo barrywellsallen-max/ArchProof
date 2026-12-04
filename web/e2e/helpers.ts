@@ -90,15 +90,34 @@ export async function openDrawingPage(page: Page) {
   await expect(page.getByTestId('dropzone')).toBeVisible()
 }
 
-/** 结果页"按规则查看"默认整块收起（前端打磨第二轮 P1）：需要看各规则时先展开（已展开则不动） */
-export async function openRules(page: Page) {
-  const card = page.getByTestId('result-card')      // 阶段 3 任务 ③：按规则查看在右上卡片"问题清单"标签的最底部（默认是"功能分区"标签：先切过去）
-  await expect(card).toBeVisible()
-  if ((await card.getAttribute('data-tab')) !== 'issues') await page.getByTestId('tab-issues').click()
-  const t = page.getByTestId('by-rule-toggle')
-  await expect(t).toBeVisible()
-  if (await t.getAttribute('aria-expanded') !== 'true') await t.click()
-  await expect(page.getByTestId('by-rule')).toBeVisible()
+/** 用模拟图纸与定位图，在管理后台的只读页测试规则详情。 */
+export async function openReadOnlyRules(page: Page, taskId: string) {
+  // 先取得模拟后端的用户会话，供图纸和定位图请求使用。
+  await login(page)
+  const logs = JSON.parse(fs.readFileSync(new URL('../../docs/图纸自查接口示例/51_管理后台日志_图纸_GET_admin_logs.json', import.meta.url), 'utf8'))
+  await page.route((u => u.pathname === '/api/admin/logs'), route => route.fulfill({ json: logs }))
+  await page.route(/\/api\/admin\/drawing\/check\/[^/?]+$/, async route => {
+    const result = await page.request.get(`${MOCK}/api/drawing/check/${taskId}`)
+    expect(result.ok()).toBe(true)
+    await route.fulfill({ response: result })
+  })
+  await page.route(/\/api\/drawing\/check\/[^/]+\/figures\/[^/]+\.svg$/, async route => {
+    const figure = await page.request.get(MOCK + new URL(route.request().url()).pathname)
+    await route.fulfill({ response: figure })
+  })
+  await page.goto('http://127.0.0.1:4198/admin')
+  await page.getByTestId('admin-username').fill('admin')
+  await page.getByTestId('admin-password').fill(process.env.E2E_ADMIN_PASSWORD!)
+  await page.getByTestId('admin-login-submit').click()
+  await page.getByTestId('nav-logs').click()
+  await page.getByTestId('f-module').selectOption('drawing')
+  await page.getByTestId('f-drawing-status').selectOption('done')
+  await page.getByTestId('apply').click()
+  await page.getByTestId('log-row').filter({ hasText: '计入额度' }).click()
+  const result = page.getByTestId('admin-result')
+  await expect(result.getByTestId('drawing-result')).toHaveAttribute('data-readonly', '1')
+  await result.getByTestId('by-rule-toggle').click()
+  await expect(result.getByTestId('by-rule')).toBeVisible()
 }
 
 /** 版本下拉（前端打磨第二轮 P3）：点当前版本按钮展开"原始识别 / 第 n 次修正"，再选第 v 项 */
@@ -155,7 +174,7 @@ export async function noHScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
 }
 
-/** 阶段 3 任务 ③：结果页右上卡片默认是"功能分区"；问题清单、修正项、复查摘要、按规则查看都在"问题清单"标签里，这里切过去（结果页已显示后调用） */
+/** 阶段 3 任务 ③：结果页右上卡片默认是"功能分区"；问题清单、修正项、复查摘要都在"问题清单"标签里，这里切过去（结果页已显示后调用） */
 export async function toIssues(page: Page) {
   await page.getByTestId('tab-issues').click()
   await expect(page.getByTestId('result-card')).toHaveAttribute('data-tab', 'issues')
