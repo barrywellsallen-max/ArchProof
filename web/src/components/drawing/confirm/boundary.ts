@@ -1,19 +1,20 @@
 // 边界编辑的草稿逻辑（纯函数，阶段 3 任务 ⑤b）：把"接口给的房间 + 草稿里的边界修改"合成画布上显示的房间，
 // 并给出调整 / 切分 / 合并三类修改的改动步骤（供撤销 / 重做）。面积、短边这里只用于显示，提交后以后端算出的为准。
+import { intersection } from 'polygon-clipping'
 import type { DrawingLayout, LayoutRoom, Ring } from '../../../types'
 import { areaM2, connected, ringDistance } from './geom'
-import { CONFIRMED, geomKey, isGenerated, opOids, type Change, type Draft, type GeomOp } from './draft'
+import { additions, CONFIRMED, geomKey, isGenerated, opOids, type Change, type Draft, type GeomOp } from './draft'
 
 const round2 = (v: number) => Math.round(v * 100) / 100
 const shortName = (cat: string) => cat.split('/')[0]
 export const partId = (oid: string, k: number) => `${oid}-s${k}`
 
 /** 原房间（相对原识别）：调整过的用原识别的边界与面积，被切分 / 合并掉的取 origin_rooms */
-function originalOf(layout: DrawingLayout, oid: string): LayoutRoom | undefined {
+export function originalOf(layout: DrawingLayout, oid: string): LayoutRoom | undefined {
   const o = (layout.origin_rooms ?? []).find(r => r.object_id === oid)
   if (o) return o
   const r = layout.rooms.find(x => x.object_id === oid)
-  if (r?.boundary_edit?.kind === 'adjust' && r.recognized_outline) {
+  if ((r?.boundary_edit?.kind === 'adjust' || r?.boundary_edit?.kind === 'clipped') && r.recognized_outline) {
     return { ...r, outline: r.recognized_outline, area_m2: r.boundary_edit.orig_area_m2, boundary_edit: undefined }
   }
   return r
@@ -28,11 +29,24 @@ export const originalOutline = (layout: DrawingLayout, oid: string): Ring => ori
 export function effectiveRooms(layout: DrawingLayout, draft: Draft, initial: Draft): LayoutRoom[] {
   const out: LayoutRoom[] = []
   const consumed = new Set<string>()
+  // 任一扣除来源变化后，先恢复原轮廓供草稿显示重叠，实际扣除结果由后端重算。
+  const sourceChanged = (id: string) => {
+    const key = `new:${id}`
+    return JSON.stringify(draft.geom[key]) !== JSON.stringify(initial.geom[key])
+  }
   const layoutBy = new Map(layout.rooms.map(r => [r.object_id, r]))
   for (const [key, op] of Object.entries(draft.geom)) {
     const same = JSON.stringify(op) === JSON.stringify(initial.geom[key])
     for (const o of opOids(op)) consumed.add(o)
-    if (op.t === 'adjust') {
+    if (op.t === 'delete') continue
+    if (op.t === 'add') {
+      const { outline, view_id, category, name, carried_from } = op.value
+      const cur = layoutBy.get(op.oid)
+      if (same && cur) { out.push(cur); continue }
+      const a = round2(areaM2(outline))
+      out.push({ object_id: op.oid, view_id, outline, area_m2: a, name: name ?? null, category, state: CONFIRMED,
+        why: '', editable: true, boundary_edit: { kind: 'add', area_m2: a, orig_area_m2: a, carried_from } })
+    } else if (op.t === 'adjust') {
       const cur = layoutBy.get(op.oid)
       const orig = originalOf(layout, op.oid)
       if (same && cur) { out.push(cur); continue }
@@ -70,9 +84,22 @@ export function effectiveRooms(layout: DrawingLayout, draft: Draft, initial: Dra
       if (r.boundary_edit?.kind === 'adjust') { const o = originalOf(layout, r.object_id); if (o) out.push(o) }
       continue
     }
-    out.push(r)
+    const by = r.boundary_edit?.kind === 'clipped' ? r.boundary_edit.by : undefined
+    if (by?.some(sourceChanged)) {
+      out.push(originalOf(layout, r.object_id) ?? r)
+    } else out.push(r)
   }
-  for (const o of layout.origin_rooms ?? []) if (!consumed.has(o.object_id) && !out.some(r => r.object_id === o.object_id)) out.push(o)
+  for (const o of layout.origin_rooms ?? []) {
+    if (consumed.has(o.object_id) || out.some(r => r.object_id === o.object_id)) continue
+    const removed = layout.deleted_rooms?.find(r => r.object_id === o.object_id && r.reason === 'covered')
+    if (removed) {
+      const sources = removed.by?.length ? removed.by : additions(initial.geom)
+        .filter(op => op.value.view_id === o.view_id)
+        .map(op => op.oid)
+      if (sources.length && !sources.some(sourceChanged)) continue
+    }
+    out.push(o)
+  }
   return out
 }
 
@@ -120,15 +147,25 @@ export function restoreChanges(draft: Draft, oid: string, from?: string | string
   for (const c of geom) {
     const op = c.before
     if (!op) continue
+    if (op.t === 'add') gone.add(op.oid)
     if (op.t === 'split') op.parts.forEach((_, i) => gone.add(partId(op.oid, i + 1)))        // 合并后的房间沿用第一个房间的编号，还原后仍是存在的房间，门确认不动
   }
   const doors: Change[] = Object.entries(draft.doors)
     .filter(([, e]) => e.sides.some(s => gone.has(s)) || (e.opens_to != null && gone.has(e.opens_to)))
     .map(([id, e]) => ({ kind: 'door', id, before: e, after: null }))
-  return [...geom, ...doors]
+  const rooms: Change[] = [...gone].filter(id => draft.rooms[id]).map(id => ({ kind: 'room', id, before: draft.rooms[id], after: null }))
+  return [...geom, ...rooms, ...doors]
 }
 
 /** 能不能再对这个房间做调整 / 切分 / 合并：切分、合并得到的房间要先还原 */
-export const geomBlockedWhy = (r: LayoutRoom) => (isGenerated(r) ? '这个房间是切分或合并得到的，先点卡片里的「还原边界」再重做' : '')
+export const geomBlockedWhy = (r: LayoutRoom) => r.boundary_edit?.kind === 'add' ? '请先撤销新增房间，再进行切分或合并' : (isGenerated(r) ? '这个房间是切分或合并得到的，先点卡片里的「还原边界」再重做' : '')
+
+export function overlapsFor(outline: Ring, rooms: LayoutRoom[], view: string, except?: string) {
+  return rooms.filter(r => r.view_id === view && r.object_id !== except && r.outline.length >= 3).flatMap(room => {
+    const rings = (room.outlines ?? [room.outline]).flatMap(r => intersection([outline], [r]))
+    const area = rings.reduce((sum, polygon) => sum + polygon.reduce((a, ring, i) => a + (i ? -1 : 1) * areaM2(ring), 0), 0)
+    return area > 0 ? [{ room, rings, area }] : []
+  })
+}
 
 export { connected }

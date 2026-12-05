@@ -6,8 +6,11 @@ import { FigureViewerProvider } from './components/drawing/figures'
 import { LightboxProvider } from './components/Lightbox'
 import { Login } from './pages/Login'
 import { Workspace } from './pages/Workspace'
-import { parseHash, type Route } from './route'
+import { parseHash, subscribeRoute, type Route } from './route'
 import type { Health, Me, Quota } from './types'
+import { clearChatCache } from './chatCache'
+import { clearDrawingCache } from './components/drawing/cache'
+import { clearPanelCache } from './panelCache'
 import { cancelAppearanceSaves, setAppearance } from './appearance'
 import { LocalModeContext } from './localMode'
 
@@ -78,13 +81,25 @@ export default function App() {
   }, [enter])
 
   useEffect(() => {
-    const on = () => setRoute(parseHash())
+    const on = () => setRoute(prev => {
+      const next = parseHash()
+      if (prev.kind === next.kind) {
+        if (prev.kind === 'chat' || prev.kind === 'account' || prev.kind === 'settings') return prev
+        if (prev.kind === 'drawing' && next.kind === 'drawing' && prev.taskId === next.taskId) return prev
+        if (prev.kind === 'library' && next.kind === 'library' && prev.docId === next.docId) return prev
+        if (prev.kind === 'rules' && next.kind === 'rules' && prev.ruleId === next.ruleId) return prev
+        if ((prev.kind === 'project' || prev.kind === 'events') && prev.kind === next.kind && prev.id === next.id) return prev
+      }
+      return next
+    })
+    const off = subscribeRoute(on)
     window.addEventListener('hashchange', on)
-    return () => window.removeEventListener('hashchange', on)
+    return () => { off(); window.removeEventListener('hashchange', on) }
   }, [])
 
   const toLogin = useCallback(() => {
     cancelAppearanceSaves()
+    clearDrawingCache(); clearChatCache(); clearPanelCache()
     clearAuthMark(); setPendingMe(null); setMe(null); setView('login')
     // 退出（或登录失效）后回到根地址：下一位登录的用户从新窗口开始，不停在个人中心等页面上
     try { history.replaceState(null, '', location.pathname + location.search); setRoute(parseHash()) } catch { /* 忽略 */ }

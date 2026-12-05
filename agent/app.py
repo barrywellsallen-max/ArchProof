@@ -581,7 +581,10 @@ def _prepare_chat_request(body: ChatIn, inv):
         return None, None, None, deny, None
     if config.LIBRARY_MISSING:
         linked = body.drawing_task_id or (existing or {}).get("drawing_task_id")
-        if not linked and not personal_api.scope_for(inv["code"], body.scope).active:
+        scope_pid = (existing.get("project_id") if existing is not None else ((body.project_id or "").strip() or None)) or None
+        pscope = (personal_api.scope_for(inv["code"], body.scope, project_id=scope_pid)
+                  if scope_pid else personal_api.scope_for(inv["code"], body.scope))
+        if not linked and not pscope.active:
             return None, None, None, err(409, "library_missing", config.LIBRARY_MISSING_MESSAGE), None
         if mode.is_local() and local_api.keys_missing():
             return None, None, None, err(400, "keys_missing", "请先在设置中填写 API Key"), None
@@ -761,9 +764,10 @@ def sessions(request: Request):
     return {"sessions": [x for x in items if x["id"] in ok]}
 
 
-def _turn_item(t, code):
+def _turn_item(t, code, project_id=None):
     """恢复显示用的一轮（/turns 与 /comments 共用）。个人规范库（10/28）：引用的上传文件已删除时，引用卡片标注"来源文件已删除"、不再提供原文与截图。"""
-    result = personal_api.mark_deleted_sources(t["result"], code)
+    result = (personal_api.mark_deleted_sources(t["result"], code, project_id=project_id)
+              if project_id else personal_api.mark_deleted_sources(t["result"], code))
     return {"turn_id": t["id"], "turn_index": t["idx"], "created_at": t["created_at"], "user_message": t["user_message"],
             "answer": t["answer"], "answer_mode": t["answer_mode"], "result": result, "legacy": t["result"] is None,
             "feedback": ({"rating": t["feedback"], "reason": t["feedback_reason"] or ""} if t["feedback"] is not None else None)}
@@ -805,8 +809,9 @@ def session_turns(sid: str, request: Request):
     deny = _check_session(sid, request.state.invite, shared=True)
     if deny:
         return deny
-    turns = [_turn_item(t, request.state.invite["code"]) for t in store.turns_for_restore(sid)]
     s = store.get_session(sid, create=False)
+    pid = (s or {}).get("project_id") or None
+    turns = [_turn_item(t, request.state.invite["code"], project_id=pid) for t in store.turns_for_restore(sid)]
     _decorate_turn_items(sid, s, turns, request.state.invite["code"])
     ap = projects.active_project_for_session(s)
     return {"session_id": sid, "project_info": ap["info"] if ap else s["project"], "turns": turns,
@@ -824,8 +829,10 @@ def session_comments(sid: str, request: Request):
     if deny:
         return deny
     from . import apply_change
-    threads = apply_change.load_decorated_comment_threads(sid, inv["code"], _turn_item)
-    _decorate_turn_items(sid, store.get_session(sid, create=False), [t for th in threads for t in th["turns"]], inv["code"])
+    s = store.get_session(sid, create=False)
+    pid = (s or {}).get("project_id") or None
+    threads = apply_change.load_decorated_comment_threads(sid, inv["code"], lambda t, c: _turn_item(t, c, project_id=pid))
+    _decorate_turn_items(sid, s, [t for th in threads for t in th["turns"]], inv["code"])
     check_rules.annotate_comment_proposals(sid, threads, inv["code"])
     return {"session_id": sid, "threads": threads}
 
@@ -1274,12 +1281,24 @@ def open_drawing(body: DrawingOpenIn, request: Request):
 
 
 @app.get("/api/clause")
-def clause(standard: str, clause_id: str, request: Request, scope: str | None = None):
+def clause(standard: str, clause_id: str, request: Request, scope: str | None = None, session_id: str | None = None):
     """条文直查。scope（个人规范库，10/28）：all / official / personal，为空时有可用文件 → all；
-    编号只在本人上传的文件中存在时返回个人库条文（tier = personal）。"""
+    编号只在本人上传或当前项目窗口共享的文件中存在时返回个人库条文（tier = personal）。
+    session_id 可选，由服务端核对访问权限并从会话行取所属项目，不接受前端直接传 project_id。"""
     if scope is not None and scope not in ("all", "official", "personal"):
         return err(422, "invalid_scope", "scope 只能是 all、official、personal")
-    r = get_clause(standard, clause_id, personal=personal_api.scope_for(request.state.invite["code"], scope))
+    inv = request.state.invite
+    scope_pid = None
+    if session_id:
+        deny = _check_session(session_id, inv, shared=True)
+        if deny:
+            return deny
+        s = store.get_session(session_id, create=False)
+        if s:
+            scope_pid = s.get("project_id") or None
+    personal = (personal_api.scope_for(inv["code"], scope, project_id=scope_pid)
+                if scope_pid else personal_api.scope_for(inv["code"], scope))
+    r = get_clause(standard, clause_id, personal=personal)
     return {**r, "figure_urls": [render.figure_url(p) for p in r["figures"]], "answer": render.render_clause(r)}
 
 

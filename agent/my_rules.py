@@ -42,13 +42,9 @@ def getter(owner, source, connection=None):
         scope = scope_for(owner, "personal")
     else:
         # _refresh 已持有 store 的非递归锁，不能再调用 scope_for / ready_docs。
-        from .personal_api import doc_dir
-        from retrieval.personal.search import Scope
-        inv = connection.execute("SELECT uid FROM invites WHERE code=?", (owner,)).fetchone()
-        uid = inv["uid"] if inv else ""
-        tables = {r[0] for r in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        docs = connection.execute("SELECT doc_id FROM personal_docs WHERE owner=? AND deleted=0 AND status='ready'", (uid,)).fetchall() if uid and "personal_docs" in tables else []
-        scope = Scope(uid, [(r[0], doc_dir(uid, r[0])) for r in docs], "personal")
+        # 我的规则一律只用本人范围（不传 project_id），复用 scope_for_in_conn 同步兼容账号制 users 表 uid。
+        from .personal_api import scope_for_in_conn
+        scope = scope_for_in_conn(connection, owner, "personal")
     return lambda standard, cid: get_clause(standard, cid, personal=scope)
 
 

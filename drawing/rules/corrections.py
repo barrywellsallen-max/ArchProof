@@ -462,6 +462,8 @@ def confirm_to_overrides(analysis, confirm):
     uc_rooms = (confirm or {}).get("rooms") or {}
     uc_doors = (confirm or {}).get("doors") or {}
     pg_all = (confirm or {}).get("polygons") or {}
+    from drawing.plan.boundary import view_specs
+    specs = view_specs(analysis) if (pg_all.get("add") or pg_all.get("delete")) else {}
     views_ov = {}
     for v in (analysis.get("plan") or {}).get("views", []):
         if v.get("status") != "可处理":
@@ -470,7 +472,14 @@ def confirm_to_overrides(analysis, confirm):
         v_oids = set(oid_to_rid)
         # 本视图的边界修改（任务 ⑤b）：切分出的新房间、并入第一个房间的其他房间要在确认项里换成能解析的编号
         pg, virtual, alias = {}, set(), {}
-        for kind in ("adjust", "split", "merge"):
+        for vid, (pv, box) in specs.items():
+            if pv is v:
+                for it in pg_all.get("add") or []:
+                    if it["view_id"] == vid:
+                        pg.setdefault("add", []).append({**it, "_view_box": box})
+                virtual |= {f"{vid}-a{k}" for k in range(1, len(pg.get("add", [])) + 1)}
+                pg["_view_id"] = vid
+        for kind in ("adjust", "split", "merge", "delete"):
             for it in pg_all.get(kind) or []:
                 first = it["object_ids"][0] if kind == "merge" else it["object_id"]
                 if first not in v_oids:
@@ -512,6 +521,8 @@ def confirm_to_overrides(analysis, confirm):
                 if cd.get("carried_from") is not None:
                     spec["carried_from"] = cd["carried_from"]
                 v_doors[did] = spec
+        if pg and set(pg) == {"_view_id"}:
+            pg = {}
         if v_rooms or v_doors or pg:
             ov = {"rooms": v_rooms, "doors": v_doors}
             if pg:
@@ -522,7 +533,7 @@ def confirm_to_overrides(analysis, confirm):
 
 def has_polygons(confirm):
     pg = (confirm or {}).get("polygons") or {}
-    return bool(pg.get("adjust") or pg.get("split") or pg.get("merge"))
+    return any(pg.get(k) for k in ("adjust", "split", "merge", "add", "delete"))
 
 
 def split_part_oid(orig_oid, k):
@@ -582,7 +593,7 @@ def validate_confirm(payload, analysis, carried=None):
 
     room_idx = {}
     door_idx = {}
-    pg_norm, vroom_of, blocked = _validate_polygons(payload.get("polygons"), plan, carried=carried)
+    pg_norm, vroom_of, blocked = _validate_polygons(payload.get("polygons"), plan, carried=carried, analysis=analysis)
     for v in plan.get("views", []):
         if v.get("status") != "可处理":
             continue
@@ -774,7 +785,9 @@ def _mark_carried_polygons(norm, carried):
         return norm
     key = {"adjust": lambda it: (it["object_id"], it["outline"]),
            "split": lambda it: (it["object_id"], it["split"], it["categories"]),
-           "merge": lambda it: (tuple(it["object_ids"]), it["category"], it.get("outlines"))}
+           "merge": lambda it: (tuple(it["object_ids"]), it["category"], it.get("outlines")),
+           "add": lambda it: (it["view_id"], it["outline"], it["category"], it.get("name")),
+           "delete": lambda it: it["object_id"]}
     for kind, items in norm.items():
         have = {json.dumps(key[kind](c), sort_keys=True) for c in cp.get(kind) or []}
         for it in items:
@@ -784,7 +797,7 @@ def _mark_carried_polygons(norm, carried):
     return norm
 
 
-def _validate_polygons(raw, plan, carried=None):
+def _validate_polygons(raw, plan, carried=None, analysis=None):
     """校验边界修改（payload["polygons"]）→ (规范化结果 | None, {视图 index: 改后的房间列表（给门两侧校验用）}, 被替换 / 并入的房间信息)。
     结构、顶点、类别、相邻等不需要墙线的问题在这里查，不合规抛 BoundaryError（接口层 422 invalid_boundary）；
     与墙线、相邻房间有关的校正与校验（重叠、丢门）在 drawing/plan/boundary.py（接口层预检与重建共用）。"""
@@ -793,9 +806,9 @@ def _validate_polygons(raw, plan, carried=None):
     from drawing.plan import boundary as B
     if raw in (None, {}):
         return None, {}, {"_gone": {}}
-    if not isinstance(raw, dict) or set(raw) - {"adjust", "split", "merge"}:
+    if not isinstance(raw, dict) or set(raw) - {"adjust", "split", "merge", "add", "delete"}:
         raise CorrectionError(["polygons 应为 {adjust, split, merge} 对象"])
-    for k in ("adjust", "split", "merge"):
+    for k in ("adjust", "split", "merge", "add", "delete"):
         if raw.get(k) is not None and not isinstance(raw[k], list):
             raise CorrectionError([f"polygons.{k} 应为数组"])
     room_view = {}
@@ -902,6 +915,38 @@ def _validate_polygons(raw, plan, carried=None):
             errors.append(B.err(oids[far], "not_adjacent", f"房间 {oids[far]} 与要合并的其他房间不相邻（相距超过 {B.ADJACENT_MAX_MM / 1000:g} m），不能合并"))
             continue
         norm["merge"].append(rec)
+    specs = B.view_specs(analysis or {"plan": plan})
+    counts = {}
+    for it in raw.get("delete") or []:
+        if not isinstance(it, dict) or set(it) - {"object_id"} - POLYGON_CARRY_KEYS:
+            errors.append(B.err(None, "unknown_room", "删除项应为 {object_id}"))
+        elif claim(it.get("object_id"), "删除") is not None:
+            norm.setdefault("delete", []).append({"object_id": it["object_id"]})
+    for it in raw.get("add") or []:
+        if not isinstance(it, dict) or set(it) - {"view_id", "outline", "category", "name"} - POLYGON_CARRY_KEYS:
+            errors.append(B.err(None, "invalid_polygon", "新增项应为 {view_id, outline, category, name?}"))
+            continue
+        vid = it.get("view_id")
+        if not isinstance(vid, str) or vid not in specs or specs[vid][0].get("status") != "可处理":
+            errors.append(B.err(None, "outside_view", "请选择一张可处理的平面图"))
+            continue
+        counts[vid] = counts.get(vid, 0) + 1
+        oid = f"{vid}-a{counts[vid]}"
+        try:
+            cat = normalize_room_category(it.get("category"))
+        except CorrectionError:
+            errors.append(B.err(oid, "add_category", "新增的房间必须选择类别"))
+            continue
+        outline = clean(it.get("outline"), oid, "新增的房间")
+        if outline is None:
+            continue
+        rec = {"view_id": vid, "outline": outline, "category": cat}
+        if it.get("name") is not None:
+            if not isinstance(it["name"], str):
+                errors.append(B.err(oid, "invalid_polygon", "新增房间的名称应为文字"))
+                continue
+            rec["name"] = it["name"].strip()[:40]
+        norm.setdefault("add", []).append(rec)
     if errors:
         raise B.BoundaryError(errors)
     norm = {k: v for k, v in norm.items() if v}
@@ -950,4 +995,18 @@ def _validate_polygons(raw, plan, carried=None):
         if touched:
             vroom_of[v["index"]] = rooms
             blocked[v["index"]] = info
+    if norm.get("add") or norm.get("delete"):
+        import copy
+        ov = confirm_to_overrides(analysis or {"plan": plan}, {"polygons": norm})
+        for v in plan.get("views", []):
+            pg = (ov.get("views", {}).get(str(v["index"])) or {}).get("polygons")
+            if not pg:
+                continue
+            preview = copy.deepcopy(v)
+            errs, _ = B.apply_edits(preview, pg)
+            if errs:
+                raise B.BoundaryError(errs)
+            vroom_of[v["index"]] = preview["rooms"]
+            for rec in preview.get("deleted_rooms", []):
+                blocked["_gone"][rec["object_id"]] = "已被删除或覆盖"
     return norm, vroom_of, blocked

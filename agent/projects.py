@@ -467,6 +467,7 @@ def delete_project(project_id, owner):
         )
         c.execute("UPDATE projects SET deleted=1, updated_at=? WHERE id=? AND owner=?", (now, project_id, owner))
         c.execute("DELETE FROM project_members WHERE project_id=?", (project_id,))
+        c.execute("DELETE FROM personal_doc_shares WHERE project_id=?", (project_id,))
         memory.delete_project_memories_in_conn(c, project_id, owner)
         check_rules.delete_project_rules_in_conn(c, project_id, owner)
         events.delete_project_events_in_conn(c, project_id)

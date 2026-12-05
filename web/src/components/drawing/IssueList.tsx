@@ -4,9 +4,9 @@ import { ConclusionNotes } from './annoShared'
 // 点条目 → 图切到对应图名、定位并弹出该条浮窗；点图上编号 → 清单滚动并高亮对应条目。只按接口字段渲染。
 // 前端打磨第三轮：顶部摘要卡移到标题行（不再在清单中重复）；检查对象与第一行中推测的类别按接口分段（item_parts / line1_parts）浅色显示"推测"。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { AppliedRuleItem, ConfirmDiff, ConfirmDiffItem, DrawingAnnotations, DrawingSummary, MyRuleItem, MyRuleStatus, RecheckVerdict, RevisionRow } from '../../types'
+import type { AppliedRuleItem, ConfirmDiff, ConfirmDiffItem, DrawingAnnotations, DrawingSummary, ItemFeedback, MyRuleItem, MyRuleStatus, RecheckVerdict, RevisionRow } from '../../types'
 import { IconChevron } from '../Icons'
-import { FeedbackBox, rowLabel, type SendFeedback } from './annoShared'
+import { ActionIcon, FeedbackBox, isRowHandled, rowLabel, type SendFeedback } from './annoShared'
 import { RecheckTag } from './Recheck'
 import { VerdictTag } from './Result'
 import { RuleNote, ruleKey, type ExcludedInfo } from './rules/ResultRules'
@@ -93,7 +93,7 @@ function RuleGroup({ info }: { info: RuleListInfo }) {
 }
 
 /** 因你的确认而变化（阶段 3，画板 Ⓓ）：与 version 0 逐条对比结论变化的检查项；标题的 a → b 取 summary 的"需核对" */
-function DiffGroup({ diff, noteFor, onPick, selectedKey }: { diff: ConfirmDiff; noteFor: (it: ConfirmDiffItem) => string; onPick: (it: ConfirmDiffItem) => void; selectedKey: string }) {
+function DiffGroup({ diff, noteFor, onPick, selectedKey, deleted }: { diff: ConfirmDiff; deleted?: ReactNode; noteFor: (it: ConfirmDiffItem) => string; onPick: (it: ConfirmDiffItem) => void; selectedKey: string }) {
   const [open, setOpen] = useState(true)
   const sum = diff.summary['需核对']
   return (
@@ -118,6 +118,7 @@ function DiffGroup({ diff, noteFor, onPick, selectedKey }: { diff: ConfirmDiff; 
           })}
         </ul>
       )}
+      {open && deleted}
     </section>
   )
 }
@@ -313,22 +314,53 @@ function MyRulesGroup({ info, selected, readOnly, onSend }: {
   )
 }
 
-export function IssueList({ data, labels, selected, readOnly, onPick, onSend, head, confirmDiff, diffNote, onPickDiff, diffSelected = '', rules, waiveFor, myRules }: {
+/** 已处理条目的紧凑标记：保留 √ / × / 备注标记 */
+function HandledBadge({ fb }: { fb?: ItemFeedback | null }) {
+  if (!fb) return null
+  const v = fb.value
+  return (
+    <span className="handled-badges">
+      {v === 'resolved' && <span className="handled-badge is-resolved" data-testid="handled-badge" data-value="resolved" title="已解决"><ActionIcon kind="resolved" /></span>}
+      {v === 'disagree' && <span className="handled-badge is-disagree" data-testid="handled-badge" data-value="disagree" title="不认同"><ActionIcon kind="disagree" /></span>}
+      {v === 'noted' && <span className="handled-badge is-noted" data-testid="handled-badge" data-value="noted" title={fb.note ? `备注：${fb.note}` : '已备注'}><ActionIcon kind="comment" /></span>}
+      {(v === 'resolved' || v === 'disagree') && fb.note && <span className="handled-badge is-note-extra" data-testid="handled-note-badge" title={`备注：${fb.note}`}><ActionIcon kind="comment" /></span>}
+    </span>
+  )
+}
+
+export function IssueList({ data, labels, selected, readOnly, onPick, onSend, head, confirmDiff, diffNote, onPickDiff, diffSelected = '', deletedRooms, rules, waiveFor, myRules, revealHandledKey = 0 }: {
   data: DrawingAnnotations; labels?: Record<string, RecheckVerdict>; selected: string; readOnly: boolean
   onPick: (code: string) => void; onSend: SendFeedback; head?: React.ReactNode
   /** 阶段 3：因你的确认而变化（result.confirm_diff）、每条的注明与点条目的处理 */
-  confirmDiff?: ConfirmDiff; diffNote?: (it: ConfirmDiffItem) => string; onPickDiff?: (it: ConfirmDiffItem) => void; diffSelected?: string
+  deletedRooms?: ReactNode; confirmDiff?: ConfirmDiff; diffNote?: (it: ConfirmDiffItem) => string; onPickDiff?: (it: ConfirmDiffItem) => void; diffSelected?: string
   /** 阶段 4：按核对口径套用的位置等（没有口径时不传） */
   rules?: RuleListInfo
   /** V0.10：检查项"记为口径：此类不检查"操作 */
   waiveFor?: (row: RevisionRow) => ReactNode
   /** 阶段 7：我的规则分组与变化提示（没有 result.my_rules 且无变化时不传） */
   myRules?: MyRulesListInfo
+  /** 从浮窗点击"在问题清单中查看"时递增，用于展开已处理组并滚到对应条目 */
+  revealHandledKey?: number
 }) {
-  const groups = useMemo(() => groupRows(data.rows, labels), [data.rows, labels])
-  // 需核对的条目多，默认收起；问题、建议、本次新增默认展开
+  const officialRows = useMemo(() => data.rows.filter(r => !isMyRuleRow(r)), [data.rows])
+  const allGroups = useMemo(() => groupRows(officialRows, labels), [officialRows, labels])
+  const unhandledOfficial = useMemo(() => officialRows.filter(r => !isRowHandled(r)), [officialRows])
+  const handledOfficial = useMemo(() => officialRows.filter(isRowHandled), [officialRows])
+  const groups = useMemo(() => groupRows(unhandledOfficial, labels), [unhandledOfficial, labels])
+  const myEntries = myRules?.entries ?? []
+  const activeMyEntries = useMemo(() => myEntries.filter(e => !isRowHandled(e.row)), [myEntries])
+  const handledMyEntries = useMemo(() => myEntries.filter(e => isRowHandled(e.row)), [myEntries])
+  const activeMyRules = useMemo<MyRulesListInfo | undefined>(() => (myRules ? { ...myRules, entries: activeMyEntries } : undefined), [myRules, activeMyEntries])
+  const handledRowCount = handledOfficial.length + handledMyEntries.length
+  const handledEntryCount = useMemo(
+    () => GROUPS.reduce((n, g) => n + allGroups[g].filter(e => e.rows.every(isRowHandled)).length, 0) + handledMyEntries.length,
+    [allGroups, handledMyEntries.length],
+  )
+  // 需核对的条目多，默认收起；问题、建议、本次新增默认展开；已处理组默认收起
   const [closed, setClosed] = useState<Record<string, boolean>>({ 需核对: true })
   const [openMembers, setOpenMembers] = useState<Record<string, boolean>>({})
+  const [handledOpen, setHandledOpen] = useState(false)
+  const [handledExpanded, setHandledExpanded] = useState<Record<string, boolean>>({})
   const box = useRef<HTMLDivElement>(null)
 
   // 图上点了编号（或别处选中）：展开所在分组与合并项，清单内滚动到该条并高亮（只滚动清单自身）
@@ -343,6 +375,22 @@ export function IssueList({ data, labels, selected, readOnly, onPick, onSend, he
       break
     }
   }, [selected])           // eslint-disable-line react-hooks/exhaustive-deps
+  // 从浮窗点"在问题清单中查看"时，若当前选中的是已处理条目，则展开"已处理"组与该条目
+  useEffect(() => {
+    if (!revealHandledKey || !selected) return
+    const ho = handledOfficial.find(r => r.code === selected)
+    if (ho) {
+      setHandledOpen(true)
+      setHandledExpanded(cur => ({ ...cur, [ho.key]: true }))
+      return
+    }
+    const hm = handledMyEntries.find(e => e.annoCode === selected || e.code === selected)
+    if (hm) {
+      const ek = `my|${hm.code}|${hm.item.object_id}`
+      setHandledOpen(true)
+      setHandledExpanded(cur => ({ ...cur, [ek]: true }))
+    }
+  }, [revealHandledKey])   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!selected || !box.current) return
     const t = setTimeout(() => {
@@ -351,6 +399,7 @@ export function IssueList({ data, labels, selected, readOnly, onPick, onSend, he
       const el = root.querySelector<HTMLElement>(`[data-testid="member"][data-code="${CSS.escape(selected)}"]`)
         ?? root.querySelector<HTMLElement>(`[data-testid="list-item"].on`)
         ?? root.querySelector<HTMLElement>(`[data-testid="my-rule-list-item"].on`)
+        ?? root.querySelector<HTMLElement>(`[data-testid="handled-item"].on`)
       if (!el) return
       // 只滚动清单所在的滚动容器（阶段 3 任务 ③：右上卡片的内容区；退回显示 / 管理后台时是清单自身），页面不跳动
       let c: HTMLElement | null = root
@@ -360,9 +409,13 @@ export function IssueList({ data, labels, selected, readOnly, onPick, onSend, he
       if (er.top < cr.top + 4 || er.bottom > cr.bottom - 4) c.scrollTop = c.scrollTop + er.top - cr.top - 12
     }, 30)
     return () => clearTimeout(t)
-  }, [selected, closed, openMembers])
+  }, [selected, closed, openMembers, handledOpen, handledExpanded])
 
-  const total = GROUPS.reduce((n, g) => n + groups[g].length, 0)
+  const totalItems = useMemo(
+    () => GROUPS.reduce((n, g) => n + allGroups[g].length, 0) + myEntries.length,
+    [allGroups, myEntries.length],
+  )
+  const unhandledCount = unhandledOfficial.length + activeMyEntries.length
   return (
     <div className="il" ref={box} data-testid="issue-list">
       {myRules?.changedReason && myRules.onRejudge && !readOnly && (
@@ -376,17 +429,22 @@ export function IssueList({ data, labels, selected, readOnly, onPick, onSend, he
       {myRules?.rejudgeErr && <div className="small a-error" role="alert" data-testid="my-rules-rejudge-err">{myRules.rejudgeErr}</div>}
       <div className="tidy-summary small muted">
         {head}
-        <span data-testid="fb-counts">已处理 {GROUPS.flatMap(g => groups[g]).filter(e => e.rows.every(r => r.feedback?.value === 'resolved' || r.feedback?.value === 'disagree')).length}/{total}</span>
+        <span data-testid="fb-counts">已处理 {handledEntryCount}/{totalItems}</span>
       </div>
       {myRules?.counts && (
         <div className="mr-counts-line small muted" data-testid="my-rules-counts">
           我的规则：问题 {myRules.counts.问题}{myRules.counts.建议 > 0 ? ` · 建议 ${myRules.counts.建议}` : ''} · 需核对 {myRules.counts.需核对}
         </div>
       )}
-      {groups['问题'].length + groups['建议'].length + groups['本次新增'].length === 0 && (
+      {allGroups['问题'].length + allGroups['建议'].length + allGroups['本次新增'].length === 0 && (
         <div className="issues-empty" data-testid="issues-empty">
           <div>未发现问题或建议的项</div>
-          {groups['需核对'].length > 0 && <div className="small muted">有需核对的项，见下方"需核对"一组。</div>}
+          {allGroups['需核对'].length > 0 && <div className="small muted">有需核对的项，见下方"需核对"一组。</div>}
+        </div>
+      )}
+      {unhandledCount === 0 && handledRowCount > 0 && (
+        <div className="issues-empty" data-testid="all-handled-empty">
+          <div className="small muted">全部条目已处理，可在下方「已处理」中查看或撤销。</div>
         </div>
       )}
       {GROUPS.map(g => {
@@ -412,9 +470,94 @@ export function IssueList({ data, labels, selected, readOnly, onPick, onSend, he
           </section>
         )
       })}
-      {myRules && myRules.entries.length > 0 && <MyRulesGroup info={myRules} selected={selected} readOnly={readOnly} onSend={onSend} />}
+      {activeMyRules && activeMyRules.entries.length > 0 && <MyRulesGroup info={activeMyRules} selected={selected} readOnly={readOnly} onSend={onSend} />}
       {rules && rules.applied.length > 0 && <RuleGroup info={rules} />}
-      {confirmDiff && confirmDiff.items.length > 0 && <DiffGroup diff={confirmDiff} noteFor={diffNote ?? (() => '')} onPick={onPickDiff ?? (() => undefined)} selectedKey={diffSelected} />}
+      {((confirmDiff?.items.length ?? 0) > 0 || deletedRooms) && <DiffGroup deleted={deletedRooms} diff={confirmDiff ?? { items: [], summary: {} }} noteFor={diffNote ?? (() => '')} onPick={onPickDiff ?? (() => undefined)} selectedKey={diffSelected} />}
+      {handledRowCount > 0 && (
+        <section className="il-group il-handled" data-testid="list-group-handled" data-group="已处理">
+          <button className="il-ghead" aria-expanded={handledOpen} data-testid="list-group-toggle-handled" onClick={() => setHandledOpen(o => !o)}>
+            <span className={'chev' + (handledOpen ? ' open' : '')}><IconChevron size={14} /></span>
+            <span className="tag tag-neutral">已处理</span>
+            <span className="small muted" data-testid="list-group-count-handled">{handledRowCount} 条</span>
+          </button>
+          {handledOpen && (
+            <ul className="il-items">
+              {handledOfficial.map(r => {
+                const isOpen = !!handledExpanded[r.key]
+                const isSel = r.code === selected
+                const lab = rowLabel(labels, r)
+                const dotCls = r.status === '问题' ? 'fail' : r.status === '建议' ? 'warn' : 'check'
+                return (
+                  <li key={r.key} className={'il-item tidy-item il-handled-item' + (isSel ? ' on' : '')} data-testid="handled-item" data-code={r.code} data-group={r.group} data-status={r.status} data-rule={r.rule_id} data-object={r.object_id}>
+                    <div className="il-row">
+                      <button className="il-main" title={`${r.rule_id} ${r.rule_name}`} data-anno-keep aria-expanded={isOpen} onClick={() => { setHandledExpanded(cur => ({ ...cur, [r.key]: !cur[r.key] })); onPick(r.code) }}>
+                        <span className="il-head">
+                          <span className={'tidy-dot ' + dotCls} data-testid="handled-dot" />
+                          <b className="rev-code" data-testid="list-code">{r.code}</b>
+                          {lab && <RecheckTag v={lab} />}
+                          <span className={'tidy-line' + (isOpen ? ' expanded' : '')} data-testid="list-conclusion">{r.brief || r.line2 || r.finding}</span>
+                          <HandledBadge fb={r.feedback} />
+                          <IconChevron size={12} />
+                        </span>
+                      </button>
+                    </div>
+                    {isOpen && (
+                      <div className="tidy-detail" data-testid="list-detail">
+                        <ConclusionNotes row={r} />
+                        <Basis row={r} />
+                        {waiveFor?.(r) ?? <FeedbackBox row={r} readOnly={readOnly} onSend={onSend} compact />}
+                        {!r.page_id && <span className="small muted" data-testid="no-place">无图上位置</span>}
+                        {rules && r.status === '需核对' && <RuleNote objectId={r.object_id} notApplied={rules.notApplied} excluded={rules.excluded} onUnexclude={rules.onUnexclude} readOnly={readOnly} />}
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+              {handledMyEntries.map(e => {
+                const it = e.item
+                const ek = `my|${e.code}|${it.object_id}`
+                const isOpen = !!handledExpanded[ek]
+                const isSel = !!selected && (e.annoCode === selected || e.code === selected)
+                const dotCls = it.status === '问题' ? 'fail' : it.status === '建议' ? 'warn' : 'check'
+                const fbRow = e.row ?? syntheticRow(e)
+                return (
+                  <li key={ek} className={'il-item tidy-item il-handled-item' + (isSel ? ' on' : '')} data-testid="handled-item" data-kind="my-rule" data-code={e.annoCode ?? e.code} data-display-code={e.code} data-rule-id={e.ruleId} data-status={it.status}>
+                    <div className="il-row">
+                      <button type="button" className="il-main" title={`我的规则 · ${e.ruleName}`} data-anno-keep aria-expanded={isOpen} onClick={() => { setHandledExpanded(cur => ({ ...cur, [ek]: !cur[ek] })); myRules!.onPickItem(e) }}>
+                        <span className="il-head">
+                          <span className={'tidy-dot ' + dotCls} data-testid="handled-dot" />
+                          <b className="rev-code" data-testid="my-rule-code">{e.code}</b>
+                          <span className="tag mr-tag-mine">我的规则</span>
+                          <span className={'tidy-line' + (isOpen ? ' expanded' : '')} data-testid="my-rule-conclusion">{it.brief || it.finding}</span>
+                          <HandledBadge fb={fbRow.feedback} />
+                          <IconChevron size={12} />
+                        </span>
+                      </button>
+                    </div>
+                    {isOpen && (
+                      <div className="tidy-detail" data-testid="my-rule-list-detail">
+                        <div className="mr-result-tags" data-testid="my-rule-tags">
+                          <span className="tag mr-tag-mine">我的规则</span>
+                          {e.ruleStatus === '待验收' && <span className="tag mr-tag-pending-dash" data-testid="my-rule-pending-tag">待验收</span>}
+                          <span className="tag mr-tag-src" data-testid="my-rule-source-tag">{e.sourceLabel}</span>
+                          {(it.notes ?? []).map(n => <span className="tag mr-tag-src" key={n}>{n}</span>)}
+                        </div>
+                        {it.status === '需核对' && it.finding !== it.brief && (
+                          <div className="small muted" data-testid="my-rule-finding">{it.finding}</div>
+                        )}
+                        <button type="button" className="btn btn-ghost small mr-result-link" data-testid="my-rule-link" data-anno-keep onClick={() => myRules!.onOpenRule(e.ruleId)}>
+                          规则：{e.ruleName}{e.ruleStatus === '待验收' ? '（去「我的规则」验收）' : ''} ›
+                        </button>
+                        <FeedbackBox row={fbRow} readOnly={readOnly} onSend={onSend} compact />
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
+      )}
     </div>
   )
 }

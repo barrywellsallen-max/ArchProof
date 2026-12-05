@@ -33,19 +33,35 @@ PERSONAL_NOTE = "依据为你上传的文件，未经校对，请核对原文"
 
 
 class Scope:
-    """docs：[(doc_id, 文件目录)]，必须是 owner 本人"可用"的文件（由调用方按所有者查询）。scope 为空时：有可用文件 → all，否则 official。"""
+    """docs：[(doc_id, 文件目录)] 或 [(doc_id, 文件目录, doc_owner)]；本人文件 doc_owner 为 owner，
+    项目共享文件带实际上传人 doc_owner 与 uploader_names[doc_id]（用户名）。
+    scope 为空时：有可用文件 → all，否则 official。"""
 
-    def __init__(self, owner, docs, scope=None):
+    def __init__(self, owner, docs, scope=None, uploader_names=None):
         self.owner = owner or ""
         self.requested = scope
         self.scope = scope if scope in SCOPES else ("all" if docs else "official")
         self._docs = list(docs or [])
+        self._uploader_names = {k: v for k, v in (uploader_names or {}).items() if v}
         self._indexes = None
+
+    @property
+    def shared_uploaders(self):
+        return dict(self._uploader_names)
 
     @property
     def indexes(self):
         if self._indexes is None:
-            self._indexes = [ix for ix in (load_index(d, w, self.owner) for d, w in self._docs) if ix is not None]
+            out = []
+            for item in self._docs:
+                if len(item) >= 3:
+                    d, w, doc_owner = item[0], item[1], item[2]
+                else:
+                    d, w, doc_owner = item[0], item[1], self.owner
+                ix = load_index(d, w, doc_owner)
+                if ix is not None:
+                    out.append(ix)
+            self._indexes = out
         return self._indexes
 
     @property
@@ -128,12 +144,19 @@ def forget(doc_id):
 
 # ---------------- 组合库 ----------------
 class CombinedLibrary:
-    """官方库 + 一位用户的个人库。未覆盖的属性与方法（如 toc_entries、replacement）一律取官方库。"""
+    """官方库 + 一位用户的个人库（含项目共享进来的他人文件）。未覆盖的属性与方法（如 toc_entries、replacement）一律取官方库。"""
 
-    def __init__(self, official, indexes):
+    def __init__(self, official, indexes, shared_uploaders=None):
         self.official = official
         self.indexes = list(indexes)
         self.by_doc = {ix.doc_id: ix for ix in self.indexes}
+        # 仅记录他人共享到项目的文件 id → 上传人用户名；本人文件不在此字典中
+        self.shared_uploaders = {k: v for k, v in (shared_uploaders or {}).items() if v}
+
+    def uploader_name(self, doc_or_std):
+        """他人共享文件返回上传人用户名；本人上传或官方库返回空串。"""
+        doc_id = doc_or_std.get("文件id", "") if isinstance(doc_or_std, dict) else (doc_or_std or "")
+        return self.shared_uploaders.get(doc_id, "")
 
     def __getattr__(self, name):
         return getattr(self.official, name)
@@ -191,6 +214,9 @@ class CombinedLibrary:
         ix = self._index_by_rid(rid)
         if ix is None:
             return self.official.figure_paths(rid)
+        if ix.doc_id in self.shared_uploaders:
+            # 附图原图接口只对上传者开放，项目成员检索他人共享文件时不返回附图地址
+            return []
         e = ix.figures.get(rid)
         return list(dict.fromkeys(ix.figure_url(s["路径"]) for it in (e or {}).get("图表", []) for s in it["截图"]))
 
@@ -220,12 +246,18 @@ def tier_of(std):
     return TIER_PERSONAL if CombinedLibrary.is_personal(std) else TIER_OFFICIAL
 
 
-def tier_fields(std):
+def tier_fields(std, lib=None):
     """引用、条文直查结果上的来源层级字段。官方库：tier = official，其余为空。"""
     if not CombinedLibrary.is_personal(std):
         return {"tier": TIER_OFFICIAL, "doc_id": "", "tier_labels": []}
+    if lib is None:
+        try:
+            lib = L.get_library()
+        except Exception:  # noqa: BLE001
+            lib = None
+    uploader = lib.uploader_name(std) if hasattr(lib, "uploader_name") else ""
     rel = std.get("与官方库关系")
-    labels = [M.CITE_UNCHECKED] + ([M.CITE_OTHER_EDITION] if rel == "other_edition" else [])
+    labels = [M.cite_unchecked(uploader)] + ([M.CITE_OTHER_EDITION] if rel == "other_edition" else [])
     if std.get("状态") == "已废止":
         labels.append(M.TEXT_ABOLISHED)
     return {"tier": TIER_PERSONAL, "doc_id": std.get("文件id", ""), "tier_labels": labels}
@@ -237,7 +269,11 @@ def use(scope):
     if scope is None or not scope.active:
         yield None
         return
-    lib = CombinedLibrary(L.official_library(), scope.indexes if scope.scope != "official" else [])
+    lib = CombinedLibrary(
+        L.official_library(),
+        scope.indexes if scope.scope != "official" else [],
+        shared_uploaders=scope.shared_uploaders if scope.scope != "official" else None,
+    )
     token = L._active.set(lib)
     try:
         yield lib

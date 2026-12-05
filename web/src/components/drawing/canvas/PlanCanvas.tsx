@@ -1,8 +1,9 @@
+import { useVisibleEffect } from '../Retained'
 // 整套图画布（阶段 3 任务 ②，画板 Ⓑ；任务 ③ 的结果页 Ⓓ 复用）。
 // 结构：底图（分块矢量 SVG，按视口与缩放级别只请求看得到的块）+ 矢量交互层（房间多边形、门，世界坐标 → 屏幕坐标用同一套变换）+
 // 房间名称与面积标签（屏幕字号固定，放大后显示更多）+ 底部工具栏（工具列表由使用方传入）+ 使用方的浮动内容（卡片、右上悬浮卡片）。
 // 画布不认识"确认"：房间、门的显示状态与点击含义都由使用方给出（CvRoom / CvDoor / onPick），不在这里推算类别、面积或结论。
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react'
 import { tileUrl } from '../../../api'
 import type { Box4, CanvasInfo } from '../../../types'
 import { ToolFit, ToolRedo, ToolUndo, ToolZoomIn, ToolZoomOut } from './toolIcons'
@@ -15,7 +16,7 @@ export type CvState = 'sure' | 'guess' | 'ai' | 'unknown' | 'confirmed'
 export interface CvRoom {
   id: string; outline: [number, number][]; /** 跨墙合并的房间有几块轮廓（outline 是其中较大的一块） */ outlines?: [number, number][][]; state: CvState; name: string; area: string; tag: string; aria: string; muted?: boolean; flash?: boolean
   /** 结果页功能格局层（任务 ③）：类别底色的键（styles.css 的 .catc-*）、高亮（功能分区表点了这一类）与淡化（其余） */
-  catKey?: string; hi?: boolean; dim?: boolean
+  deleted?: boolean; catKey?: string; hi?: boolean; dim?: boolean
 }
 /** 门的显示：uncertain 两侧不确定（橙色圆点）/ confirmed 已确认 / plain 普通门 */
 export interface CvDoor { id: string; x: number; y: number; kind: 'uncertain' | 'confirmed' | 'plain'; aria: string; flash?: boolean; sidePts?: [number, number][] }
@@ -129,11 +130,14 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
   const rangeRef = useRef(range)
   rangeRef.current = range
 
-  // 容器尺寸
-  useLayoutEffect(() => {
+  // 容器尺寸：Activity 隐藏/恢复瞬间容器可能尚未重新挂入文档（宽高为 0），忽略 0×0 避免底图瓦片闪退重挂
+  useVisibleEffect(() => {
     const el = stageRef.current
     if (!el) return
-    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight })
+    const measure = () => {
+      const w = el.clientWidth, h = el.clientHeight
+      if (w > 0 && h > 0) setSize(prev => (prev.w === w && prev.h === h ? prev : { w, h }))
+    }
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
@@ -182,7 +186,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
   }, [vp, size, box, onViewport])
 
   // 滚轮缩放（以鼠标为中心）：需要非被动监听才能阻止页面滚动
-  useEffect(() => {
+  useVisibleEffect(() => {
     const el = stageRef.current
     if (!el) return
     const onWheel = (e: WheelEvent) => {
@@ -201,7 +205,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
   }, [setView])
 
   // 按住空格拖动
-  useEffect(() => {
+  useVisibleEffect(() => {
     const dn = (e: KeyboardEvent) => { if (e.code === 'Space' && !isTyping(e.target)) { if (!space.current) { space.current = true; setSpaceDown(true) } e.preventDefault() } }
     const up = (e: KeyboardEvent) => { if (e.code === 'Space') { space.current = false; setSpaceDown(false) } }
     window.addEventListener('keydown', dn)
@@ -319,7 +323,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
               <svg className={'pc-overlay' + (panTool || p.inert ? ' no-hit' : '')} width={size.w} height={size.h} aria-hidden="false">
                 <g transform={tf}>
                   {p.rooms.flatMap(r => (r.outlines ?? [r.outline]).map((o, i) => (
-                    <polygon key={i ? `${r.id}~${i}` : r.id} className={`pc-room ${STATE_CLASS[r.state]}` + (r.catKey ? ` cat catc-${r.catKey}` : '') + (sel?.kind === 'room' && sel.id === r.id ? ' sel' : '') + (r.flash ? ' flash' : '') + (r.muted ? ' muted' : '') + (r.hi ? ' hi' : '') + (r.dim ? ' dim' : '')}
+                    <polygon key={i ? `${r.id}~${i}` : r.id} className={`pc-room ${STATE_CLASS[r.state]}` + (r.catKey ? ` cat catc-${r.catKey}` : '') + (sel?.kind === 'room' && sel.id === r.id ? ' sel' : '') + (r.deleted ? ' deleted' : '') + (r.flash ? ' flash' : '') + (r.muted ? ' muted' : '') + (r.hi ? ' hi' : '') + (r.dim ? ' dim' : '')}
                       points={o.map(q => `${q[0]},${q[1]}`).join(' ')} data-shape="room" data-testid={i ? 'canvas-room-piece' : 'canvas-room'} data-id={r.id} data-state={r.state}
                       role="button" aria-label={r.aria} onClick={() => p.onPick('room', r.id)} />
                   )))}
@@ -333,7 +337,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
                 {labels.map(l => (
                   <div key={l.id} className={`pc-label ${STATE_CLASS[l.state]}` + (dimIds.has(l.id) ? ' dim' : '')} data-testid="canvas-label" data-id={l.id} style={{ left: l.x, top: l.y, width: l.w }}>
                     <span className="n">{l.name}</span>
-                    {l.showArea && <span className="a num">{l.area} m²</span>}
+                    {l.showArea && l.area && <span className="a num">{l.area} m²</span>}
                     {l.showTag && <span className="t">{l.tag}</span>}
                   </div>
                 ))}

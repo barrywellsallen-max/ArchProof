@@ -45,6 +45,10 @@ def edit_text(r):
     be = r.get("boundary_edit")
     if not be:
         return ""
+    if be["kind"] == "add":
+        return "依据你新增的房间"
+    if be["kind"] == "clipped":
+        return f"原识别 {be['orig_area_m2']:.2f} m² → 扣除你新增的房间后 {be['area_m2']:.2f} m²"
     verb = {"adjust": "你修改后", "split": "你切分后", "merge": "你合并后"}.get(be.get("kind"), "你修改后")
     t = f"原识别 {be['orig_area_m2']:.2f} m² → {verb} {be['area_m2']:.2f} m²"
     if be.get("across_wall"):
@@ -62,7 +66,10 @@ def edit_note(*rooms):
     # 沿用上一版的修改（V0.7.4）：这一项用到的改过边界的房间全部是沿用来的，才在末尾注明"（沿用第 N 版）"（有自己改的混在里面时不注）
     cfs = {r["boundary_edit"].get("carried_from") for r in rooms if r and r.get("boundary_edit")}
     tail = f"（沿用第 {next(iter(cfs))} 版）" if len(cfs) == 1 and None not in cfs else ""
-    return "".join(f"（{t}）" for t in dict.fromkeys(ts)) + "（依据你修改的边界）" + tail
+    kinds = {r["boundary_edit"]["kind"] for r in rooms if r and r.get("boundary_edit")}
+    suffix = "（依据你修改的边界）" if kinds - {"add", "clipped"} else ""
+    prefix = "（按你画的边界计算，附近没有墙线）" if any(r and r.get("boundary_edit", {}).get("kind") == "add" and r["boundary_edit"].get("no_wall") for r in rooms) else ""
+    return prefix + "".join(f"（{t}）" for t in dict.fromkeys(ts)) + suffix + tail
 
 
 def confirm_note(basis, carried_from=None):

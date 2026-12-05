@@ -19,13 +19,13 @@
 
 ## 下载与安装
 
-当前正式版：**V0.1.2**。三种安装方案任选其一：
+当前正式版：**V0.1.3**。三种安装方案任选其一：
 
 | 方案（点击下载） | 要先安装 | 读图工具 [LibreDWG](https://github.com/LibreDWG/libredwg) |
 |---|---|---|
-| 方案一：[Docker（推荐）V0.1.2](https://github.com/barrywellsallen-max/ArchProof/archive/refs/tags/v0.1.2.zip) | [Docker](https://docs.docker.com/get-docker/)（Windows、macOS 装 [Docker Desktop](https://www.docker.com/products/docker-desktop/)） | 已内置（镜像里已带） |
-| 方案二：[Windows 发布包 V0.1.2](https://github.com/barrywellsallen-max/ArchProof/releases/download/v0.1.2/archproof-local-0.1.2-win64.zip) | [Python 3.12](https://www.python.org/downloads/) | 已内置 |
-| 方案三：[从源码运行 V0.1.2](https://github.com/barrywellsallen-max/ArchProof/archive/refs/tags/v0.1.2.zip) | [Python 3.12](https://www.python.org/downloads/)、[Node.js](https://nodejs.org/zh-cn/download) 20.19 以上 | 需自行安装 [0.13.3](https://github.com/LibreDWG/libredwg/releases/tag/0.13.3) |
+| 方案一：[Docker（推荐）V0.1.3](https://github.com/barrywellsallen-max/ArchProof/archive/refs/tags/v0.1.3.zip) | [Docker](https://docs.docker.com/get-docker/)（Windows、macOS 装 [Docker Desktop](https://www.docker.com/products/docker-desktop/)） | 已内置（镜像里已带） |
+| 方案二：[Windows 发布包 V0.1.3](https://github.com/barrywellsallen-max/ArchProof/releases/download/v0.1.3/archproof-local-0.1.3-win64.zip) | [Python 3.12](https://www.python.org/downloads/) | 已内置 |
+| 方案三：[从源码运行 V0.1.3](https://github.com/barrywellsallen-max/ArchProof/archive/refs/tags/v0.1.3.zip) | [Python 3.12](https://www.python.org/downloads/)、[Node.js](https://nodejs.org/zh-cn/download) 20.19 以上 | 需自行安装 [0.13.3](https://github.com/LibreDWG/libredwg/releases/tag/0.13.3) |
 
 ### 方案一：Docker（推荐）
 
@@ -45,15 +45,6 @@ docker compose -f docker-compose.local.yml up -d
 ### 方案三：从源码运行
 
 点上表下载代码并解压，Windows、macOS / Linux 的步骤见 [下载与安装](docs/下载与安装.md)。团队在线部署（服务器）见 [部署说明](docs/部署说明.md)。
-
-### BETA 版：V0.1.3（试用）
-
-V0.1.3 BETA 新增**我的规则**：在图纸上评论一句要求（例："楼梯踏步宽度不得小于300mm，把这个记录为我的规则"），Agent 把它整理成固定格式的规则；限值由代码回到条文原文或你的原话核对，对不上不收录，判定仍由确定性代码完成。规则先在自己的图纸上试跑、确认有效，再在项目里勾选生效；也可以在左栏"我的规则"页直接新建。
-
-- **这是试用版**，可能还有问题。只提供 Windows 发布包与源码，Docker 仍用正式版 V0.1.2；正式版用户"检查更新"不会收到 BETA。
-- 下载：[Windows 发布包 V0.1.3 BETA](https://github.com/barrywellsallen-max/ArchProof/releases/download/v0.1.3-beta/archproof-local-0.1.3-beta-win64.zip) · [源码 V0.1.3 BETA](https://github.com/barrywellsallen-max/ArchProof/archive/refs/tags/v0.1.3-beta.zip)
-- 从正式版发布包换成 BETA：解压新包，把旧目录里的 `agent_data/` 与 `data/` 拷过去即可（一键更新不会自动装 BETA）。以后正式版 V0.1.3 发布后，BETA 可在设置页一键更新过去。
-- 用起来有问题或建议，请在 [Issues](https://github.com/barrywellsallen-max/ArchProof/issues) 反馈。
 
 ### API Key 与费用
 

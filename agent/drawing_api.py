@@ -1674,7 +1674,7 @@ async def recheck_api(task_id: str, request: Request):
 
 
 # ---------------- 审图批注、修订清单与逐条反馈（V0.4） ----------------
-FEEDBACK_VALUES = ("resolved", "unresolved", "disagree")
+FEEDBACK_VALUES = ("resolved", "unresolved", "disagree", "noted")
 NOTE_MAX = 200
 EXPORTS = {"annotations.dxf": ("application/dxf", "审图批注"), "annotations.pdf": ("application/pdf", "审图批注"),
            "checklist.xlsx": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "修订清单"), "checklist.pdf": ("application/pdf", "修订清单")}
@@ -1763,11 +1763,13 @@ def set_feedback(task_id, code, rule_id, object_id, nth, value, note=""):
     from . import note_proposals
     t, ver, res, model = _export_ctx(task_id, code)
     if value not in FEEDBACK_VALUES:
-        raise FigureRequestError(422, "bad_feedback", "反馈只能是 已解决（resolved）/ 未解决（unresolved）/ 不认同（disagree）")
+        raise FigureRequestError(422, "bad_feedback", "反馈只能是 已解决（resolved）/ 未解决（unresolved）/ 不认同（disagree）/ 已备注（noted）")
     key = row_key(rule_id, object_id, nth)
     if key not in {r["key"] for r in model["rows"]}:
         raise FigureRequestError(404, "item_not_found", "这份结果里没有这一条")
     note_clean = (note or "").strip()[:NOTE_MAX]
+    if value == "noted" and not note_clean:
+        value = "unresolved"
     has_cue = note_proposals.has_cue(note_clean)
     prop = None
     if has_cue:
@@ -1901,21 +1903,26 @@ def export_file(task_id, code, name, version=None):
     meta = {"file_name": t["file_name"], "checked_at": time.strftime("%Y-%m-%d %H:%M", time.localtime(t["finished_at"] or time.time())), "partial": partial}
     if res.get("my_rules"):
         meta["my_rules"] = res["my_rules"]
+    if res.get("deleted_rooms"):
+        titles = {vw["view_id"]: vw["title"] for vw in _collect_views(model["analysis"])}
+        meta["deleted_rooms"] = [{**d, "view_title": titles.get(d["view_id"])} for d in res["deleted_rooms"]]
     fname = f"{stem}_{label}_第{ver}版{Path(name).suffix}"
+    fb = feedback_map(task_id)
     if name.startswith("checklist"):
-        fb = feedback_map(task_id)
         data = X.to_xlsx(model["rows"], meta, fb) if name.endswith("xlsx") else X.list_pdf(model["rows"], meta, fb)
         return data, media, fname
+    has_handled = any(X.is_handled_feedback(v) for v in fb.values())
     ordinary_cache, my_rules_cache = _export_cache_paths(task_id, ver, name)
     cache = my_rules_cache if res.get("my_rules") else ordinary_cache
-    if cache.exists() and not partial and not rewritten:
+    if cache.exists() and not partial and not rewritten and not has_handled:
         return cache.read_bytes(), media, fname
+    export_model = X.build_model(res, model["analysis"], feedback=fb) if has_handled else model
     with _fig_lock:
         if name.endswith("dxf"):
-            data = X.to_dxf(model, partial=partial).encode("utf-8")
+            data = X.to_dxf(export_model, partial=partial).encode("utf-8")
         else:
-            data = X.to_pdf(model, _geometry(task_id), meta)
-        if not partial and not rewritten:           # 按下载的人改写过的文件只属于这一次下载，不进缓存（缓存里是存库文字生成的版本）
+            data = X.to_pdf(export_model, _geometry(task_id), meta)
+        if not partial and not rewritten and not has_handled:           # 按下载的人改写过或含已处理反馈的文件只属于当前状态，不进缓存（缓存里是存库文字且无已处理反馈的版本）
             cache.parent.mkdir(parents=True, exist_ok=True)
             cache.write_bytes(data)
     return data, media, fname
@@ -2168,7 +2175,7 @@ def _geom_match_rooms(prev_rooms, cur_rooms, space_geom, skip_prev=(), used=None
 
 def _polygons_of(cfm):
     pg = (cfm or {}).get("polygons") or {}
-    return pg if (pg.get("adjust") or pg.get("split") or pg.get("merge")) else {}
+    return pg if (any(pg.get(k) for k in ("adjust", "split", "merge", "add", "delete"))) else {}
 
 
 def _apply_polygons_preview(analysis, pg):
@@ -2188,7 +2195,107 @@ def _apply_polygons_preview(analysis, pg):
     return a
 
 
-def _carry_boundary_edits(parent_task_id, parent_rev, prev_pg, cur_analysis, dx, dy, ne_rooms):
+def _carry_boundary_edits(parent_task_id, parent_rev, prev_pg, cur_analysis, dx, dy, ne_rooms, prev_confirmed=None):
+    """V0.12：删除沿用原房间对应；新增按平移后的占位与整组几何校验沿用。"""
+    from shapely.geometry import Polygon
+    from drawing.plan.boundary import view_specs, preflight, BoundaryError, room_polys
+    from drawing.revise.match import space_geom
+    from drawing.rules.corrections import validate_confirm, confirm_to_overrides, CorrectionError
+    norm, dropped, mapping, used = _carry_existing_boundary_edits(
+        parent_task_id, parent_rev, prev_pg, cur_analysis, dx, dy, ne_rooms)
+    if not prev_pg.get("add"):
+        return norm, dropped, mapping, used
+    prev0, _ = _analysis_for(parent_task_id, None)
+    old_specs, specs = view_specs(prev0 or {}), view_specs(cur_analysis)
+    confirmed_specs = view_specs(prev_confirmed or {})
+    clip_sources = {}
+    for vid, (view, _) in confirmed_specs.items():
+        for room in view.get("rooms", []):
+            edit = room.get("boundary_edit") or {}
+            if edit.get("kind") == "clipped":
+                for source in edit.get("by") or []:
+                    clip_sources.setdefault((vid, source), set()).add(room["object_id"])
+        for room in view.get("deleted_rooms", []):
+            if room.get("reason") == "covered":
+                for source in room.get("by") or []:
+                    clip_sources.setdefault((vid, source), set()).add(room["object_id"])
+
+    def matching_rooms(old_view, new_view):
+        old = {r["object_id"]: (old_view, r, _carry_room_obj(r, dx, dy))
+               for r in old_view.get("rooms", []) if r.get("object_id")}
+        new = {r["object_id"]: (new_view, r, _carry_room_obj(r))
+               for r in new_view.get("rooms", []) if r.get("object_id")}
+        matched = {}
+        for old_id, new_id in _geom_match_rooms(old, new, space_geom).items():
+            old_room, new_room = old[old_id][1], new[new_id][1]
+            old_area = float(old_room.get("area_m2") or 0)
+            new_area = float(new_room.get("area_m2") or 0)
+            if (old_room.get("category") == new_room.get("category") and old_area > 0 and new_area > 0
+                    and abs(new_area - old_area) <= max(0.10, 0.02 * old_area)):
+                matched[new_id] = old_id
+        return matched
+
+    def validate_additions(entries):
+        candidate = {**(norm or {}), "add": entries}
+        cfm = validate_confirm({"polygons": candidate}, cur_analysis)
+        errs = preflight(cur_analysis, confirm_to_overrides(cur_analysis, cfm))
+        if errs:
+            raise BoundaryError(errs)
+        return cfm["polygons"]
+
+    old_counts, new_counts, room_matches = {}, {}, {}
+    additions = []
+    for it in prev_pg["add"]:
+        vid = it["view_id"]
+        old_counts[vid] = old_counts.get(vid, 0) + 1
+        oid = f"{vid}-a{old_counts[vid]}"
+        oldv = (old_specs.get(vid) or ({}, None))[0]
+        matches = [(key, v) for key, (v, _) in specs.items() if v.get("status") == "可处理"
+                   and v.get("title") == oldv.get("title") and v.get("floors") == oldv.get("floors")]
+        why = "这一版找不到对应的平面图"
+        if len(matches) == 1:
+            key, v = matches[0]
+            cur = {**it, "view_id": key, "outline": [[round(p[0] + dx), round(p[1] + dy)] for p in it["outline"]]}
+            poly = Polygon(cur["outline"])
+            sources = clip_sources.get((vid, oid), set())
+            if sources and (vid, key) not in room_matches:
+                room_matches[vid, key] = matching_rooms(oldv, v)
+            matched = room_matches.get((vid, key), {})
+            recognized = next((r for r in v.get("rooms", [])
+                               if matched.get(r.get("object_id")) not in sources
+                               and sum(poly.intersection(g).area for g in room_polys(r)) > poly.area / 2), None)
+            why = f"这一版已识别出这里的房间「{recognized.get('name') or recognized.get('id')}」" if recognized else None
+            if not why:
+                additions.append((oid, cur))
+        if why:
+            dropped.append({"kind": "add", "object_ids": [oid], "label": it.get("name") or it["category"], "reason": why})
+
+    if additions:
+        try:
+            # 共同扣除可能只在整组套用时成立。
+            norm = validate_additions([it for _, it in additions])
+        except (BoundaryError, CorrectionError):
+            accepted = []
+            for oid, it in additions:
+                try:
+                    norm = validate_additions(accepted + [it])
+                    accepted = norm["add"]
+                except (BoundaryError, CorrectionError) as e:
+                    dropped.append({"kind": "add", "object_ids": [oid], "label": it.get("name") or it["category"],
+                                    "reason": f"套到这一版上校验没通过：{e}"})
+            rejected = {rec["object_ids"][0] for rec in dropped if rec["kind"] == "add"}
+            additions = [(oid, it) for oid, it in additions if oid not in rejected]
+        for oid, it in additions:
+            key = it["view_id"]
+            new_counts[key] = new_counts.get(key, 0) + 1
+            mapping[oid] = f"{key}-a{new_counts[key]}"
+        for entries in (norm or {}).values():
+            for entry in entries:
+                entry.update(carried=True, carried_from=parent_rev)
+    return norm, dropped, mapping, used
+
+
+def _carry_existing_boundary_edits(parent_task_id, parent_rev, prev_pg, cur_analysis, dx, dy, ne_rooms):
     """第 N 版沿用第 N−1 版的边界修改（V0.7.4）。
     边界修改是相对原识别（version 0）写的，所以用第 N−1 版的 analysis.json 对第 N 版的 version 0 做几何对应。
     一处修改沿用的条件：涉及的每个原房间在第 N 版都对应上（位置 + 类别），两版原识别面积在 R8 误差带内，
@@ -2223,7 +2330,7 @@ def _carry_boundary_edits(parent_task_id, parent_rev, prev_pg, cur_analysis, dx,
         return [[round(p[0] + dx), round(p[1] + dy)] for p in ring]
 
     edits, dropped = [], []
-    for kind in ("adjust", "split", "merge"):
+    for kind in ("adjust", "split", "merge", "delete"):
         for it in prev_pg.get(kind) or []:
             oids = list(it["object_ids"]) if kind == "merge" else [it["object_id"]]
             rec = {"kind": kind, "it": it, "oids": oids, "label": "、".join(_name(o) for o in oids)}
@@ -2252,7 +2359,9 @@ def _carry_boundary_edits(parent_task_id, parent_rev, prev_pg, cur_analysis, dx,
                 continue
             cur_oids = [m0[o] for o in oids]
             rec["cur_oids"] = cur_oids
-            if kind == "adjust":
+            if kind == "delete":
+                rec["cur"] = {"object_id": cur_oids[0]}
+            elif kind == "adjust":
                 rec["cur"] = {"object_id": cur_oids[0], "outline": shift(it["outline"])}
             elif kind == "split":
                 rec["cur"] = {"object_id": cur_oids[0], "split": [shift(o) for o in it["split"]], "categories": list(it["categories"])}
@@ -2357,7 +2466,7 @@ def _compute_carried(parent_task_id, cur_analysis, offset=None, with_by=False):
     if prev_pg:
         try:
             pg_carried, pg_dropped, edit_map, edit_used = _carry_boundary_edits(
-                parent_task_id, parent["revision"] or 1, prev_pg, cur_analysis, dx, dy, ne_rooms)
+                parent_task_id, parent["revision"] or 1, prev_pg, cur_analysis, dx, dy, ne_rooms, prev_a)
         except Exception:  # noqa: BLE001  边界修改的沿用出任何意外都不能让上传完成失败：这几处一律不沿用，房间 / 门的沿用照常
             pg_carried, edit_map, edit_used = None, {}, set()
             pg_dropped = [{"kind": k, "object_ids": list(it["object_ids"]) if k == "merge" else [it["object_id"]], "label": "",
@@ -2963,7 +3072,7 @@ def layout_payload(task_id, code, version=None):
             if r.get("outlines"):
                 item["outlines"] = r["outlines"]
             if be:
-                item["boundary_edit"] = {k: be[k] for k in ("kind", "orig_area_m2", "area_m2", "no_wall", "across_wall", "from", "part", "carried_from") if k in be}
+                item["boundary_edit"] = {k: be[k] for k in ("kind", "orig_area_m2", "area_m2", "no_wall", "across_wall", "from", "part", "carried_from", "by") if k in be}
                 if be["kind"] == "adjust" and orig_r.get("outline"):
                     item["recognized_outline"] = orig_r["outline"]
             if car and not cr:
@@ -2982,7 +3091,7 @@ def layout_payload(task_id, code, version=None):
                 item.update(recognized_state=rec_st, recognized_why=rec_why, recognized_category=rec_cat, recognized_name=rec_nm)
             rooms_out.append(item)
 
-        edited_view = any(r.get("boundary_edit") for r in pv.get("rooms", []))
+        edited_view = bool(pv.get("deleted_rooms")) or any(r.get("boundary_edit") for r in pv.get("rooms", []))
         for d in pv.get("doors", []):
             did = d["id"]
             orig_d = d if edited_view else orig_doors.get(did, d)       # 改过边界的视图：门的两侧按当前房间显示（原房间编号已不存在）
@@ -3117,7 +3226,10 @@ def layout_payload(task_id, code, version=None):
         out["boundary_edits"] = cfm.get("polygons") or prefill_pg
         origin = []                               # 被切分 / 合并掉的原房间（原识别的边界与状态），前端"还原边界"时用
         pg = out["boundary_edits"]
-        for oid in [it["object_id"] for it in pg.get("split", [])] + [o for it in pg.get("merge", []) for o in it["object_ids"]]:
+        deleted_rooms = [d for vw in all_views for d in (vw.get("plan_view") or {}).get("deleted_rooms", [])]
+        if deleted_rooms:
+            out["deleted_rooms"] = deleted_rooms
+        for oid in [it["object_id"] for it in pg.get("split", [])] + [o for it in pg.get("merge", []) for o in it["object_ids"]] + [d["object_id"] for d in deleted_rooms]:
             orr = orig_rooms.get(oid)
             if orr is None:
                 continue

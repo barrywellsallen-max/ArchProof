@@ -1,23 +1,25 @@
+import { useWindowWork } from '../../../keepAlive'
 // 确认功能格局页（阶段 3 任务 ②，画板 Ⓑ）：整套图一块画布（图名下拉"跳到这张平面"，不按图名分标签、没有"同上"），
 // 点房间 / 门打开卡片逐个确认，右上"确认进度"卡片按图名分组列出待确认项；改动先存在前端，点"确认，开始审查"时一次提交完整确认集合。
 // 房间状态、识别依据、类别清单、不可编辑原因、候选房间、依赖的规则都取自接口 /layout，前端不推算。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError, confirmDrawing, getDrawingCanvas, getDrawingLayout, getDrawingTask, getDrawingWalls, skipDrawingConfirm, staleOf } from '../../../api'
 import { StaleDialog, useViewer } from '../../../collab'
-import type { BoundaryError, CanvasInfo, ConfirmBody as ConfirmReq, DrawingLayout, DrawingTask, DroppedEdit, LayoutDoor, LayoutRoom, Ring } from '../../../types'
+import type { BoundaryError, CanvasInfo, ConfirmBody as ConfirmReq, DrawingLayout, DrawingTask, DroppedEdit, LayoutDoor, LayoutRoom, PolygonAdd, Ring } from '../../../types'
 import { FloatCard, FloatSection } from '../../FloatCard'
 import { FileName } from '../FileName'
 import { PlanCanvas, type CanvasTool, type CvEmptyView, type PlanCanvasHandle } from '../canvas/PlanCanvas'
-import { ToolDoor, ToolEdit, ToolMerge, ToolPan, ToolSelect, ToolSplit } from '../canvas/toolIcons'
+import { ToolAddRoom, ToolDoor, ToolEdit, ToolMerge, ToolPan, ToolSelect, ToolSplit } from '../canvas/toolIcons'
 import { ViewSelect } from '../canvas/ViewSelect'
 import { bboxOf } from '../canvas/viewport'
 import { BoundaryLayer, type LiveEdit, type SplitPending } from './BoundaryLayer'
-import { adjustChanges, effectiveRooms, geomBlockedWhy, mergeChanges, originalOutline, restoreChanges, splitChanges } from './boundary'
+import { AddRoomLayer, OverlapHatch, blockedOverlap, insideBox, overlapText } from './AddRoomLayer'
+import { adjustChanges, effectiveRooms, geomBlockedWhy, mergeChanges, originalOf, originalOutline, overlapsFor, restoreChanges, splitChanges } from './boundary'
 import { usePreviews, type PreviewSpec } from '../rules/usePreviews'
-import { DoorCard, RoomCard } from './Cards'
+import { CardAction, DoorCard, RoomCard } from './Cards'
 import {
-  applyAction, canGiveDoorRule, canGiveRule, cvDoor, cvRoom, doorShow, draftEquals, draftFromLayout, entryEquals, EVAC_CATS, isGenerated, isPendingDoor, isPendingRoom, rebaseDraft, roomOption, roomShow, toBody, willRebuild, withRules,
-  type Action, type Change, type Draft, type DoorEntry, type RoomEntry, type RuleDrafts, type RuleMark,
+  additions, applyAction, geomKey, canGiveDoorRule, canGiveRule, cvDoor, cvRoom, doorShow, draftEquals, draftFromLayout, entryEquals, EVAC_CATS, isGenerated, isPendingDoor, isPendingRoom, rebaseDraft, roomOption, roomShow, submittedAddIds, toBody, willRebuild, withRules,
+  type Action, type Change, type Draft, type GeomOp, type DoorEntry, type RoomEntry, type RuleDrafts, type RuleMark,
 } from './draft'
 import { ADJACENT_MM, areaM2, connected, pointInRing, shortSideM, splitRing, type Pt, type SnapSource } from './geom'
 
@@ -28,6 +30,7 @@ const TOOLS: CanvasTool[] = [
   { key: 'edit', label: '调整边界（右键可增删端点，按住 Shift 锁定水平或垂直）', icon: <ToolEdit /> },
   { key: 'split', label: '切分（按住 Shift 锁定水平或垂直）', icon: <ToolSplit /> },
   { key: 'merge', label: '合并房间', icon: <ToolMerge /> },
+  { key: 'add', label: '新增房间', icon: <ToolAddRoom /> },
   { key: 'door', label: '门的两侧', icon: <ToolDoor /> },
 ]
 type RuleError = { kind: 'room' | 'door'; object_id: string; view_id?: string; label?: string; message: string }
@@ -102,6 +105,7 @@ function ConfirmBody({ task, canvas, layout0, backLabel, mode, onBack, onSubmitt
   const initial = useMemo(() => draftFromLayout(layout), [layout])
   const [draft, setDraft] = useState<Draft>(initial)
   const [hist, setHist] = useState<Record<string, { undo: Action[]; redo: Action[] }>>({})
+  const [addView, setAddView] = useState('')
   const [tool, setTool] = useState('select')
   const [note, setNote] = useState('')
   const [live, setLive] = useState<LiveEdit | null>(null)
@@ -113,6 +117,7 @@ function ConfirmBody({ task, canvas, layout0, backLabel, mode, onBack, onSubmitt
   const [sel, setSel] = useState<Sel>(null)
   const [panelOpen, setPanelOpen] = useState(true)
   const [busy, setBusy] = useState<'' | 'submit' | 'skip'>('')
+  useWindowWork('drawing:' + taskId, !!busy)
   const [error, setError] = useState('')
   const [flash, setFlash] = useState<Set<string>>(new Set())
   const [centerView, setCenterView] = useState('')
@@ -160,8 +165,12 @@ function ConfirmBody({ task, canvas, layout0, backLabel, mode, onBack, onSubmitt
   }
 
   // 勾选了的口径：类别随这间房 / 这扇门在草稿里的确认值；预览同结果页的同一个接口
-  const validRules = Object.keys(ruleDrafts).filter(id => { const e = draft.rooms[id]; return !!e && !EVAC_CATS.has(e.category) })
-  const validDoorRules = Object.keys(doorRuleDrafts).filter(id => !!draft.doors[id])
+  const deletedIds = useMemo(() => new Set(Object.values(draft.geom).filter(op => op.t === 'delete').map(op => op.oid)), [draft.geom])
+  const doorEntries = useMemo(() => Object.fromEntries(Object.entries(draft.doors).filter(([, e]) =>
+    ![...e.sides, e.opens_to ?? ''].some(id => deletedIds.has(id))
+  )), [draft.doors, deletedIds])
+  const validRules = Object.keys(ruleDrafts).filter(id => { const e = draft.rooms[id]; return !deletedIds.has(id) && !!e && !EVAC_CATS.has(e.category) })
+  const validDoorRules = Object.keys(doorRuleDrafts).filter(id => !!doorEntries[id])
   const draftRoomsForDoor = useMemo(() => Object.entries(draft.rooms).map(([object_id, x]) => ({ object_id, category: x.category })), [draft.rooms])
   const specs: PreviewSpec[] = [
     ...validRules.map(id => ({ id, objectId: id, category: draft.rooms[id].category, scope: ruleDrafts[id].scope, enabled: true })),
@@ -207,9 +216,26 @@ function ConfirmBody({ task, canvas, layout0, backLabel, mode, onBack, onSubmitt
     }
     return m
   }, [rooms, draft, ruleCancelled, previews, taskId])
+  const deletedRooms = useMemo(() => [...deletedIds].flatMap(id => {
+    const room = originalOf(layout, id)
+    return room ? [room] : []
+  }), [layout, deletedIds])
+  const affectedDoors = useMemo(() => new Set(layout.doors.filter(d =>
+    [...(d.recognized_sides ?? []), ...d.sides.map(s => s.room)].some(id => id && deletedIds.has(id))
+  ).map(d => d.object_id)), [layout.doors, deletedIds])
+  const shownDoors = useMemo(() => layout.doors.map(d => {
+    if (!affectedDoors.has(d.object_id)) return d
+    if (doorEntries[d.object_id]) return d
+    const recognized = d.recognized_sides ?? d.sides.map(s => s.room)
+    return { ...d, editable: true, uncertain: true, confirmed: false, carried: false, opens_to: undefined, check_rule: undefined,
+      recognized_sides: undefined, recognized_opens_to: undefined,
+      side_candidates: [...new Set([...(d.side_candidates ?? []), ...rooms.filter(r => r.view_id === d.view_id).map(r => r.object_id)])].filter(id => !deletedIds.has(id)),
+      sides: d.sides.map((s, i) => (deletedIds.has(s.room ?? '') || deletedIds.has(recognized[i] ?? '')) ? { room: null, category: null } : s) }
+  }), [layout.doors, affectedDoors, deletedIds, rooms, doorEntries])
   const doorRuleMarks = useMemo(() => {
     const m = new Map<string, RuleMark>()
-    for (const d of layout.doors) {
+    for (const d of shownDoors) {
+      if (affectedDoors.has(d.object_id)) continue
       if (draft.doors[d.object_id]) continue
       if (d.check_rule && !doorRuleCancelled.has(d.object_id)) {
         m.set(d.object_id, {
@@ -232,9 +258,9 @@ function ConfirmBody({ task, canvas, layout0, backLabel, mode, onBack, onSubmitt
       }
     }
     return m
-  }, [layout.doors, draft.doors, doorRuleCancelled, previews, taskId])
-  const roomById = useMemo(() => new Map([...(layout.origin_rooms ?? []), ...rooms].map(r => [r.object_id, r])), [layout, rooms])
-  const doorById = useMemo(() => new Map(layout.doors.map(d => [d.object_id, d])), [layout])
+  }, [shownDoors, affectedDoors, draft.doors, doorRuleCancelled, previews, taskId])
+  const roomById = useMemo(() => new Map([...(layout.origin_rooms ?? []), ...rooms, ...deletedRooms].map(r => [r.object_id, r])), [layout, rooms, deletedRooms])
+  const doorById = useMemo(() => new Map(shownDoors.map(d => [d.object_id, d])), [shownDoors])
   const viewTitle = useMemo(() => new Map(layout.views.map(v => [v.view_id, v.title])), [layout])
   const dirty = !draftEquals(draft, initial) || Object.keys(ruleDrafts).length > 0 || ruleCancelled.size > 0 || Object.keys(doorRuleDrafts).length > 0 || doorRuleCancelled.size > 0
 
@@ -291,7 +317,7 @@ function ConfirmBody({ task, canvas, layout0, backLabel, mode, onBack, onSubmitt
   }
 
   // 边界编辑：选中房间所在这张平面的墙线与门点（吸附用），按视图取一次
-  const selRoomView = tool === 'edit' && sel?.kind === 'room' ? roomById.get(sel.id)?.view_id : undefined
+  const selRoomView = tool === 'add' ? addView : tool === 'edit' && sel?.kind === 'room' ? roomById.get(sel.id)?.view_id : undefined
   useEffect(() => {
     if (!selRoomView || selRoomView in walls) return
     let alive = true
@@ -299,10 +325,43 @@ function ConfirmBody({ task, canvas, layout0, backLabel, mode, onBack, onSubmitt
       .catch(() => { if (alive) setWalls(m => ({ ...m, [selRoomView]: null })) })      // 取不到墙线时不吸附，照用户画的算
     return () => { alive = false }
   }, [selRoomView, taskId, walls])
-  const resetTool = (t: string) => { setTool(t); setNote(''); setLive(null); setSplitP(null); setMergeIds([]); setMergeCat('') }
+  const resetTool = (t: string) => {
+    if (t === 'add') { setAddView(centerView || curView); setSel(null) }
+    setTool(t); setNote(''); setLive(null); setSplitP(null); setMergeIds([]); setMergeCat('') }
+  const setGeom = (view: string, op: GeomOp) => {
+    const id = geomKey(op)
+    commitMany(view, [{ kind: 'geom', id, before: draft.geom[id] ?? null, after: op }])
+  }
+  const addRoom = (value: PolygonAdd) => {
+    const order = Math.max(0, ...additions(draft.geom).filter(op => op.value.view_id === value.view_id).map(op => op.order)) + 1
+    const oid = `${value.view_id}-a${order}`
+    setGeom(value.view_id, { t: 'add', oid, order, value })
+    resetTool('select'); setSel({ kind: 'room', id: oid })
+  }
+  const deleteRoom = (r: LayoutRoom) => {
+    const oid = r.object_id
+    const id = `del:${oid}`
+    const changes: Change[] = [{ kind: 'geom', id, before: null, after: { t: 'delete', oid } }]
+    setDoorInputs(inputs => Object.fromEntries(Object.entries(inputs).filter(([, value]) => !value.sides.includes(oid) && value.open !== oid)))
+    commitMany(r.view_id, changes)
+  }
   const onAdjust = (oid: string, outline: Ring, neighbors: { oid: string; outline: Ring }[]) => {
     const r = roomById.get(oid)
     if (!r) return
+    const op = draft.geom[`new:${oid}`]
+    if (op?.t === 'add') {
+      const box = layout.views.find(v => v.view_id === r.view_id)?.box ?? canvas.views.find(v => v.view_id === r.view_id)?.box
+      if (!box || !outline.every(p => insideBox(p, box))) { setNote('房间要画在一张平面图里'); return }
+      if (areaM2(outline) < 1) { setNote('房间面积至少 1 m²'); return }
+      if (blockedOverlap(overlapsFor(outline, rooms, r.view_id, oid))) { setNote('不能与已修改边界或另一个新增房间重叠超过 0.5 m²'); return }
+      setNote('')
+      setGeom(r.view_id, { ...op, value: { view_id: r.view_id, outline, category: op.value.category, name: op.value.name } })
+      return
+    }
+    const edits = [{ oid, outline }, ...neighbors]
+    if (edits.some(edit => overlapsFor(edit.outline, rooms.filter(r => r.boundary_edit?.kind === 'add'), r.view_id).some(hit => hit.area > 0.5))) {
+      setNote('不能与新增房间重叠超过 0.5 m²'); return
+    }
     setNote('')
     commitMany(r.view_id, [oid, ...neighbors.map(n => n.oid)].flatMap(id => {
       const o = id === oid ? outline : neighbors.find(n => n.oid === id)!.outline
@@ -314,6 +373,9 @@ function ConfirmBody({ task, canvas, layout0, backLabel, mode, onBack, onSubmitt
     const room = rooms.find(r => (r.outlines ?? [r.outline]).some(o => pointInRing(mid, o)))
     if (!room) { setNote('切线要画在一个房间里（线的中点要落在房间内）'); return }
     if (isGenerated(room) || room.outlines) { setNote(geomBlockedWhy(room)); return }
+    if (overlapsFor(room.outline, rooms.filter(r => r.boundary_edit?.kind === 'add'), room.view_id).some(hit => hit.area > 0.5)) {
+      setNote('请先处理与新增房间重叠的部分，再切分'); return
+    }
     const parts = splitRing(room.outline, a, b)
     if (!parts) { setNote('切线要从房间的一侧穿到另一侧（正好穿过边界两次），请重画'); return }
     setNote('')
@@ -330,6 +392,9 @@ function ConfirmBody({ task, canvas, layout0, backLabel, mode, onBack, onSubmitt
   const mergeRooms = mergeIds.map(id => roomById.get(id)).filter((r): r is LayoutRoom => !!r)
   const mergeOk = mergeRooms.length >= 2 && connected(mergeRooms.map(r => r.outlines ?? [r.outline]), ADJACENT_MM)
   const confirmMerge = () => {
+    if (mergeRooms.some(r => overlapsFor(r.outline, rooms.filter(x => x.boundary_edit?.kind === 'add'), r.view_id).some(hit => hit.area > 0.5))) {
+      setNote('请先处理与新增房间重叠的部分，再合并'); return
+    }
     if (!mergeOk || !mergeCat) return
     commitMany(mergeRooms[0].view_id, mergeChanges(draft, mergeIds, mergeCat, mergeRooms.map(r => r.outline), mergeIds.map(id => originalOutline(layout, id))))
     setMergeIds([]); setMergeCat(''); setSel(null)
@@ -338,7 +403,7 @@ function ConfirmBody({ task, canvas, layout0, backLabel, mode, onBack, onSubmitt
 
   // 画布数据
   const cvRooms = useMemo(() => rooms.map(r => cvRoom(r, draft.rooms[r.object_id], flash.has(r.object_id), ruleMarks.get(r.object_id))), [rooms, draft, flash, ruleMarks])
-  const cvDoors = useMemo(() => layout.doors.map(d => cvDoor(d, draft.doors[d.object_id], flash.has(d.object_id), doorRuleMarks.get(d.object_id))), [layout, draft, flash, doorRuleMarks])
+  const cvDoors = useMemo(() => shownDoors.map(d => cvDoor(d, doorEntries[d.object_id], flash.has(d.object_id), doorRuleMarks.get(d.object_id))), [shownDoors, doorEntries, flash, doorRuleMarks])
   const emptyViews: CvEmptyView[] = useMemo(() => layout.views.filter(v => v.plan_status !== '可处理' && v.box).map(v => ({
     view_id: v.view_id, title: v.title, box: v.box!, text: `这张平面没有建出平面模型${v.plan_reason ? `（${v.plan_reason}）` : ''}`,
   })), [layout])
@@ -352,14 +417,14 @@ function ConfirmBody({ task, canvas, layout0, backLabel, mode, onBack, onSubmitt
       const nm = s.name || (s.state === '未识别' ? '无名称房间' : s.category || '无名称房间')
       out.push({ kind: 'room', id: r.object_id, viewId: r.view_id, text: `${r.unit ? r.unit + ' · ' : ''}${nm}${s.state !== '未识别' && s.category && s.name ? `（${s.category}）` : ''}`, tag: s.state, tagCls: s.state === '推测' ? 'guess' : s.state === 'AI 推测' ? 'ai' : 'unknown' })
     }
-    for (const d of layout.doors) {
-      if (!isPendingDoor(d, draft.doors[d.object_id], doorRuleMarks.get(d.object_id))) continue
-      out.push({ kind: 'door', id: d.object_id, viewId: d.view_id, text: '这扇门连接哪两个房间', tag: '门的两侧', tagCls: 'door' })
+    for (const d of shownDoors) {
+      if (!isPendingDoor(d, doorEntries[d.object_id], doorRuleMarks.get(d.object_id))) continue
+      out.push({ kind: 'door', id: d.object_id, viewId: d.view_id, text: affectedDoors.has(d.object_id) ? '这扇门连着你删除的房间，请确认这一侧是什么' : '这扇门连接哪两个房间', tag: '门的两侧', tagCls: 'door' })
     }
     return out
-  }, [layout, rooms, draft, ruleMarks, doorRuleMarks])
+  }, [shownDoors, rooms, draft, doorEntries, ruleMarks, doorRuleMarks, affectedDoors])
   const groups = layout.views.map(v => ({ view: v, items: pending.filter(p => p.viewId === v.view_id) })).filter(g => g.items.length > 0)
-  const confirmedN = Object.keys(draft.rooms).length + Object.keys(draft.doors).length
+  const confirmedN = Object.keys(draft.rooms).filter(id => !deletedIds.has(id)).length + Object.keys(doorEntries).length + additions(draft.geom).length
   const sureN = rooms.filter(r => roomShow(r, draft.rooms[r.object_id], ruleMarks.get(r.object_id)).state === '确定').length
 
   const jumpTo = (kind: 'room' | 'door', id: string) => {
@@ -399,7 +464,12 @@ function ConfirmBody({ task, canvas, layout0, backLabel, mode, onBack, onSubmitt
     if (e instanceof ApiError && e.status === 401) { onUnauthorized(); return }
     if (e instanceof ApiError && e.code === 'invalid_boundary') {
       // 边界修改不合规（422）：按 errors[] 高亮对象并显示原因，草稿保留
-      const errs = (Array.isArray(e.extra.errors) ? e.extra.errors : []) as BoundaryError[]
+      const errors = (Array.isArray(e.extra.errors) ? e.extra.errors : []) as BoundaryError[]
+      const displayIds = new Map([...submittedAddIds(draft.geom)].map(([local, submitted]) => [submitted, local]))
+      const errs = errors.map(x => ({
+        ...x, object_id: x.object_id && (displayIds.get(x.object_id) ?? x.object_id),
+        message: x.code === 'outside_view' ? '房间要画在一张平面图里' : x.code === 'add_category' ? '新增的房间要选类别' : x.message,
+      }))
       setBErrors(errs)
       setError('边界修改不能提交，请按下面的提示改：')
       const ids = new Set<string>()
@@ -439,8 +509,8 @@ function ConfirmBody({ task, canvas, layout0, backLabel, mode, onBack, onSubmitt
       ...validDoorRules.map(id => { const sc = doorRuleDrafts[id].scope || previews[id]?.preview?.scope; return { kind: 'door' as const, object_id: id, ...(sc ? { scope: sc } : {}) } }),
     ],
     [
-      ...[...ruleCancelled].map(id => ({ rule_id: layout.rooms.find(r => r.object_id === id)?.check_rule?.rule_id, object_id: id })).map(x => (x.rule_id ? x : { object_id: x.object_id })),
-      ...[...doorRuleCancelled].map(id => ({ rule_id: layout.doors.find(d => d.object_id === id)?.check_rule?.rule_id, object_id: id })).map(x => (x.rule_id ? x : { object_id: x.object_id })),
+      ...[...ruleCancelled].filter(id => !deletedIds.has(id)).map(id => ({ rule_id: layout.rooms.find(r => r.object_id === id)?.check_rule?.rule_id, object_id: id })).map(x => (x.rule_id ? x : { object_id: x.object_id })),
+      ...[...doorRuleCancelled].filter(id => !affectedDoors.has(id)).map(id => ({ rule_id: layout.doors.find(d => d.object_id === id)?.check_rule?.rule_id, object_id: id })).map(x => (x.rule_id ? x : { object_id: x.object_id })),
     ])
   const submit = async () => {
     setBusy('submit'); setError('')
@@ -525,15 +595,20 @@ function ConfirmBody({ task, canvas, layout0, backLabel, mode, onBack, onSubmitt
           {ruleErrors.map((e, i) => <button type="button" className="btn" key={i} data-testid="confirm-rule-error" data-object-id={e.object_id} data-kind={e.kind} onClick={() => jumpTo(e.kind, e.object_id)}>{ruleErrorLabel(e)}：{e.message.split(e.object_id).join('此处')}</button>)}
           {bErrors.length > 0 && (
             <ul className="cf-berr" data-testid="confirm-boundary-errors">
-              {bErrors.map((x, i) => <li key={i} data-testid="confirm-boundary-error" data-code={x.code} data-id={x.object_id ?? ''}>{x.message}</li>)}
+              {bErrors.map((x, i) => <li key={i} data-testid="confirm-boundary-error" data-code={x.code} data-id={x.object_id ?? ''}>{['outside_view', 'add_category', 'clip_split'].includes(x.code) && (x.point || x.object_id)
+                ? <button className="btn btn-ghost btn-sm" type="button" onClick={() => {
+                  if (x.point) cv.current?.focusPoint(...x.point, 4000)
+                  else if (x.object_id && roomById.has(x.object_id)) jumpTo('room', x.object_id)
+                }}>{x.message}</button> : x.message}</li>)}
             </ul>
           )}
         </div>
       )}
-      <PlanCanvas ref={cv} taskId={taskId} canvas={canvas} rooms={cvRooms} doors={cvDoors} emptyViews={emptyViews}
-        tools={TOOLS} tool={tool} onTool={resetTool} selected={sel} drawMode={tool === 'split' && !splitP}
+      <PlanCanvas ref={cv} taskId={taskId} canvas={canvas} rooms={[...cvRooms, ...deletedRooms.map(r => ({ ...cvRoom(r, undefined, flash.has(r.object_id)), deleted: true, name: '已删除', area: '', tag: '', aria: `已删除 ${r.name ?? ''}` }))]} doors={cvDoors} emptyViews={emptyViews}
+        tools={TOOLS} tool={tool} onTool={resetTool} selected={sel} drawMode={(tool === 'split' && !splitP) || tool === 'add'}
         onPick={(kind, id) => {
-          if (tool === 'pan') return
+          if (tool === 'pan' || tool === 'add') return
+          if (kind === 'room' && deletedIds.has(id)) { resetTool('select'); setSel({ kind, id }); return }
           if (tool === 'merge' && kind === 'room') {
             const r = roomById.get(id)
             if (r && isGenerated(r)) { setNote(geomBlockedWhy(r)); return }
@@ -545,22 +620,28 @@ function ConfirmBody({ task, canvas, layout0, backLabel, mode, onBack, onSubmitt
           setNote(''); setSel({ kind, id })
         }} onBackground={() => { setNote(''); if (tool !== 'edit') setSel(null) }}
         canUndo={!!hist[curView]?.undo.length} canRedo={!!hist[curView]?.redo.length} onUndo={undo} onRedo={redo}
-        header={<><ViewSelect views={canvas.views} onJump={id => cv.current?.jumpToView(id)} /><Legend /></>}
+        header={<><ViewSelect views={canvas.views} onJump={id => { if (tool === 'add') setAddView(id); cv.current?.jumpToView(id) }} /><Legend /></>}
         onViewport={onViewport} floating={panel}>
         {api => (
           <>
+            {tool === 'add' && <AddRoomLayer key={addView} api={api} viewId={addView}
+              box={layout.views.find(v => v.view_id === addView)?.box ?? canvas.views.find(v => v.view_id === addView)?.box ?? null}
+              walls={walls[addView] ?? null} rooms={rooms} categories={layout.categories}
+              onSave={addRoom} onCancel={() => resetTool('select')} />}
+            {selRoom?.boundary_edit?.kind === 'add' && tool !== 'add' && <OverlapHatch api={api}
+              hits={overlapsFor(selRoom.outline, rooms, selRoom.view_id, selRoom.object_id).filter(hit => !hit.room.boundary_edit || hit.room.boundary_edit.kind === 'clipped')} />}
             {(tool === 'edit' || tool === 'split' || tool === 'merge') && (
               <>
                 <BoundaryLayer api={api} tool={tool} rooms={rooms} selId={sel?.kind === 'room' ? sel.id : null} mergeIds={mergeIds}
                   walls={selRoom ? (walls[selRoom.view_id] ?? null) : null} split={splitP} onAdjust={onAdjust} onLive={setLive} onInvalid={setNote} onSplitLine={onSplitLine} />
                 <GeomPanel note={note} tool={tool} room={tool === 'edit' ? selRoom : undefined} live={live} categories={layout.categories} split={splitP} mergeRooms={mergeRooms} mergeOk={mergeOk}
                   mergeCat={mergeCat} canUndo={!!hist[curView]?.undo.length}
-                  onUndo={undo} onDone={() => setSel(null)} onRestore={restore} onSplitCat={(i, c) => setSplitP(p => (p ? { ...p, cats: i === 0 ? [c, p.cats[1]] : [p.cats[0], c] } : p))}
+                  onUndo={undo} onDone={() => { if (selRoom?.boundary_edit?.kind === 'add') resetTool('select'); else setSel(null) }} onRestore={restore} onSplitCat={(i, c) => setSplitP(p => (p ? { ...p, cats: i === 0 ? [c, p.cats[1]] : [p.cats[0], c] } : p))}
                   onSplitCancel={() => { setSplitP(null); setSel(null) }} onSplitConfirm={confirmSplit}
                   onMergeCat={setMergeCat} onMergeCancel={() => { setMergeIds([]); setMergeCat('') }} onMergeConfirm={confirmMerge} />
               </>
             )}
-            {selRoom && tool !== 'edit' && tool !== 'split' && tool !== 'merge' && (() => {
+            {selRoom && tool !== 'add' && tool !== 'edit' && tool !== 'split' && tool !== 'merge' && (() => {
               const e = draft.rooms[selRoom.object_id]
               const show = roomShow(selRoom, e, ruleMarks.get(selRoom.object_id))
               const b = bboxOf(selRoom.outline)
@@ -573,6 +654,29 @@ function ConfirmBody({ task, canvas, layout0, backLabel, mode, onBack, onSubmitt
               } : null
               return (
                 <RoomCard key={selRoom.object_id} room={selRoom} show={show} categories={layout.categories} anchor={api.toScreen(b[2], b[3])} size={api.size} give={give}
+                  clipSources={selRoom.boundary_edit?.by?.map(id => {
+                    const source = roomById.get(id)
+                    return source?.name || source?.category || id
+                  }).join('、')}
+                  roomActions={(() => {
+                    const oid = selRoom.object_id
+                    const del = draft.geom[`del:${oid}`]
+                    if (del?.t === 'delete') return <>
+                      {del.carriedFrom != null && <p className="small cf-carried">沿用第 {del.carriedFrom} 版</p>}
+                      <CardAction kind="undo" label="撤销删除" testId="room-card-undo-delete" onClick={() => restore(selRoom)} />
+                    </>
+                    if (selRoom.boundary_edit?.kind === 'add') return <>
+                      {overlapsFor(selRoom.outline, rooms, selRoom.view_id, oid).filter(hit => !hit.room.boundary_edit || hit.room.boundary_edit.kind === 'clipped')
+                        .map(({ room }) => <p key={room.object_id} className="small">{overlapText(room)}</p>)}
+                      {selRoom.boundary_edit.carried_from != null && <p className="small cf-carried">沿用第 {selRoom.boundary_edit.carried_from} 版</p>}
+                      <CardAction kind="edit" label="编辑轮廓" testId="room-card-edit-added" onClick={() => resetTool('edit')} />
+                      <CardAction kind="undo" label={selRoom.boundary_edit.carried_from != null ? '取消沿用' : '撤销新增'}
+                        testId="room-card-undo-add" onClick={() => restore(selRoom)} />
+                    </>
+                    if (isGenerated(selRoom) || selRoom.boundary_edit?.kind === 'adjust') return null
+                    return <CardAction kind="trash" label="删除这个房间" testId="room-card-delete" onClick={() => deleteRoom(selRoom)} />
+                  })()}
+                  deleted={deletedIds.has(selRoom.object_id)}
                   inputName={roomInputs[selRoom.object_id]} onInputName={name => setRoomInputs(m => ({ ...m, [selRoom.object_id]: name }))}
                   onCancelRule={() => setRuleCancelled(c => new Set(c).add(selRoom.object_id))}
                   flash={flash.has(selRoom.object_id)} onClose={() => setSel(null)}
@@ -586,10 +690,10 @@ function ConfirmBody({ task, canvas, layout0, backLabel, mode, onBack, onSubmitt
               )
             })()}
             {selDoor && (() => {
-              const e = draft.doors[selDoor.object_id]
+              const e = doorEntries[selDoor.object_id]
               const show = doorShow(selDoor, e, doorRuleMarks.get(selDoor.object_id))
               const checked = selDoor.object_id in doorRuleDrafts
-              const eligible = canGiveDoorRule(selDoor, rooms)
+              const eligible = !affectedDoors.has(selDoor.object_id) && canGiveDoorRule(selDoor, rooms)
               const doorGive = (eligible || checked) ? {
                 error: ruleErrors.find(x => x.kind === 'door' && x.object_id === selDoor.object_id)?.message, onFix: () => cancelRuleError('door', selDoor.object_id),
                 eligible: true,
@@ -630,7 +734,7 @@ function GeomPanel({ note, tool, room, live, categories, split, mergeRooms, merg
   let body: ReactNode = null
   if (tool === 'edit') {
     if (!room) body = null
-    else if (isGenerated(room)) {
+    else if (isGenerated(room) && room.boundary_edit?.kind !== 'add') {
       body = (
         <>
           <span className="small" data-testid="geom-blocked">{geomBlockedWhy(room)}</span>
@@ -647,11 +751,11 @@ function GeomPanel({ note, tool, room, live, categories, split, mergeRooms, merg
           <span><strong data-testid="geom-name">{room.unit ? `${room.unit} · ` : ''}{room.name || room.category || '房间'}</strong>{' '}
             <span className="num" data-testid="geom-area">{orig.toFixed(2)} → {cur.toFixed(2)} m²</span>
             {' '}<span className="small muted num" data-testid="geom-short">短边 {s0.toFixed(2)} → {s1.toFixed(2)} m</span></span>
-          <span className="small" style={{ color: 'var(--c-pass)' }}>结论将注明「依据你修改的边界」{room.boundary_edit?.carried_from != null && `（沿用第 ${room.boundary_edit.carried_from} 版）`}</span>
+          <span className="small" style={{ color: 'var(--c-pass)' }}>{room.boundary_edit?.kind === 'add' ? '结论将注明「依据你新增的房间」' : '结论将注明「依据你修改的边界」'}{room.boundary_edit?.carried_from != null && `（沿用第 ${room.boundary_edit.carried_from} 版）`}</span>
           {room.boundary_edit?.carried_from != null && <span className="small cf-carried" data-testid="geom-carried">沿用第 {room.boundary_edit.carried_from} 版你的修改，可取消沿用或继续拖动控制点改。</span>}
           <span className="bd-btns">
             <button type="button" className="btn" data-testid="geom-undo" disabled={!canUndo} onClick={onUndo}>撤销</button>
-            {room.boundary_edit && (room.boundary_edit.carried_from != null
+            {room.boundary_edit && room.boundary_edit.kind !== 'clipped' && (room.boundary_edit.carried_from != null
               ? <button type="button" className="btn" data-testid="geom-uncarry" onClick={() => onRestore(room)}>取消沿用</button>
               : <button type="button" className="btn" data-testid="geom-restore" onClick={() => onRestore(room)}>还原边界</button>)}
             <button type="button" className="btn pri" data-testid="geom-done" onClick={onDone}>完成</button>
@@ -719,7 +823,7 @@ function DroppedNotice({ items, from }: { items: DroppedEdit[]; from: number }) 
     </details>
   )
 }
-const KIND_TEXT: Record<DroppedEdit['kind'], string> = { adjust: '调整边界', split: '切分', merge: '合并' }
+const KIND_TEXT: Record<DroppedEdit['kind'], string> = { adjust: '调整边界', split: '切分', merge: '合并', add: '新增房间', delete: '删除房间' }
 
 function PendingSection({ groups, pendingN, onPick, selId }: {
   groups: { view: { view_id: string; title: string }; items: { kind: 'room' | 'door'; id: string; text: string; tag: string; tagCls: string }[] }[]

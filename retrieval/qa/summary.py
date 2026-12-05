@@ -33,10 +33,109 @@ PERSONAL_NOTE = "依据为你上传的文件，未经校对，请核对原文"  
 PERSONAL_LABEL = "（你上传的文件 · 未经校对 · 时效未知）"
 
 
-def _label(cite):
-    return "[%s]《%s》%s，条文 %s" % (cite["citation_id"], cite["standard_name"].strip() or "未提供",
-                                   cite["standard_code"].strip() or "未提供", cite["clause_id"].strip() or "未提供") + \
-        (PERSONAL_LABEL if cite.get("tier") == "personal" else "")
+def personal_note_for(uploaders):
+    """按要点引用的个人库文件上传人生成加注（uploaders：每条引用对应的上传人用户名，空串表示本人）。
+    只依据本人沿用 PERSONAL_NOTE；只依据他人写"依据为 X 上传的文件，未经校对，请核对原文"；
+    两者都有写"依据为你和 X 上传的文件，未经校对，请核对原文"（多人顿号分隔）。"""
+    has_self = any(not u for u in uploaders)
+    others = list(dict.fromkeys(u for u in uploaders if u))
+    if not others:
+        return PERSONAL_NOTE
+    who = "、".join(others)
+    if has_self:
+        return f"依据为你和 {who} 上传的文件，未经校对，请核对原文"
+    return f"依据为 {who} 上传的文件，未经校对，请核对原文"
+
+
+def is_personal_note(text):
+    return bool(text) and text.startswith("依据为") and text.endswith("上传的文件，未经校对，请核对原文")
+
+
+def _cite_uploader(cite, lib):
+    if cite.get("tier") != "personal" or not hasattr(lib, "uploader_name"):
+        return ""
+    doc_id = cite.get("doc_id") or ""
+    if not doc_id:
+        std, _ = lib.resolve_standard(cite.get("standard_code", ""))
+        if std and std.get("来源") == "个人":
+            doc_id = std.get("文件id", "")
+    return lib.uploader_name(doc_id)
+
+
+def _code_regex(code):
+    """把规范编号转为容忍空格与连接号写法的正则片段（如 'DBJ 15-133-2018' 匹配 'DBJ15-133-2018'）。"""
+    s = (code or "").strip()
+    if len(s) < 2:
+        return ""
+    tokens = [re.escape(t) for t in re.split(r"[\s\-—–－]+", s) if t]
+    if not tokens:
+        return ""
+    # 字母与数字交界处也允许可选空格（如 DBJ15 vs DBJ 15）
+    parts = []
+    for tok in tokens:
+        parts.append(re.sub(r"([A-Za-z])(?=\d)", r"\1\\s*", tok))
+    return r"[\s\-—–－]*".join(parts)
+
+
+def _rewrite_shared_item_text(text, citation_ids, cites, lib):
+    """仅当组合库含他人共享文件时，把要点正文中对应他人共享文件的"你上传的…"确定性替换为"<用户名> 上传的…"。
+    无他人共享文件、不涉及他人共享文件的要点、本人文件的"你上传的"一律不动。"""
+    if not text or "你上传的" not in text or not getattr(lib, "shared_uploaders", None):
+        return text
+    has_self = False
+    # uploader -> {"names": set(), "codes": set()}
+    by_uploader = {}
+    for cid in citation_ids:
+        cite = cites.get(cid)
+        if not cite or cite.get("tier") != "personal":
+            continue
+        uploader = _cite_uploader(cite, lib)
+        if not uploader:
+            has_self = True
+            continue
+        bucket = by_uploader.setdefault(uploader, {"names": set(), "codes": set()})
+        doc_id = cite.get("doc_id") or ""
+        std = None
+        if doc_id and hasattr(lib, "by_doc") and doc_id in lib.by_doc:
+            std = lib.by_doc[doc_id].std
+        if std is None:
+            std, _ = lib.resolve_standard(cite.get("standard_code", ""))
+        for name in ((std or {}).get("规范名称"), cite.get("standard_name")):
+            v = (name or "").strip().strip("《》")
+            if len(v) >= 2:
+                bucket["names"].add(v)
+        for code in ((std or {}).get("规范编号"), cite.get("standard_code")):
+            v = (code or "").strip()
+            if len(v) >= 2:
+                bucket["codes"].add(v)
+                no_year = re.sub(r"[\s\-—–－]+[12][0-9]{3}(?:（[^）]*）|\([^)]*\))?$", "", v).strip()
+                if len(no_year) >= 2 and no_year != v:
+                    bucket["codes"].add(no_year)
+    if not by_uploader:
+        return text
+    out = text
+    for uploader, info in by_uploader.items():
+        alts = [re.escape(n) for n in sorted(info["names"], key=len, reverse=True)]
+        alts += [p for p in (_code_regex(c) for c in sorted(info["codes"], key=len, reverse=True)) if p]
+        if alts:
+            pat = re.compile(r"你上传的(\s*(?:规范|文件)?\s*《?(?:" + "|".join(alts) + r")》?)", re.IGNORECASE)
+            out = pat.sub(lambda m, u=uploader: f"{u} 上传的" + m.group(1), out)
+    # 若该要点只引用同一位他人的共享文件（不含本人文件），兜底替换未写书名的"你上传的"（如"你上传的规范规定…"）
+    if not has_self and len(by_uploader) == 1 and "你上传的" in out:
+        only_uploader = next(iter(by_uploader))
+        out = out.replace("你上传的", f"{only_uploader} 上传的")
+    return out
+
+
+def _label(cite, lib=None):
+    base = "[%s]《%s》%s，条文 %s" % (cite["citation_id"], cite["standard_name"].strip() or "未提供",
+                                   cite["standard_code"].strip() or "未提供", cite["clause_id"].strip() or "未提供")
+    if cite.get("tier") != "personal":
+        return base
+    uploader = _cite_uploader(cite, lib) if lib is not None else ""
+    if uploader:
+        return base + f"（{uploader} 上传的文件 · 未经校对 · 时效未知）"
+    return base + PERSONAL_LABEL
 
 
 def summarize(judge, citations, binding_errors, checks, evidence_clauses=()):
@@ -116,7 +215,7 @@ def summarize(judge, citations, binding_errors, checks, evidence_clauses=()):
     reasons = ["要点 " + r["item_id"] + "：" + r["reason"] for r in results if not r["retained"]]
     for c in audit["failed_ids"]:
         kind = "条文在校对库中不存在，已丢弃该依据" if c in audit["dropped_ids"] else "摘录与校对库原文对不上，原文区以校对库原文为准"
-        reasons.append(_label(cites[c]) + "：" + kind + "（" + (chk.get(c, {}).get("reason") or "未通过校对") + "）")
+        reasons.append(_label(cites[c], lib) + "：" + kind + "（" + (chk.get(c, {}).get("reason") or "未通过校对") + "）")
     if not retained:
         answer = "【回答】\n\n当前没有满足依据校对要求的回答要点，暂无法给出确定性的规范回答。"
         if reasons:
@@ -132,25 +231,29 @@ def summarize(judge, citations, binding_errors, checks, evidence_clauses=()):
     # 要点超过 MAX_ITEMS 条时，只展示前 MAX_ITEMS 条（按证据判定给出的顺序），其余按所引条文所在的节分组折叠。
     # 被折叠的要点同样经过上面的引用校对，完整保留在结构化结果 folded_items 中；【规范依据】包含全部通过校对的要点（含折叠要点）所引条文。
     shown_items, folded = retained[:MAX_ITEMS], retained[MAX_ITEMS:]
-    folded_items, folded_groups = _fold(folded, cites, chk, lib)
+    folded_items, folded_groups = _fold(folded, cites, chk, lib, audit["dropped_ids"])
     shown_cites = []
     for item, _r in retained:
         for c in item["citation_ids"]:
             if c in shown and c not in shown_cites:
                 shown_cites.append(c)
-    lines = []
+    lines, out_items = [], []
     for i, (item, r) in enumerate(shown_items, 1):
-        tags = " ".join("[" + c + "]" for c in item["citation_ids"] if c not in audit["dropped_ids"])
-        line = f"{i}. {item['text'].strip()} {tags}"
+        kept = [c for c in item["citation_ids"] if c not in audit["dropped_ids"]]
+        item_text = _rewrite_shared_item_text(item["text"].strip(), kept, cites, lib)
+        tags = " ".join("[" + c + "]" for c in kept)
+        line = f"{i}. {item_text} {tags}"
         dep_ids = [c for c in item["citation_ids"] if c in shown and _is_abolished(cites[c], lib)]
         if dep_ids:
             line += "（所引" + "、".join("[" + c + "]" for c in dep_ids) + "为已废止的原强制性条文，见废止提示）"
         if r["pending"]:
             line += "（" + "；".join(r["pending"]) + "）"
-        kept = [c for c in item["citation_ids"] if c not in audit["dropped_ids"]]
         if kept and all(cites[c].get("tier") == "personal" for c in kept):
-            line += "（" + PERSONAL_NOTE + "）"
+            line += "（" + personal_note_for([_cite_uploader(cites[c], lib) for c in kept]) + "）"
         lines.append(line)
+        out_items.append({"item_id": item["item_id"],
+                          "text": _rewrite_shared_item_text(item["text"], kept, cites, lib),
+                          "citation_ids": item["citation_ids"], "pending": r["pending"]})
     answer = "【简要回答】\n\n" + "\n\n".join(lines)
     if folded_groups:
         multi = len({g["standard_code"] for g in folded_groups}) > 1
@@ -176,11 +279,11 @@ def summarize(judge, citations, binding_errors, checks, evidence_clauses=()):
     for c in shown_cites:
         cite, r = cites[c], chk.get(c, {})
         if c in audit["mismatch_ids"]:
-            src = _label(cite) + "\n以校对库原文为准，请核对：\n“" + (r.get("source_text") or "").strip() + "”"
+            src = _label(cite, lib) + "\n以校对库原文为准，请核对：\n“" + (r.get("source_text") or "").strip() + "”"
         elif r.get("layout"):
-            src = _label(cite) + "\n“" + (r.get("compared_text") or "").strip() + "”"
+            src = _label(cite, lib) + "\n“" + (r.get("compared_text") or "").strip() + "”"
         else:
-            src = _label(cite) + "\n“" + cite["quote"].strip() + "”"
+            src = _label(cite, lib) + "\n“" + cite["quote"].strip() + "”"
         if r.get("record_id"):
             if r.get("verification_note"):
                 src += "\n" + r["verification_note"]
@@ -195,13 +298,12 @@ def summarize(judge, citations, binding_errors, checks, evidence_clauses=()):
     final_mode = "LIMITED" if (mode == "LIMITED" or dropped or missing or audit["failed_count"] or pending) else "FULL"
     audit["message"] = "至少一条依据通过即保留要点；部分依据未通过或数值未见于非表格文字的要点标注待验证。"
     return {"answer": answer, "answer_mode": final_mode, "audit": audit,
-            "items": [{"item_id": it["item_id"], "text": it["text"], "citation_ids": it["citation_ids"],
-                       "pending": r["pending"]} for it, r in shown_items],
+            "items": out_items,
             "folded_items": folded_items, "folded_groups": folded_groups,
             "deprecation_notices": notices}
 
 
-def _fold(folded, cites, chk, lib):
+def _fold(folded, cites, chk, lib, dropped_ids=()):
     """折叠的要点按其第一条通过校对的依据所在的节分组，返回 (folded_items, folded_groups)。"""
     items, groups = [], {}
     for item, r in folded:
@@ -214,7 +316,9 @@ def _fold(folded, cites, chk, lib):
                                     "section": sec, "title": title, "count": 0, "item_ids": []})
         g["count"] += 1
         g["item_ids"].append(item["item_id"])
-        items.append({"item_id": item["item_id"], "text": item["text"], "citation_ids": item["citation_ids"],
+        kept = [c for c in item["citation_ids"] if c not in dropped_ids]
+        items.append({"item_id": item["item_id"], "text": _rewrite_shared_item_text(item["text"], kept, cites, lib),
+                      "citation_ids": item["citation_ids"],
                       "pending": r["pending"], "section": f"{sec} {title}".strip(), "standard_code": cite["standard_code"]})
     return items, list(groups.values())
 
@@ -315,9 +419,11 @@ def deprecation_notices(cites, lib, evidence_clauses=()):
             personal.setdefault(std["规范编号"], (std, []))[1].append(c["clause_id"])
     for code, (std, ids) in personal.items():
         info = std.get("废止信息") or {}
+        uploader = lib.uploader_name(std) if hasattr(lib, "uploader_name") else ""
+        who_prefix = f"{uploader} 上传的" if uploader else "你上传的"
         out.append({"standard_code": code, "clause_ids": ids, "scope": "整本规范", "basis": info.get("被哪本规范废止", ""),
                     "date": info.get("自何日起", ""), "replacements": [], "no_direct_match": True, "figures": [], "tier": "personal",
-                    "text": f"你上传的{std['规范名称']} {code} 已整本废止（据官方规范清单），所引第 {'、'.join(ids)} 条仅供查阅，"
+                    "text": f"{who_prefix}{std['规范名称']} {code} 已整本废止（据官方规范清单），所引第 {'、'.join(ids)} 条仅供查阅，"
                             "不作为现行有效规范依据。"})
     # 反向说明（11/26）：引用的现行条文若整条替代了已废止旧条文，且该对（旧条文 → 现行条文）未在正向提示中出现，补加固定一行
     if hasattr(lib, "reverse_replacements"):

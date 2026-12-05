@@ -6,7 +6,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-export function createLibrary({ root, figDir, state, send, readBody, readRaw, parseMultipart, clone }) {
+export function createLibrary({ root, figDir, state, send, readBody, readRaw, parseMultipart, clone, getProjects, getProjectRole, isAliveProject }) {
   const EXL = path.join(root, 'docs/个人规范库接口示例')
   const names = fs.readdirSync(EXL)
   const ex = prefix => JSON.parse(fs.readFileSync(path.join(EXL, names.find(n => n.startsWith(prefix))), 'utf-8'))
@@ -55,8 +55,8 @@ export function createLibrary({ root, figDir, state, send, readBody, readRaw, pa
   // 冲突示例的素材：官方条文取自校对库 v2 的 GB 55038-2025 第 4.2.2 条，个人库条文是替身 PDF 里的 2.2.2（与后端替身一致）
   const CF = JSON.parse(fs.readFileSync(path.join(FX, 'conflict.json'), 'utf-8'))
 
-  const lib = { docs: new Map(), seq: 0, deleted: new Set(), uploads: [], patches: [], confirms: [], retries: [], deletes: [], figs: [], reocrs: [], lastInfoFail: false }
-  const reset = () => { lib.docs.clear(); lib.seq = 0; lib.deleted = new Set(); lib.uploads = []; lib.patches = []; lib.confirms = []; lib.retries = []; lib.deletes = []; lib.figs = []; lib.reocrs = [] }
+  const lib = { docs: new Map(), seq: 0, deleted: new Set(), uploads: [], patches: [], confirms: [], retries: [], deletes: [], figs: [], reocrs: [], shares: new Map(), sharedToMe: [], shareSaves: [], lastInfoFail: false }
+  const reset = () => { lib.docs.clear(); lib.seq = 0; lib.deleted = new Set(); lib.uploads = []; lib.patches = []; lib.confirms = []; lib.retries = []; lib.deletes = []; lib.figs = []; lib.reocrs = []; lib.shares.clear(); lib.sharedToMe = []; lib.shareSaves = [] }
 
   const maxDocs = () => state.config.libMaxDocs ?? E.info.max_docs
   const maxMb = () => state.config.libMaxMb ?? E.info.max_mb
@@ -146,9 +146,34 @@ export function createLibrary({ root, figDir, state, send, readBody, readRaw, pa
   const used = () => [...lib.docs.values()].filter(d => !(d.phase === 'done' && ['failed', 'interrupted'].includes(d.template))).length
   const readyCount = () => [...lib.docs.values()].filter(d => d.phase === 'done' && hasReview(d) && d.confirmed).length
 
+  const projectList = () => (getProjects ? getProjects() : [])
+  const aliveProj = pid => (isAliveProject ? isAliveProject(pid) : false)
+  const shareCandidates = () => projectList().filter(p => aliveProj(p.id)).map(p => ({
+    project_id: p.id, name: p.name, role: getProjectRole ? getProjectRole(p.id) : 'owner',
+  }))
+  const docShares = docId => {
+    const ids = lib.shares.get(docId)
+    if (!ids || !ids.size) return []
+    const byId = new Map(projectList().filter(p => aliveProj(p.id)).map(p => [p.id, p]))
+    return [...ids].map(pid => byId.get(pid)).filter(Boolean).map(p => ({ project_id: p.id, name: p.name }))
+  }
+  const findSharedToMe = docId => {
+    if (state.config.local) return null
+    for (const grp of lib.sharedToMe) {
+      const hit = (grp.docs || []).find(d => d.doc_id === docId)
+      if (hit) return hit
+    }
+    return null
+  }
+
   function infoPayload() {
     const i = clone(E.info)
     i.max_docs = maxDocs(); i.max_mb = maxMb(); i.used = used(); i.has_ready_docs = readyCount() > 0
+    if (!state.config.local) {
+      const ag = '文件仅供你本人及你共享的项目成员检索使用；请确认你有权使用该文件；系统自动识别，可能存在识别错误，引用前请核对原文。'
+      i.agreement = ag
+      i.texts.agreement = ag
+    }
     return i
   }
 
@@ -205,7 +230,56 @@ export function createLibrary({ root, figDir, state, send, readBody, readRaw, pa
     if (p === '/api/library/docs' && req.method === 'GET') {
       const list = [...lib.docs.values()].sort((a, b) => b.created - a.created)
       list.forEach(step)
-      return send(res, 200, { docs: list.map(d => { const x = payload(d); delete x.review; delete x.usage; delete x.info_guess; return x }) })
+      return send(res, 200, { docs: list.map(d => {
+        const x = payload(d); delete x.review; delete x.usage; delete x.info_guess
+        if (!state.config.local) {
+          const sp = docShares(d.id)
+          if (sp.length) x.shared_projects = sp
+        }
+        return x
+      }) })
+    }
+    if (p === '/api/library/shared' && req.method === 'GET') {
+      if (state.config.local) return send(res, 404, { code: 'not_available', detail: '本地模式不支持规范共享' })
+      return send(res, 200, {
+        projects: lib.sharedToMe.map(g => ({
+          project_id: g.project_id,
+          name: g.name,
+          docs: (g.docs || []).map(d => ({
+            doc_id: d.doc_id,
+            title: d.title,
+            code: d.code || '',
+            uploader: d.uploader,
+            shared_at: d.shared_at,
+          })),
+        })),
+      })
+    }
+    const sm = p.match(/^\/api\/library\/docs\/([^/]+)\/shares$/)
+    if (sm) {
+      if (state.config.local) return send(res, 404, { code: 'not_available', detail: '本地模式不支持规范共享' })
+      const d = find(sm[1], res); if (!d) return
+      if (req.method === 'GET') {
+        return send(res, 200, { shares: docShares(d.id), candidates: shareCandidates() })
+      }
+      if (req.method === 'PUT') {
+        const b = await readBody(req)
+        lib.shareSaves.push({ doc_id: d.id, project_ids: b.project_ids || [], confirm: b.confirm })
+        const forced = state.config.libShareError
+        if (forced === 'doc_not_found') return send(res, 404, { code: 'doc_not_found', detail: '没有这个文件，或文件不属于当前账号' })
+        if (forced === 'doc_not_ready' || finalStatus(d) !== 'ready') return send(res, 409, { code: 'doc_not_ready', detail: '只有可用状态的文件可以共享' })
+        if (forced === 'confirm_required') return send(res, 400, { code: 'confirm_required', detail: '新增共享项目必须勾选确认' })
+        if (forced === 'not_member') return send(res, 400, { code: 'not_member', detail: '你不是该项目的成员' })
+        const prev = new Set(docShares(d.id).map(s => s.project_id))
+        const nextIds = Array.isArray(b.project_ids) ? b.project_ids : []
+        const hasAdded = nextIds.some(pid => !prev.has(pid))
+        if (hasAdded && b.confirm !== true) return send(res, 400, { code: 'confirm_required', detail: '新增共享项目必须勾选确认' })
+        const candidates = shareCandidates()
+        const candSet = new Set(candidates.map(c => c.project_id))
+        if (nextIds.some(pid => !candSet.has(pid))) return send(res, 400, { code: 'not_member', detail: '你不是该项目的成员' })
+        lib.shares.set(d.id, new Set(nextIds))
+        return send(res, 200, { shares: docShares(d.id), candidates })
+      }
     }
     const fm = p.match(/^\/api\/library\/docs\/([^/]+)\/figures\/([^/]+)$/)
     if (fm) {
@@ -217,6 +291,18 @@ export function createLibrary({ root, figDir, state, send, readBody, readRaw, pa
     }
     const cm = p.match(/^\/api\/library\/docs\/([^/]+)\/clauses$/)
     if (cm && req.method === 'GET') {
+      const sd = !lib.docs.has(cm[1]) ? findSharedToMe(cm[1]) : null
+      if (sd) {
+        const all = clauseList({ id: sd.doc_id }).map(c => ({ ...c, figures: [] }))
+        const q = url.searchParams.get('clause_id')
+        if (q) {
+          const items = all.filter(c => c.clause_id === q)
+          return items.length ? send(res, 200, { items, total: items.length }) : send(res, 404, { code: 'clause_not_found', detail: `该文件中没有条文 ${q}` })
+        }
+        const offset = Number(url.searchParams.get('offset') || 0)
+        const limit = Math.min(200, Number(url.searchParams.get('limit') || 50))
+        return send(res, 200, { items: all.slice(offset, offset + limit), total: all.length, offset, limit })
+      }
       const d = find(cm[1], res); if (!d) return
       if (d.phase !== 'done' || !hasReview(d)) return send(res, 409, { code: 'not_processed', detail: '文件还没有处理完成' })
       const all = clauseList(d)
@@ -242,6 +328,21 @@ export function createLibrary({ root, figDir, state, send, readBody, readRaw, pa
     }
     const dm = p.match(/^\/api\/library\/docs\/([^/]+)(?:\/(confirm|retry))?$/)
     if (dm) {
+      if (!dm[2] && req.method === 'GET' && !lib.docs.has(dm[1])) {
+        const sd = findSharedToMe(dm[1])
+        if (sd) {
+          return send(res, 200, {
+            doc_id: sd.doc_id,
+            status: 'ready',
+            status_label: LABEL.ready,
+            info: { name: sd.title, code: sd.code || '', implement_date: sd.implement_date || '' },
+            clause_count: sd.clause_count ?? 13,
+            readonly: true,
+            uploader: sd.uploader,
+            actions: { confirm: false, edit: false, retry: false, view: true, reocr: false },
+          })
+        }
+      }
       const d = find(dm[1], res); if (!d) return
       const act = dm[2]
       if (!act && req.method === 'GET') { step(d); return send(res, 200, payload(d)) }
@@ -286,9 +387,21 @@ export function createLibrary({ root, figDir, state, send, readBody, readRaw, pa
     for (const x of body.docs || []) {
       const d = newDoc(x.name || '测试规范.pdf', { scenario: x.scenario, confirmed: x.confirmed, info: x.info, id: x.id, done: x.phase !== 'queued', created: x.created, pages: x.pages, size: x.size })
       if (x.phase === 'processing') { d.phase = 'processing'; d.polls = x.polls ?? 1 }
+      if (Array.isArray(x.shared_projects) && x.shared_projects.length) lib.shares.set(d.id, new Set(x.shared_projects))
       ids.push(d.id)
     }
+    if (Array.isArray(body.shared_to_me)) lib.sharedToMe = body.shared_to_me
     return { ids }
+  }
+
+  function seedShare(body) {
+    if ('shared_to_me' in body) lib.sharedToMe = body.shared_to_me || []
+    if (body.shares) {
+      for (const [docId, pids] of Object.entries(body.shares)) {
+        lib.shares.set(docId, new Set(pids || []))
+      }
+    }
+    return { ok: true }
   }
 
   /** 冲突示例：官方（GB 55038-2025 第 4.2.2 条）与个人库（2.2.2）各一条要点，回答文字对应各自引用的原文；kind = all | official | personal */
@@ -349,5 +462,5 @@ export function createLibrary({ root, figDir, state, send, readBody, readRaw, pa
     return t
   }
 
-  return { routes, reset, seed, chatFx, markDeleted, state: lib, E, payload }
+  return { routes, reset, seed, seedShare, chatFx, markDeleted, state: lib, E, payload }
 }

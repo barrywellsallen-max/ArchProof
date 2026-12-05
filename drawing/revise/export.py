@@ -252,13 +252,29 @@ def merge_marks(marks, gap_mm=None, max_span_mm=None, min_count=None):
     return out
 
 
-def build_model(result, analysis):
+HANDLED_FEEDBACK_VALUES = ("resolved", "disagree", "noted")
+
+
+def is_handled_feedback(fb):
+    """检查项反馈是否属于已处理（已核对 √ / 不认同 × / 单独备注）。"""
+    return bool(fb) and fb.get("value") in HANDLED_FEEDBACK_VALUES
+
+
+def build_model(result, analysis, feedback=None):
     """→ {"pages": [{page_id, title, floors, box, marks: [...]}], "rows": [...], "unplaced": 没有图上位置的条数}。
-    同一编号组中相距很近的多处合成一个批注（merge_marks，前端打磨第三轮 Q4）。"""
+    同一编号组中相距很近的多处合成一个批注（merge_marks，前端打磨第三轮 Q4）。
+    传入 feedback 时，批注页跳过已处理的条目（合成框只算未处理的，全处理完的不画），修订清单 rows 仍保留全部条目。"""
     pages, unplaced = OrderedDict(), 0
     first_of_group = set()
     plans = plan_extents(analysis)
+    handled_keys = {k for k, v in (feedback or {}).items() if is_handled_feedback(v)}
+    seen = {}
     for rid, _, it in annotated_items(result):
+        oid = it.get("object_id") or ""
+        seen[(rid, oid)] = seen.get((rid, oid), 0) + 1
+        key = row_key(rid, oid, seen[(rid, oid)])
+        if handled_keys and key in handled_keys:
+            continue
         box = cloud_box(rid, it)
         if box is None:
             unplaced += 1
@@ -543,7 +559,7 @@ def to_pdf(model, geom, meta):
 # ---------------------------------------------------------------- 修订清单
 LIST_COLUMNS = [("code", "编号", 10), ("place", "图名 / 楼层 / 位置", 30), ("status", "档位", 8), ("line1", "问题描述", 38), ("basis", "依据", 22), ("line2", "说明与修改建议", 44),
                 ("suggestion", "虚线建议", 30), ("feedback", "设计师反馈", 12), ("note", "备注", 18)]
-FEEDBACK_LABEL = {"resolved": "已解决", "unresolved": "未解决", "disagree": "不认同（我认为没问题）"}
+FEEDBACK_LABEL = {"resolved": "已核对 √", "unresolved": "未解决", "disagree": "不认同 ×", "noted": "已备注"}
 
 
 def _floors_text(fl):
@@ -609,6 +625,13 @@ def to_xlsx(rows, meta, feedback=None):
         ws.cell(row=ws.max_row, column=3).fill = PatternFill("solid", fgColor=fills.get(r["status"], "FFFFFF"))
     ws.auto_filter.ref = f"A{head}:{get_column_letter(len(LIST_COLUMNS))}{max(ws.max_row, head)}"
     ws.freeze_panes = ws.cell(row=head + 1, column=1)
+    if meta.get("deleted_rooms"):
+        gone = wb.create_sheet("你删除的房间")
+        gone.append(["平面图名", "名称", "原识别类别", "原识别面积（m²）", "原因"])
+        for rec in meta["deleted_rooms"]:
+            gone.append(_deleted_row(rec))
+        for col in "ABCDE":
+            gone.column_dimensions[col].width = 25
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
@@ -659,12 +682,27 @@ def list_pdf(rows, meta, feedback=None):
         page.draw_line((PAD, y), (PAGE_W - PAD, y), color=(0.8, 0.8, 0.8), width=0.3)
     if meta.get("my_rules"):
         _my_summary_pdf(doc, meta["my_rules"])
+    if meta.get("deleted_rooms"):
+        page, y = doc.new_page(width=PAGE_W, height=PAGE_H), 30
+        _put_text(page, PAD, y, "你删除的房间", 14)
+        y += 24
+        for rec in meta["deleted_rooms"]:
+            for line in wrap_text("　".join(str(x or "") for x in _deleted_row(rec)), 10, PAGE_W - 2 * PAD):
+                if y > PAGE_H - 30:
+                    page, y = doc.new_page(width=PAGE_W, height=PAGE_H), 30
+                _put_text(page, PAD, y, line, 10)
+                y += 16
     doc.subset_fonts()
     return doc.tobytes(garbage=3, deflate=True)
 
 
 def _my_summary(section):
     return [r["name"] + "（" + r["status"] + "；" + r["source_label"] + "）：" + "、".join(f"{s} {n}" for s, n in r["counts"].items()) for r in section["rules"]]
+
+
+def _deleted_row(rec):
+    return [rec.get("view_title") or rec["view_id"], rec["label"], rec.get("category"), rec["area_m2"],
+            "你删除的" if rec["reason"] == "deleted" else "被你新增的房间覆盖"]
 
 
 def _my_summary_pdf(doc, section):

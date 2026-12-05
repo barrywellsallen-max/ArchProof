@@ -24,7 +24,7 @@ export function findMark(marks: AnnotationMark[], code: string): { mark?: Annota
   return {}
 }
 
-export function MarkLayer({ page, marks, selected, onPick, showSuggest, fresh, k, onLabelRects, displayCodeOf }: {
+export function MarkLayer({ page, marks, selected, onPick, showSuggest, fresh, k, onLabelRects, displayCodeOf, tempMark }: {
   page: PlacedPage; marks: AnnotationMark[]; selected: string; onPick: (c: string) => void; showSuggest: boolean; fresh: Set<string>
   /** 屏幕像素 / 页面坐标 */
   k: number
@@ -32,6 +32,8 @@ export function MarkLayer({ page, marks, selected, onPick, showSuggest, fresh, k
   onLabelRects?: (pageId: string, rects: { x: number; y: number; w: number; h: number }[]) => void
   /** 阶段 7：我的规则批注在画布上显示短编号（M-01 等） */
   displayCodeOf?: (code: string) => string | undefined
+  /** 已处理条目点击定位时的临时灰色虚线框（离开后消失） */
+  tempMark?: AnnotationMark | null
 }) {
   const kd = useDeferredValue(k)               // 缩放过程中标签避让按稍旧的比例重排，缩放本身（SVG 的 viewBox）不受影响
   const fs = LABEL_PX / Math.max(kd, 0.0005)
@@ -54,8 +56,8 @@ export function MarkLayer({ page, marks, selected, onPick, showSuggest, fresh, k
     <svg className="anno-layer rs-anno" viewBox={`0 0 ${page.width} ${page.height}`} preserveAspectRatio="none" data-testid="anno-layer" data-page={page.page_id} aria-label="批注">
       {showSuggest && (
         <g className="anno-suggests" pointerEvents="none">
-          {marks.flatMap(m => m.entities.map((e, i) => (
-            <g key={m.code + i}>
+          {marks.flatMap((m, mi) => m.entities.map((e, i) => (
+            <g key={`${m.code}|${mi}|${i}`}>
               <path d={e.d} fill="none" stroke={SUGGEST_COLOR} strokeWidth={1.4} strokeDasharray="5 3" vectorEffect="non-scaling-stroke" data-testid="anno-suggest" />
               {e.text && <text x={e.x} y={e.y} fontSize={fs * 0.9} fill={SUGGEST_COLOR}>{e.text}</text>}
             </g>
@@ -64,16 +66,16 @@ export function MarkLayer({ page, marks, selected, onPick, showSuggest, fresh, k
       )}
       {/* 点击区域（透明，垫在下层）：批注框外扩一点，编号小也好点 */}
       <g className="anno-hits">
-        {marks.map(m => {
+        {marks.map((m, mi) => {
           const b = boxOf(m)
-          return <rect key={m.code} data-shape="mark" data-hit={m.code} x={b.l - fs * 0.4} y={b.t - fs * 0.4} width={b.r - b.l + fs * 0.8} height={b.b - b.t + fs * 0.8} fill="transparent"
+          return <rect key={`${m.code}|${mi}`} data-shape="mark" data-hit={m.code} x={b.l - fs * 0.4} y={b.t - fs * 0.4} width={b.r - b.l + fs * 0.8} height={b.b - b.t + fs * 0.8} fill="transparent"
             onClick={e => { e.stopPropagation(); onPick(m.code) }} />
         })}
       </g>
-      {marks.map(m => {
+      {marks.map((m, mi) => {
         const on = sel === m
         return (
-          <g key={m.code} data-shape="mark" data-testid="anno-mark" data-code={m.code} data-status={m.status} data-count={m.count ?? undefined} className={'anno-mark' + (on ? ' on' : '')}
+          <g key={`${m.code}|${mi}`} data-shape="mark" data-testid="anno-mark" data-code={m.code} data-status={m.status} data-count={m.count ?? undefined} className={'anno-mark' + (on ? ' on' : '')}
             role="button" aria-label={`批注 ${m.label ?? m.code}`} aria-pressed={on} onClick={e => { e.stopPropagation(); onPick(m.code) }}>
             <path d={m.d} fill="transparent" stroke={ANNO_COLOR[m.status]} strokeWidth={on ? 3 : 1.6} vectorEffect="non-scaling-stroke" data-testid="anno-frame" />
           </g>
@@ -87,12 +89,25 @@ export function MarkLayer({ page, marks, selected, onPick, showSuggest, fresh, k
           ))}
         </g>
       )}
+      {tempMark && (() => {
+        const b = boxOf(tempMark)
+        const f = fs * 1.15
+        const disp = displayCodeOf?.(tempMark.code) ?? tempMark.label ?? tempMark.code
+        return (
+          <g data-shape="mark" data-testid="anno-temp-mark" data-code={tempMark.code} data-status={tempMark.status} className="anno-temp-mark" pointerEvents="none">
+            <path d={tempMark.d} fill="rgba(128, 128, 128, 0.08)" stroke="#888888" strokeWidth={2} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" data-testid="anno-temp-frame" />
+            <text x={b.r + 2} y={b.t - f * 0.25} fontSize={f} fontWeight="bold" fill="#666666" paintOrder="stroke" stroke="#fff" strokeWidth={f / 4} data-testid="anno-temp-label">
+              {disp}（已处理）
+            </text>
+          </g>
+        )
+      })()}
       <g className="anno-labels">
-        {uniq.map(l => {
+        {uniq.map((l, li) => {
           const col = ANNO_COLOR[statusOf(l.code)]
           const hidden = sel && l.codes.includes(sel.code)
           return (
-            <g key={l.code} data-shape="mark" data-testid="anno-label" data-code={l.code} data-mode={l.mode} data-count={l.codes.length} className="anno-label" role="button"
+            <g key={`${l.code}|${li}`} data-shape="mark" data-testid="anno-label" data-code={l.code} data-mode={l.mode} data-count={l.codes.length} className="anno-label" role="button"
               aria-label={`批注 ${l.codes.map(c => c.startsWith('M-') ? marks.find(m => m.code === c)?.label ?? c : c).join('、')}`} style={hidden ? { visibility: 'hidden' } : undefined} onClick={e => { e.stopPropagation(); onPick(l.code) }}>
               <title>{l.codes.map(c => marks.find(m => m.code === c)?.label ?? c).join('、')}</title>
               {l.lead && <line x1={l.lead[0]} y1={l.lead[1]} x2={l.lead[2]} y2={l.lead[3]} stroke={col} strokeWidth={0.8} vectorEffect="non-scaling-stroke" />}

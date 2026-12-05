@@ -1,7 +1,10 @@
+import { holdWindow } from './keepAlive'
+import { clearChatCache } from './chatCache'
 import { clearDrawingCache } from './components/drawing/cache'
+import { clearPanelCache, invalidatePanelPrefix } from './panelCache'
 // 接口调用：登录、问答（SSE 流式）、反馈、项目信息、规范清单。Cookie 由浏览器自动携带（同源）。
 import type {
-  AuthLoginResult, Health, LocalSettings, ConnectionResult, RegBuildUploadResp, RegBuildStatus, UpdateCheckResult, UpdateStatus, ChatResult, LibClause, LibDoc, LibInfo, Scope, DrawingAnnotations, DrawingPremise, DrawingQuota, DrawingRules, DrawingTask, DrawingTaskItem, FeedbackValue, Me, ProjectInfo, ProjectUpdate, Quota,
+  AuthLoginResult, Health, LocalSettings, ConnectionResult, RegBuildUploadResp, RegBuildStatus, UpdateCheckResult, UpdateStatus, ChatResult, LibClause, LibDoc, LibInfo, LibSharedResp, LibSharesResp, Scope, DrawingAnnotations, DrawingPremise, DrawingQuota, DrawingRules, DrawingTask, DrawingTaskItem, FeedbackValue, Me, ProjectInfo, ProjectUpdate, Quota,
   CanvasInfo, ConfirmBody, DrawingConfirm, DrawingLayout, Resolution, RevisionRow, RestoredTurn, SessionItem, StageKey, StandardInfo, InfoDiff, ProjectBody, ProjectDetail, SidebarData,
   MemoryImportPreview, MemoryImportResult, MemoryItem, MemoryScope, CommentAnchorIn, CommentThreadData, WallsInfo,
   CheckRule, RuleAffected, RuleBody, RuleConflict, RulePlace, RulePreview, RuleStatus,
@@ -22,8 +25,117 @@ export class ApiError extends Error {
   }
 }
 
+function isAuthTransition(url: string): boolean {
+  return url.startsWith('/api/logout')
+    || url.startsWith('/api/auth/login')
+    || url.startsWith('/api/auth/register')
+    || url.startsWith('/api/auth/reset')
+}
+
+/** 仅对可能影响图纸画布 / 功能格局 / 批注的写操作清空图纸缓存；规范检索反馈、解决确认、记忆、个人规范库等无关写入不再误清图纸缓存。 */
+function shouldClearDrawingCache(url: string, method: string): boolean {
+  if (method === 'GET' || method === 'HEAD') return false
+  if (isAuthTransition(url)) return true
+  if (url.startsWith('/api/drawing/')) {
+    if (url.endsWith('/check-rules/preview')) return false
+    return true
+  }
+  if (url.startsWith('/api/projects/')) {
+    if (url.includes('/memories')) return false
+    return true
+  }
+  if (url === '/api/my-rules' || url.startsWith('/api/my-rules/')) {
+    if (url.endsWith('/validate') || url.endsWith('/find-clause') || url.endsWith('/trial')) return false
+    return true
+  }
+  if (url.startsWith('/api/session/')) {
+    if (url.endsWith('/resolution') || url.endsWith('/memories')) return false
+    return true
+  }
+  return false
+}
+
+/** 按写操作路径做精细化面板缓存失效，避免其他入口写入后读到陈旧列表 */
+function invalidatePanelsForWrite(url: string, method: string): void {
+  if (method === 'GET' || method === 'HEAD') return
+  if (isAuthTransition(url)) { clearPanelCache(); return }
+  if (url.startsWith('/api/projects')) {
+    if (url.includes('/memories')) {
+      invalidatePanelPrefix('mem:')
+      invalidatePanelPrefix('project:')
+      invalidatePanelPrefix('events:')
+      return
+    }
+    if (url.includes('/members') || url.endsWith('/leave')) {
+      invalidatePanelPrefix('members:')
+      invalidatePanelPrefix('project:')
+      invalidatePanelPrefix('events:')
+      invalidatePanelPrefix('lib:')
+      return
+    }
+    invalidatePanelPrefix('project:')
+    invalidatePanelPrefix('events:')
+    if (method === 'DELETE') {
+      invalidatePanelPrefix('mem:')
+      invalidatePanelPrefix('check-rules:')
+      invalidatePanelPrefix('proj-my-rules:')
+      invalidatePanelPrefix('members:')
+      invalidatePanelPrefix('proj-counts:')
+      invalidatePanelPrefix('lib:')
+    }
+    return
+  }
+  if (url.startsWith('/api/memories')) {
+    if (url === '/api/memories/import') return // 预览不写库
+    invalidatePanelPrefix('mem:')
+    invalidatePanelPrefix('project:')
+    invalidatePanelPrefix('events:')
+    return
+  }
+  if (url.startsWith('/api/my-rules')) {
+    if (url.endsWith('/validate') || url.endsWith('/find-clause') || url.endsWith('/trial')) return
+    invalidatePanelPrefix('my-rules:')
+    invalidatePanelPrefix('proj-my-rules:')
+    return
+  }
+  if (url.startsWith('/api/library/')) {
+    invalidatePanelPrefix('lib:')
+    return
+  }
+  if (url.startsWith('/api/drawing/')) {
+    if (url.endsWith('/check-rules/preview')) return
+    if (url.includes('/check-rules') || url.includes('/pending-proposals')) {
+      invalidatePanelPrefix('check-rules:')
+      invalidatePanelPrefix('rule-places:')
+      invalidatePanelPrefix('pending-proposals:')
+      invalidatePanelPrefix('events:')
+      invalidatePanelPrefix('proj-counts:')
+      return
+    }
+    invalidatePanelPrefix('pending-proposals:')
+    invalidatePanelPrefix('proj-counts:')
+    invalidatePanelPrefix('events:')
+    invalidatePanelPrefix('my-rules:drawings')
+    return
+  }
+  if (url.startsWith('/api/session/')) {
+    if (url.endsWith('/memories')) {
+      invalidatePanelPrefix('mem:')
+      return
+    }
+    if (url.includes('/comments')) {
+      invalidatePanelPrefix('pending-proposals:')
+      invalidatePanelPrefix('events:')
+      return
+    }
+    invalidatePanelPrefix('project:')
+    invalidatePanelPrefix('events:')
+    invalidatePanelPrefix('proj-counts:')
+  }
+}
+
 async function fail(r: Response): Promise<never> {
-  if (r.status === 401) clearDrawingCache()
+  if (r.status === 401) { clearDrawingCache(); clearChatCache(); clearPanelCache() }
   let body: Record<string, unknown> = {}
   try { body = await r.json() } catch { /* 非 JSON 响应 */ }
   const detail = body.detail
@@ -32,10 +144,19 @@ async function fail(r: Response): Promise<never> {
 }
 
 async function json<T>(url: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(url, { credentials: 'same-origin', ...init })
-  if (!r.ok) return fail(r)
-  if (init?.method && init.method !== 'GET') clearDrawingCache()
-  return r.json() as Promise<T>
+  const taskId = url.match(/^\/api\/drawing\/check\/([^/?]+)/)?.[1]
+  const release = taskId && init?.method && !['GET', 'HEAD'].includes(init.method.toUpperCase()) ? holdWindow('drawing:' + decodeURIComponent(taskId)) : undefined
+  try {
+    const r = await fetch(url, { credentials: 'same-origin', ...init })
+    if (!r.ok) return fail(r)
+    const method = (init?.method || 'GET').toUpperCase()
+    if (method !== 'GET') {
+      if (isAuthTransition(url)) clearChatCache()
+      if (shouldClearDrawingCache(url, method)) clearDrawingCache()
+      invalidatePanelsForWrite(url, method)
+    }
+    return await r.json() as T
+  } finally { release?.() }
 }
 
 const post = (body: unknown): RequestInit => ({
@@ -80,8 +201,8 @@ export const getStandards = () => json<{ count: number; standards: StandardInfo[
 export const dismissRegNotice = (id: number) => json<{ ok: boolean }>(`/api/reg-notices/${id}/dismiss`, { method: 'POST' })
 
 export const listSessions = () => json<{ sessions: SessionItem[] }>('/api/sessions')
-export const getTurns = (sid: string) =>
-  json<{ session_id: string; project_info: ProjectInfo; turns: RestoredTurn[]; resolution: Resolution | null }>(`/api/session/${sid}/turns`)
+export const getTurns = (sid: string, signal?: AbortSignal) =>
+  json<{ session_id: string; project_info: ProjectInfo; turns: RestoredTurn[]; resolution: Resolution | null }>(`/api/session/${sid}/turns`, signal ? { signal } : undefined)
 export const setResolution = (sid: string, value: Resolution) =>
   json<{ ok: boolean; resolution: Resolution }>(`/api/session/${sid}/resolution`, post({ value }))
 export const deleteSession = (sid: string) => json<{ ok: boolean }>(`/api/session/${sid}`, { method: 'DELETE' })
@@ -111,7 +232,7 @@ export const moveSession = (sid: string, projectId: string, infoChoice?: 'use_pr
     `/api/session/${encodeURIComponent(sid)}`, { ...post(infoChoice ? { project_id: projectId, info_choice: infoChoice } : { project_id: projectId }), method: 'PATCH' })
 export const mismatchDiffs = (e: ApiError): InfoDiff[] => (Array.isArray(e.extra.diffs) ? (e.extra.diffs as InfoDiff[]) : [])
 /** 图纸窗口关联的检查任务（点左栏的图纸窗口时用） */
-export const getSessionDrawing = (sid: string) => json<{ session_id: string; drawing_task_id: string | null }>(`/api/session/${encodeURIComponent(sid)}/drawing`)
+export const getSessionDrawing = (sid: string, signal?: AbortSignal) => json<{ session_id: string; drawing_task_id: string | null }>(`/api/session/${encodeURIComponent(sid)}/drawing`, signal ? { signal } : undefined)
 
 /* ---------- 阶段 2 任务 ③：记忆（docs/检索模块设计.md 第 7.10 节）；错误一律显示后端的 detail（400 / 409 等由 ApiError.message 带出） ---------- */
 const memBase = (s: MemoryScope) => (s.kind === 'project' ? `/api/projects/${encodeURIComponent(s.id)}` : `/api/session/${encodeURIComponent(s.id)}`)
@@ -326,6 +447,14 @@ export const libReocr = (id: string, page: number) =>
   json<LibDoc>(`/api/library/docs/${encodeURIComponent(id)}/pages/${page}/reocr`, { method: 'POST' })
 export const libDelete = (id: string) =>
   json<{ ok: boolean; doc_id: string; deleted: boolean; used: number; max_docs: number }>(`/api/library/docs/${encodeURIComponent(id)}`, { method: 'DELETE' })
+export const libDocShares = (id: string) =>
+  json<LibSharesResp>(`/api/library/docs/${encodeURIComponent(id)}/shares`)
+export const libSaveDocShares = (id: string, projectIds: string[], confirm?: boolean) =>
+  json<LibSharesResp>(`/api/library/docs/${encodeURIComponent(id)}/shares`, {
+    ...post(confirm === undefined ? { project_ids: projectIds } : { project_ids: projectIds, confirm }),
+    method: 'PUT',
+  })
+export const libSharedDocs = () => json<LibSharedResp>('/api/library/shared')
 
 /* ---------- 阶段 4：核对口径（docs/图纸自查接口说明.md 第 13 节）；错误一律显示后端的 detail ---------- */
 const ruleBase = (taskId: string) => `/api/drawing/check/${encodeURIComponent(taskId)}/check-rules`
@@ -391,6 +520,18 @@ export const listMyRules = () => json<{ rules: MyRule[] }>('/api/my-rules')
 export const getMyRuleCatalog = () => json<MyRuleCatalog>('/api/my-rules/catalog')
 export const getMyRule = (ruleId: string) => json<MyRule>(`/api/my-rules/${encodeURIComponent(ruleId)}`)
 export const validateMyRule = (draft: MyRuleDraft) => json<MyRuleValidateResult>('/api/my-rules/validate', post(draft))
+export interface MyRuleClauseCandidate {
+  standard_code: string
+  clause_id: string
+  tier: 'official' | 'personal'
+  snippet: string
+}
+export const findMyRuleClause = (body: Pick<MyRuleDraft, 'name' | 'metric' | 'op' | 'value' | 'unit'> & {
+  object: MyRuleDraft['object'] | ''
+  library: MyRuleClauseCandidate['tier']
+}, signal: AbortSignal) => json<{ candidates: MyRuleClauseCandidate[]; message?: string }>(
+  '/api/my-rules/find-clause', { ...post(body), signal },
+)
 export const createMyRule = (draft: MyRuleDraft) => json<MyRuleSaveResult>('/api/my-rules', post(draft))
 export const updateMyRule = (ruleId: string, draft: MyRuleDraft) =>
   json<MyRuleSaveResult>(`/api/my-rules/${encodeURIComponent(ruleId)}`, { ...post(draft), method: 'PUT' })

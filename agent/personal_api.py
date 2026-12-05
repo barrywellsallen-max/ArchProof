@@ -40,7 +40,7 @@ from retrieval import config as rconfig
 from retrieval.personal import extract, index, pipeline
 from retrieval.personal import meta as M
 
-from . import auth, store
+from . import auth, events, members, mode, store
 
 router = APIRouter(prefix="/api/library")
 
@@ -106,6 +106,15 @@ CREATE TABLE IF NOT EXISTS personal_docs (
   usage_json TEXT, ocr_pages INTEGER DEFAULT 0, index_json TEXT, agreed_at REAL, confirmed_at REAL, deleted INTEGER DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_personal_docs_owner ON personal_docs(owner, deleted, status);
+CREATE TABLE IF NOT EXISTS personal_doc_shares (
+  doc_id TEXT NOT NULL,
+  project_id TEXT NOT NULL,
+  owner TEXT NOT NULL,
+  created_at REAL NOT NULL,
+  PRIMARY KEY (doc_id, project_id)
+);
+CREATE INDEX IF NOT EXISTS idx_personal_doc_shares_project ON personal_doc_shares(project_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_personal_doc_shares_owner ON personal_doc_shares(owner, project_id);
 """
 
 
@@ -156,6 +165,119 @@ def _docs(owner):
         return c.execute("SELECT * FROM personal_docs WHERE owner=? AND deleted=0 ORDER BY created_at DESC", (owner,)).fetchall()
 
 
+def _tables_in_conn(c):
+    return {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+
+
+def _uid_of_in_conn(c, invite_code):
+    """邀请码 / LOCAL / 账号 uid → 用户编号（U001…）。先查 invites（兼容本地 LOCAL 与旧邀请码），再查 users（账号制用户）。"""
+    if not invite_code:
+        return ""
+    tables = _tables_in_conn(c)
+    if "invites" in tables:
+        row = c.execute("SELECT uid FROM invites WHERE code=?", (auth.normalize(invite_code),)).fetchone()
+        if row and row["uid"]:
+            return row["uid"]
+    if "users" in tables:
+        row = c.execute("SELECT uid FROM users WHERE uid=?", ((invite_code or "").strip().upper(),)).fetchone()
+        if row and row["uid"]:
+            return row["uid"]
+    return ""
+
+
+def _uid_of(invite_code):
+    if not invite_code:
+        return ""
+    with store._lock, store._conn() as c:
+        return _uid_of_in_conn(c, invite_code)
+
+
+def _norm_code_key(code):
+    """规范编号去重键（第 97 条 A）：优先按 (前缀+顺序号, 四位年份) 归一（避免 DBJ88 与 DBJ 88 切分不同）；
+    非标准格式去空格转半角大写。"""
+    s = (code or "").strip()
+    if not s:
+        return ""
+    parts = M.parse_code(s)
+    return ("std", parts[0] + parts[1], parts[2]) if parts else ("raw", re.sub(r"\s+", "", M._flat(s)))
+
+
+def _doc_title_of(row):
+    info = _j(row["meta_json"]) or {}
+    return (info.get("name") or "").strip() or (info.get("code") or "").strip() or ""
+
+
+def _candidates_in_conn(c, uid):
+    """uid 所在且未删除的全部项目（role 为 owner / member）。"""
+    if not uid or "projects" not in _tables_in_conn(c):
+        return []
+    prows = c.execute(
+        "SELECT id, name, owner FROM projects "
+        "WHERE (owner=? OR id IN (SELECT project_id FROM project_members WHERE uid=? AND role='member' AND removed_at IS NULL)) "
+        "AND COALESCE(deleted, 0)=0 "
+        "ORDER BY updated_at DESC, created_at DESC, rowid DESC",
+        (uid, uid),
+    ).fetchall()
+    return [{"project_id": r["id"], "name": r["name"], "role": "owner" if r["owner"] == uid else "member"} for r in prows]
+
+
+def _doc_shares_in_conn(c, doc_id, owner):
+    """某份文件当前有效的共享项目列表（按共享时间升序；仅保留未删除且上传者仍是成员的项目）。"""
+    if not owner or not doc_id or "projects" not in _tables_in_conn(c):
+        return []
+    rows = c.execute(
+        "SELECT s.project_id, p.name FROM personal_doc_shares s "
+        "JOIN projects p ON p.id = s.project_id "
+        "WHERE s.doc_id=? AND s.owner=? AND COALESCE(p.deleted, 0)=0 "
+        "ORDER BY s.created_at ASC, s.project_id ASC",
+        (doc_id, owner),
+    ).fetchall()
+    return [{"project_id": r["project_id"], "name": r["name"]}
+            for r in rows if members.access_in_conn(c, owner, r["project_id"]) is not None]
+
+
+def _shared_projects_map_in_conn(c, owner, doc_ids):
+    """批量查询本人的多个文件的有效共享项目，仅包含至少有一个共享项目的 doc_id。"""
+    if not owner or not doc_ids or "projects" not in _tables_in_conn(c):
+        return {}
+    ph = ",".join("?" for _ in doc_ids)
+    rows = c.execute(
+        f"SELECT s.doc_id, s.project_id, p.name FROM personal_doc_shares s "
+        f"JOIN projects p ON p.id = s.project_id "
+        f"WHERE s.owner=? AND s.doc_id IN ({ph}) AND COALESCE(p.deleted, 0)=0 "
+        f"ORDER BY s.created_at ASC, s.project_id ASC",
+        (owner, *doc_ids),
+    ).fetchall()
+    access_cache = {}
+    out = {}
+    for r in rows:
+        pid = r["project_id"]
+        if pid not in access_cache:
+            access_cache[pid] = members.access_in_conn(c, owner, pid) is not None
+        if access_cache[pid]:
+            out.setdefault(r["doc_id"], []).append({"project_id": pid, "name": r["name"]})
+    return out
+
+
+def _shared_ready_rows_in_conn(c, project_id, viewer):
+    """项目里他人共享且仍可用的文件行（按最早共享时间升序；校验查看人与上传人当前均仍是该项目成员）。"""
+    if mode.is_local() or not project_id or not viewer:
+        return []
+    if "projects" not in _tables_in_conn(c):
+        return []
+    if members.access_in_conn(c, viewer, project_id) is None:
+        return []
+    rows = c.execute(
+        "SELECT d.*, s.created_at AS shared_at FROM personal_doc_shares s "
+        "JOIN personal_docs d ON d.doc_id = s.doc_id "
+        "WHERE s.project_id=? AND s.owner != ? AND d.owner = s.owner "
+        "AND d.deleted=0 AND d.status='ready' "
+        "ORDER BY s.created_at ASC, s.doc_id ASC",
+        (project_id, viewer),
+    ).fetchall()
+    return [r for r in rows if members.access_in_conn(c, r["owner"], project_id) is not None]
+
+
 def ready_docs(owner):
     """该所有者可用（已确认）的文件，供检索使用（每轮问答调用一次；表不存在时先建表）。"""
     if not owner:
@@ -166,14 +288,50 @@ def ready_docs(owner):
                          (owner,)).fetchall()
 
 
-def scope_for(invite_code, requested=None):
-    """本轮问答的检索范围（retrieval.personal.search.Scope）：只含该邀请码对应用户本人"可用"的文件。
-    requested：all / official / personal（界面上的范围开关）；为空时有可用文件 → all，否则 official。"""
+def scope_for_in_conn(c, invite_code, requested=None, project_id=None):
+    """在已持 store._lock 的连接里构造检索范围（my_rules._refresh 等已持锁路径共用）。
+    本地模式或不在项目里时仅含本人可用文件；在线项目窗口内合入他人共享到本项目的可用文件并按第 97 条 A 去重。"""
     from retrieval.personal.search import Scope
-    inv = auth.get_invite(invite_code) if invite_code else None
-    owner = (inv or {}).get("uid") or ""
-    docs = [(r["doc_id"], doc_dir(owner, r["doc_id"])) for r in ready_docs(owner)] if owner else []
-    return Scope(owner, docs, requested)
+    ensure_schema(c)
+    owner = _uid_of_in_conn(c, invite_code)
+    if not owner:
+        return Scope("", [], requested)
+    own_rows = c.execute(
+        "SELECT * FROM personal_docs WHERE owner=? AND deleted=0 AND status='ready' ORDER BY created_at",
+        (owner,),
+    ).fetchall()
+    docs = [(r["doc_id"], doc_dir(owner, r["doc_id"])) for r in own_rows]
+    if mode.is_local() or not project_id:
+        return Scope(owner, docs, requested)
+    shared_rows = _shared_ready_rows_in_conn(c, project_id, owner)
+    if not shared_rows:
+        return Scope(owner, docs, requested)
+    seen_codes = {k for k in (_norm_code_key(_code_of(r)) for r in own_rows) if k}
+    picked = []
+    for r in shared_rows:
+        k = _norm_code_key(_code_of(r))
+        if k and k in seen_codes:
+            continue
+        if k:
+            seen_codes.add(k)
+        picked.append(r)
+    if not picked:
+        return Scope(owner, docs, requested)
+    names = members._usernames_in_conn(c, [r["owner"] for r in picked])
+    uploader_names = {}
+    for r in picked:
+        docs.append((r["doc_id"], doc_dir(r["owner"], r["doc_id"]), r["owner"]))
+        uploader_names[r["doc_id"]] = names.get(r["owner"]) or "项目成员"
+    return Scope(owner, docs, requested, uploader_names=uploader_names)
+
+
+def scope_for(invite_code, requested=None, project_id=None):
+    """本轮问答的检索范围（retrieval.personal.search.Scope）：
+    不在项目里或本地模式只含本人"可用"文件；在线版项目窗口里合入共享到本项目的他人可用文件（按第 97 条 A 去重）。
+    project_id 只由服务端按会话 / 请求上下文传入，不进工具 Schema、不由前端随意传。
+    requested：all / official / personal（界面上的范围开关）；为空时有可用文件 → all，否则 official。"""
+    with store._lock, store._conn() as c:
+        return scope_for_in_conn(c, invite_code, requested=requested, project_id=project_id)
 
 
 def counted(owner):
@@ -350,11 +508,59 @@ def _fig_url(doc_id, path):
     return f"/api/library/docs/{doc_id}/figures/{path.split('/')[-1]}"
 
 
-def clause_view(doc_id, r):
-    figs = [x for x in (r.get("附图") or "无").split("；") if x and x != "无"]
+def clause_view(doc_id, r, include_figures=True):
+    figs = [x for x in (r.get("附图") or "无").split("；") if x and x != "无"] if include_figures else []
     return {"record_id": r["记录ID"], "type": r["资料类型"], "clause_id": r["条文号"] if r["条文号"] != "无" else None,
             "pages": r["PDF文件页码"], "text": r["原文文字"], "layout": r["表格或公式版面"],
             "figures": [_fig_url(doc_id, p) for p in figs]}
+
+
+def _readonly_payload(row, uploader):
+    """非上传者（项目共享成员）查看文件详情的只读返回：仅保留标题、编号、条文数等展示字段，
+    去掉 file_name、size、pages、stage、progress、created_at、finished_at、confirmed_at、error、
+    suspect_count、needs_code、info_guess、usage、review（识别校对与重新识别相关字段）。"""
+    rel = _j(row["relation_json"])
+    info = _j(row["meta_json"]) or {"name": "", "code": "", "implement_date": ""}
+    status = row["status"]
+    return {
+        "doc_id": row["doc_id"],
+        "readonly": True,
+        "uploader": uploader,
+        "status": status,
+        "status_label": STATUS_LABELS.get(status, status),
+        "info": info,
+        "title": _doc_title_of(row),
+        "code": (info.get("code") or "").strip(),
+        "relation": rel,
+        "notices": (rel or {}).get("messages", []),
+        "clause_count": row["clause_count"] or 0,
+        "actions": {"confirm": False, "edit": False, "retry": False, "view": True, "reocr": False},
+    }
+
+
+def _shared_doc_for_viewer(doc_id, viewer):
+    """判断 doc_id 是否经有效项目共享对 viewer（非上传者）只读可见；返回 (doc_row, uploader_dict) 或 (None, None)。"""
+    if mode.is_local() or not viewer or not doc_id:
+        return None, None
+    with store._lock, store._conn() as c:
+        ensure_schema(c)
+        if "projects" not in _tables_in_conn(c):
+            return None, None
+        rows = c.execute(
+            "SELECT d.*, s.project_id, s.owner AS share_owner FROM personal_doc_shares s "
+            "JOIN personal_docs d ON d.doc_id = s.doc_id "
+            "JOIN projects p ON p.id = s.project_id "
+            "WHERE s.doc_id=? AND d.owner = s.owner AND d.deleted=0 AND d.status='ready' "
+            "AND COALESCE(p.deleted, 0)=0 "
+            "ORDER BY s.created_at ASC, s.project_id ASC",
+            ((doc_id or "")[:32],),
+        ).fetchall()
+        for r in rows:
+            if (members.access_in_conn(c, viewer, r["project_id"]) is not None
+                    and members.access_in_conn(c, r["share_owner"], r["project_id"]) is not None):
+                names = members._usernames_in_conn(c, [r["owner"]])
+                return r, {"uid": r["owner"], "username": names.get(r["owner"], "")}
+    return None, None
 
 
 def payload(row, detail=True):
@@ -513,26 +719,182 @@ def _page_count(path):
 @router.get("/docs")
 def docs(request: Request):
     owner = _owner(request)
-    return {"docs": [payload(r, detail=False) for r in _docs(owner)], "used": counted(owner), "max_docs": max_docs()}
+    rows = _docs(owner)
+    items = [payload(r, detail=False) for r in rows]
+    if not mode.is_local() and owner and items:
+        with store._lock, store._conn() as c:
+            ensure_schema(c)
+            shared_map = _shared_projects_map_in_conn(c, owner, [p["doc_id"] for p in items])
+        for it in items:
+            sp = shared_map.get(it["doc_id"])
+            if sp:
+                it["shared_projects"] = sp
+    return {"docs": items, "used": counted(owner), "max_docs": max_docs()}
 
 
 def _not_found():
     return err(404, "doc_not_found", "没有这个文件，或文件不属于当前账号")
 
 
-@router.get("/docs/{doc_id}")
-def doc_detail(doc_id: str, request: Request):
-    row = _doc(doc_id, _owner(request))
+def _share_unavailable():
+    return err(404, "not_available", "本地单用户模式不支持规范库项目共享")
+
+
+@router.get("/shared")
+def shared_docs(request: Request):
+    """别人共享到当前用户所在项目的文件（不含自己上传的），按项目分组；本地模式 404 not_available。"""
+    if mode.is_local():
+        return _share_unavailable()
+    viewer = _owner(request)
+    if not viewer:
+        return {"projects": []}
+    with store._lock, store._conn() as c:
+        ensure_schema(c)
+        cands = _candidates_in_conn(c, viewer)
+        if not cands:
+            return {"projects": []}
+        raw_groups = []
+        uploader_uids = set()
+        for proj in cands:
+            pid = proj["project_id"]
+            rows = c.execute(
+                "SELECT d.doc_id, d.owner, d.meta_json, s.created_at AS shared_at FROM personal_doc_shares s "
+                "JOIN personal_docs d ON d.doc_id = s.doc_id "
+                "WHERE s.project_id=? AND s.owner != ? AND d.owner = s.owner "
+                "AND d.deleted=0 AND d.status='ready' "
+                "ORDER BY s.created_at DESC, d.doc_id ASC",
+                (pid, viewer),
+            ).fetchall()
+            valid = [r for r in rows if members.access_in_conn(c, r["owner"], pid) is not None]
+            if valid:
+                for r in valid:
+                    uploader_uids.add(r["owner"])
+                raw_groups.append((proj, valid))
+        names = members._usernames_in_conn(c, uploader_uids)
+    projects_out = []
+    for proj, valid in raw_groups:
+        doc_items = []
+        for r in valid:
+            info = _j(r["meta_json"]) or {}
+            doc_items.append({
+                "doc_id": r["doc_id"],
+                "title": (info.get("name") or "").strip() or (info.get("code") or "").strip() or "",
+                "code": (info.get("code") or "").strip(),
+                "uploader": {"uid": r["owner"], "username": names.get(r["owner"], "")},
+                "shared_at": r["shared_at"],
+            })
+        projects_out.append({"project_id": proj["project_id"], "name": proj["name"], "docs": doc_items})
+    return {"projects": projects_out}
+
+
+@router.get("/docs/{doc_id}/shares")
+def doc_shares_get(doc_id: str, request: Request):
+    """查询文件的共享项目与当前用户所在候选项目（仅上传者可用；本地模式 404 not_available）。"""
+    if mode.is_local():
+        return _share_unavailable()
+    owner = _owner(request)
+    row = _doc(doc_id, owner)
     if row is None:
         return _not_found()
-    return payload(row)
+    with store._lock, store._conn() as c:
+        ensure_schema(c)
+        return {"shares": _doc_shares_in_conn(c, doc_id, owner), "candidates": _candidates_in_conn(c, owner)}
+
+
+@router.put("/docs/{doc_id}/shares")
+async def doc_shares_put(doc_id: str, request: Request):
+    """整体替换文件的共享项目列表（仅上传者、仅 ready 状态；新增共享须 confirm=true；本地模式 404 not_available）。"""
+    if mode.is_local():
+        return _share_unavailable()
+    owner = _owner(request)
+    if _doc(doc_id, owner) is None:
+        return _not_found()
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        return err(422, "invalid_body", "请求体应为 JSON 对象")
+    if not isinstance(body, dict) or not isinstance(body.get("project_ids"), list):
+        return err(422, "invalid_body", "project_ids 应为项目编号列表")
+    target_ids = []
+    for raw in body["project_ids"]:
+        if not isinstance(raw, str) or not raw.strip():
+            return err(422, "invalid_body", "project_ids 应为非空字符串列表")
+        pid = raw.strip()
+        if pid not in target_ids:
+            target_ids.append(pid)
+    confirm = body.get("confirm") is True
+    now = time.time()
+    with store._lock, store._conn() as c:
+        ensure_schema(c)
+        row = c.execute("SELECT * FROM personal_docs WHERE doc_id=? AND owner=? AND deleted=0",
+                        ((doc_id or "")[:32], owner)).fetchone()
+        if row is None:
+            return _not_found()
+        if row["status"] != "ready":
+            return err(409, "doc_not_ready", "只有“可用”状态的文件才能共享到项目")
+        candidates = _candidates_in_conn(c, owner)
+        cand_ids = {x["project_id"] for x in candidates}
+        if any(pid not in cand_ids for pid in target_ids):
+            return err(400, "not_member", "只能共享到你所在的项目")
+        cur_shares = _doc_shares_in_conn(c, doc_id, owner)
+        current_ids = {x["project_id"] for x in cur_shares}
+        target_set = set(target_ids)
+        added = [pid for pid in target_ids if pid not in current_ids]
+        removed = [x["project_id"] for x in cur_shares if x["project_id"] not in target_set]
+        if added and not confirm:
+            return err(400, "confirm_required", "请先确认你有权让这些项目成员使用该文件")
+        # 保留已共享行的 created_at（供第 97 条 A "最早共享优先" 使用），只删移除/失效行、插新增行
+        if target_ids:
+            ph = ",".join("?" for _ in target_ids)
+            c.execute(f"DELETE FROM personal_doc_shares WHERE doc_id=? AND project_id NOT IN ({ph})", (doc_id, *target_ids))
+        else:
+            c.execute("DELETE FROM personal_doc_shares WHERE doc_id=?", (doc_id,))
+        for pid in added:
+            c.execute(
+                "INSERT OR IGNORE INTO personal_doc_shares(doc_id, project_id, owner, created_at) VALUES (?,?,?,?)",
+                (doc_id, pid, owner, now),
+            )
+        if added or removed:
+            uname = members._usernames_in_conn(c, [owner]).get(owner) or "项目成员"
+            title = _doc_title_of(row) or "未命名规范"
+            code = _code_of(row)
+            for pid in added:
+                events.record_in_conn(
+                    c, pid, owner, "library_share",
+                    f"{uname} 把《{title}》共享到本项目",
+                    {"doc_id": doc_id, "title": title, "code": code}, now=now,
+                )
+            for pid in removed:
+                events.record_in_conn(
+                    c, pid, owner, "library_unshare",
+                    f"{uname} 取消共享《{title}》",
+                    {"doc_id": doc_id, "title": title, "code": code}, now=now,
+                )
+        return {"shares": _doc_shares_in_conn(c, doc_id, owner), "candidates": candidates}
+
+
+@router.get("/docs/{doc_id}")
+def doc_detail(doc_id: str, request: Request):
+    viewer = _owner(request)
+    row = _doc(doc_id, viewer)
+    if row is not None:
+        return payload(row)
+    shared_row, uploader = _shared_doc_for_viewer(doc_id, viewer)
+    if shared_row is not None:
+        return _readonly_payload(shared_row, uploader)
+    return _not_found()
 
 
 @router.get("/docs/{doc_id}/clauses")
 def doc_clauses(doc_id: str, request: Request, offset: int = 0, limit: int = 50, clause_id: str | None = None):
-    row = _doc(doc_id, _owner(request))
+    viewer = _owner(request)
+    row = _doc(doc_id, viewer)
+    include_figures = True
     if row is None:
-        return _not_found()
+        row, _uploader = _shared_doc_for_viewer(doc_id, viewer)
+        if row is None:
+            return _not_found()
+        include_figures = False
     if row["status"] not in ("pending_confirm", "ready"):
         return err(409, "not_processed", "文件还没有处理完成")
     recs = list(pipeline.records(doc_dir(row["owner"], doc_id)).values())
@@ -540,10 +902,10 @@ def doc_clauses(doc_id: str, request: Request, offset: int = 0, limit: int = 50,
         hit = [r for r in recs if r["条文号"] == clause_id.strip()]
         if not hit:
             return err(404, "clause_not_found", f"该文件中没有条文 {clause_id}")
-        return {"items": [clause_view(doc_id, r) for r in hit], "total": len(hit)}
+        return {"items": [clause_view(doc_id, r, include_figures=include_figures) for r in hit], "total": len(hit)}
     limit = max(1, min(limit, 200))
     offset = max(0, offset)
-    return {"items": [clause_view(doc_id, r) for r in recs[offset:offset + limit]], "total": len(recs),
+    return {"items": [clause_view(doc_id, r, include_figures=include_figures) for r in recs[offset:offset + limit]], "total": len(recs),
             "offset": offset, "limit": limit}
 
 
@@ -591,7 +953,11 @@ async def doc_edit(doc_id: str, request: Request):
     work = doc_dir(owner, doc_id)
     if rel["kind"] == "duplicate":
         await run_in_threadpool(index.drop, work)
-        _update(doc_id, status="in_official", **upd)
+        with store._lock, store._conn() as c:
+            ensure_schema(c)
+            c.execute("UPDATE personal_docs SET status='in_official', meta_json=?, relation_json=? WHERE doc_id=?",
+                      (upd["meta_json"], upd["relation_json"], doc_id))
+            c.execute("DELETE FROM personal_doc_shares WHERE doc_id=?", (doc_id,))
     elif row["status"] == "in_official" or not (work / "records.json").exists():
         # 原先判为重复（只处理了前几页）：按修改后的信息完整处理，已识别的页不重复调用模型
         _update(doc_id, status="queued", stage="排队中", job="process", attempts=0, **upd)
@@ -625,7 +991,11 @@ def doc_delete(doc_id: str, request: Request):
     row = _doc(doc_id, owner)
     if row is None:
         return _not_found()
-    _update(doc_id, deleted=1, deleted_at=time.time())
+    now = time.time()
+    with store._lock, store._conn() as c:
+        ensure_schema(c)
+        c.execute("UPDATE personal_docs SET deleted=1, deleted_at=? WHERE doc_id=?", (now, doc_id))
+        c.execute("DELETE FROM personal_doc_shares WHERE doc_id=?", (doc_id,))
     shutil.rmtree(doc_dir(owner, doc_id), ignore_errors=True)
     from retrieval.personal import search as psearch
     psearch.forget(doc_id)
@@ -635,8 +1005,8 @@ def doc_delete(doc_id: str, request: Request):
 SOURCE_DELETED = "来源文件已删除"
 
 
-def mark_deleted_sources(result, invite_code):
-    """历史回答恢复显示时：引用的个人库文件已删除（或不再属于该用户）→ 引用卡片标注"来源文件已删除"，
+def mark_deleted_sources(result, invite_code, project_id=None):
+    """历史回答恢复显示时：引用的个人库文件已删除（或不再属于该用户且未共享到当前项目）→ 引用卡片标注"来源文件已删除"，
     不再提供原文与截图；回答正文文字保留。没有个人库引用的结果原样返回。"""
     if not isinstance(result, dict):
         return result
@@ -645,8 +1015,12 @@ def mark_deleted_sources(result, invite_code):
     personal = [x for x in items if isinstance(x, dict) and x.get("tier") == "personal"]
     if not personal:
         return result
-    inv = auth.get_invite(invite_code) if invite_code else None
-    alive = {r["doc_id"] for r in _docs((inv or {}).get("uid") or "")}
+    viewer = _uid_of(invite_code)
+    alive = {r["doc_id"] for r in _docs(viewer)}
+    if project_id and viewer and not mode.is_local():
+        with store._lock, store._conn() as c:
+            ensure_schema(c)
+            alive.update(r["doc_id"] for r in _shared_ready_rows_in_conn(c, project_id, viewer))
     for x in personal:
         if x.get("doc_id") in alive:
             x["source_deleted"] = False
@@ -659,20 +1033,31 @@ def mark_deleted_sources(result, invite_code):
 # 管理后台查看引用了个人库的对话轮（10/28 产品决定：只遮住个人库部分）：官方库要点与引用照常显示；
 # 个人库要点、引文与条文内容替换为下面这句。规则见 redact_answer / redact_for_admin。
 ADMIN_HIDDEN = "来自用户上传文件，后台不显示"
+ADMIN_SHARED_NOTE = "依据为用户上传的文件，未经校对，请核对原文"
 _TAG_RE = re.compile(r"\[(c\d+)\]")
 
 
 def _personal_marks(citations):
-    """个人库引用的编号，以及个人库规范的名称与编号（出现在正文任何位置都要遮住）。"""
+    """个人库引用的编号，以及个人库规范的名称、编号与共享上传人标记（出现在正文任何位置都要遮住）。"""
     cids, words = set(), {"你上传的"}
+    has_personal = False
     for c in citations or []:
         if isinstance(c, dict) and c.get("tier") == "personal":
+            has_personal = True
             if c.get("citation_id"):
                 cids.add(c["citation_id"])
             for k in ("standard_name", "standard_code"):
                 v = (c.get(k) or "").strip()
                 if len(v) >= 2:
                     words.add(v)
+            for lbl in c.get("tier_labels") or []:
+                if isinstance(lbl, str) and "上传的文件" in lbl:
+                    prefix = lbl.split("上传的文件", 1)[0] + "上传的"
+                    if len(prefix) >= 4:
+                        words.add(prefix)
+    if has_personal:
+        words.add("上传的文件，未经校对")
+        words.add("上传的文件 · 未经校对")
     return cids, words
 
 
@@ -718,9 +1103,14 @@ def redact_for_admin(result):
         out["answer"] = redact_answer(out["answer"], sources)
     st = out.get("structured")
     if isinstance(st, dict):
+        from retrieval.qa.summary import PERSONAL_NOTE, is_personal_note
         for p in st.get("points") or []:
             if set(p.get("cites") or []) & cids or _touches(p.get("text"), cids, words):
                 p["text"] = ADMIN_HIDDEN
+            pn = p.get("personal_note") or ""
+            if pn and pn != PERSONAL_NOTE and is_personal_note(pn):
+                # 共享文件的加注含上传人用户名：后台不暴露共享关系与用户名
+                p["personal_note"] = ADMIN_SHARED_NOTE
         for k in ("plain",):
             if isinstance(st.get(k), str) and st[k]:
                 st[k] = redact_answer(st[k], sources)

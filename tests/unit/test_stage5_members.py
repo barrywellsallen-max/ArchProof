@@ -612,6 +612,8 @@ class TestSingleMemberByteIdentical(Stage5Base):
         for door in got['layout']['body']['doors']:
             door.pop('side_pts', None)
             self.assertIsInstance(door.pop('check_rule_eligible'), bool)
+        # 12/05 ：feedback_counts 新增 noted；旧字段继续与原 golden 比较，不重新生成 golden。
+        self.assertEqual(got['annotations']['body']['feedback_counts'].pop('noted'), 0)
         self.assertEqual(sorted(got), sorted(golden))
         for k in golden:
             self.assertEqual(got[k], golden[k], k)

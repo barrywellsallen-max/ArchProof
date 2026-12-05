@@ -10,7 +10,7 @@ const SHOT_DIR = process.env.MY_RULES_SCREEN_DIR || ''
 async function maybeShot(page: Page, name: string) {
   if (!SHOT_DIR) return
   fs.mkdirSync(SHOT_DIR, { recursive: true })
-  await page.screenshot({ path: path.join(SHOT_DIR, `${name}.png`) })
+  await page.screenshot({ path: path.join(SHOT_DIR, `${name}.png`), animations: 'disabled' })
 }
 
 const post = (request: APIRequestContext, p: string, data: unknown) => request.post(`${MOCK}${p}`, { data })
@@ -103,6 +103,15 @@ test('左栏入口在在线与本地模式均显示并进入我的规则页', as
   await rulesBtn.click()
   await expect(page.getByTestId('my-rules-page')).toBeVisible()
   await expect(page.getByTestId('mr-count')).toHaveText('4 条')
+  await expect(page.locator('.sb-brand')).toHaveCSS('font-size', '22px')
+  await expect(page.locator('.sb-brand .brand-en')).toHaveCSS('font-size', '18.7px')
+  await expect(page.getByTestId('collapse-sidebar')).toBeVisible()
+  const brand = (await page.locator('.sb-brand').boundingBox())!
+  const collapse = (await page.getByTestId('collapse-sidebar').boundingBox())!
+  expect(brand.x + brand.width).toBeLessThanOrEqual(collapse.x)
+  if (SHOT_DIR) await page.locator('.sb-head').screenshot({ path: path.join(SHOT_DIR, '左栏顶部.png') })
+  await page.goto('/#/account')
+  await expect(page.locator('.acc-brand')).toHaveCSS('font-size', '22px')
 
   // 本地模式同样显示
   await mockConfig(request, { local: true })
@@ -120,6 +129,26 @@ test('我的规则页：列表与详情、全局开关、选图纸试跑与在�
 
   // 列表与详情
   await expect(page.getByTestId('mr-list-item')).toHaveCount(4)
+  const rows = page.getByTestId('mr-list-item')
+  const first = rows.first()
+  await expect(first.getByTestId('mr-item-status')).toHaveText('待验收')
+  await expect(first.locator('.lib-doc-meta')).toContainText('楼梯梯段 · 踏步宽 ≥ 300 mm')
+  await expect(first.locator('.lib-doc-meta')).toHaveCSS('font-size', '14px')
+  await expect(rows.nth(1).getByTestId('mr-item-source')).toHaveText('DB00/T 0000 第 5.1.3 条')
+  const firstRow = (await first.boundingBox())!
+  const secondRow = (await rows.nth(1).boundingBox())!
+  expect(firstRow.x).toBe(secondRow.x)
+  expect(firstRow.y + firstRow.height).toBeLessThanOrEqual(secondRow.y)
+  await expect(page.getByRole('button', { name: '＋ 新建规则', exact: true })).toHaveCount(1)
+  await maybeShot(page, '规则列表')
+  const firstLink = first.getByRole('link', { name: '楼梯踏步宽度' })
+  await firstLink.click()
+  await expect(page).toHaveURL(/#\/rules\/r-tread$/)
+  await expect(page.getByTestId('mr-list')).toHaveCount(0)
+  await page.goBack()
+  await expect(page).toHaveURL(/#\/rules$/)
+  await expect(rows).toHaveCount(4)
+  await firstLink.click()
   await expect(page.getByTestId('mr-detail-name')).toHaveText('楼梯踏步宽度')
   await expect(page.getByTestId('mr-detail-status')).toHaveText('待验收')
   await expect(page.getByTestId('mr-detail-req')).toContainText('300 mm')
@@ -157,6 +186,7 @@ test('我的规则页：列表与详情、全局开关、选图纸试跑与在�
 
   // 返回我的规则页点"确认有效"（同修订已试跑过）
   await page.getByTestId('open-rules').click()
+  await page.getByTestId('mr-list-item').first().getByRole('link', { name: '楼梯踏步宽度' }).click()
   await expect(page.getByTestId('mr-detail-name')).toHaveText('楼梯踏步宽度')
   await page.getByTestId('mr-confirm-btn').click()
   await expect(page.getByTestId('mr-detail-status')).toHaveText('已验收')
@@ -173,12 +203,30 @@ test('我的规则页：列表与详情、全局开关、选图纸试跑与在�
   await expect(page.getByTestId('mr-delete-confirm')).toBeVisible()
   await page.getByTestId('mr-delete-yes').click()
   await expect(page.getByTestId('mr-list-item')).toHaveCount(3)
+  await page.setViewportSize({ width: 320, height: 760 })
+  await expect(page.getByTestId('open-drawer')).toBeVisible()
+  const mobileMeta = page.getByTestId('mr-list-item').first().locator('.lib-doc-meta')
+  await expect(mobileMeta).toHaveCSS('font-size', '14px')
+  expect(await mobileMeta.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+})
+
+test('空状态只从右上角一个新建规则按钮进入表单', async ({ page }) => {
+  await login(page)
+  await page.getByTestId('open-rules').click()
+  await expect(page.getByTestId('my-rules-page')).toBeVisible()
+  await expect(page.getByTestId('mr-empty')).toHaveText('还没有规则。点右上角「＋ 新建规则」，或在图纸窗口的评论里直接告诉助手。')
+  await expect(page.getByRole('button', { name: /新建规则/ })).toHaveCount(1)
+  await expect(page.getByTestId('mr-new-btn')).toBeVisible()
+  await page.getByTestId('mr-new-btn').click()
+  await expect(page).toHaveURL(/#\/rules\/new$/)
+  await expect(page.getByTestId('mr-form')).toBeVisible()
 })
 
 test('新建规则：校验通过收录为待验收，校验不通过显示原因且不能收录', async ({ page }) => {
   await login(page)
   await page.getByTestId('open-rules').click()
   await page.getByTestId('mr-new-btn').click()
+  await expect(page).toHaveURL(/#\/rules\/new$/)
   await expect(page.getByTestId('mr-form')).toBeVisible()
   await expect(page.getByTestId('mr-save-btn')).toBeDisabled()
 
@@ -210,6 +258,15 @@ test('新建规则：校验通过收录为待验收，校验不通过显示原�
   await expect(page.getByTestId('mr-detail-name')).toHaveText('公共楼梯踏步高度')
   await expect(page.getByTestId('mr-detail-status')).toHaveText('待验收')
   await expect(page.getByTestId('mr-detail-req')).toContainText('≤ 0.175 m')
+  await page.getByTestId('mr-edit-btn').click()
+  await expect(page.getByRole('heading', { name: '编辑规则' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '取消', exact: true })).toHaveCount(1)
+  await expect(page.getByTestId('mr-f-std')).toHaveValue('GB 55038')
+  await page.getByTestId('mr-f-name').fill('编辑后的公共楼梯踏步高度')
+  await page.getByTestId('mr-validate-btn').click()
+  await expect(page.getByTestId('mr-val-ok')).toBeVisible()
+  await page.getByTestId('mr-save-btn').click()
+  await expect(page.getByTestId('mr-detail-name')).toHaveText('编辑后的公共楼梯踏步高度')
 })
 
 test('关联条文适用条件提示在校验和重新打开的详情显示，仍可收录', async ({ page }) => {
@@ -249,9 +306,124 @@ test('试跑图纸过期 409 analysis_expired 时显示固定提示', async ({ p
   await post(request, '/__mock/my-rules', { rules: [SAMPLE_RULES[0]], expiredTasks: [tid] })
   await login(page)
   await page.getByTestId('open-rules').click()
+  await page.getByTestId('mr-list-item').first().getByRole('link', { name: '楼梯踏步宽度' }).click()
   await page.getByTestId('mr-trial-select').selectOption(tid)
   await page.getByTestId('mr-trial-btn').click()
   await expect(page.getByTestId('mr-trial-err')).toHaveText('读图数据已过期，请重新上传后试跑')
+})
+
+test('空规则列表只保留右上角新建入口，窄屏抽屉品牌与关闭按钮不重叠', async ({ page }) => {
+  await login(page)
+  await page.getByTestId('open-rules').click()
+  await expect(page.getByTestId('mr-count')).toHaveText('0 条')
+  await expect(page.getByTestId('mr-empty')).toHaveText('还没有规则。点右上角「＋ 新建规则」，或在图纸窗口的评论里直接告诉助手。')
+  await expect(page.getByRole('button', { name: '＋ 新建规则', exact: true })).toHaveCount(1)
+  await maybeShot(page, '规则空状态')
+  await page.setViewportSize({ width: 320, height: 760 })
+  const drawerToggle = page.getByTestId('open-drawer')
+  await expect(drawerToggle).toBeVisible()
+  const titleBox = (await page.getByRole('heading', { name: '我的规则' }).boundingBox())!
+  const newButtonBox = (await page.getByTestId('mr-new-btn').boundingBox())!
+  expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(newButtonBox.x)
+  expect(newButtonBox.x + newButtonBox.width).toBeLessThanOrEqual(320)
+  await drawerToggle.click()
+  await expect(page.locator('.sb-drawer')).toHaveCSS('transform', 'none')
+  const brand = page.locator('.sb-brand')
+  await expect(brand).toHaveCSS('font-size', '22px')
+  await expect(brand).toHaveCSS('white-space', 'nowrap')
+  const brandBox = (await brand.boundingBox())!
+  const buttonBox = (await page.getByTestId('drawer-close').boundingBox())!
+  expect(brandBox.x).toBeGreaterThanOrEqual(0)
+  expect(brandBox.x + brandBox.width).toBeLessThanOrEqual(buttonBox.x)
+  expect(buttonBox.x + buttonBox.width).toBeLessThanOrEqual(320)
+  await maybeShot(page, '窄屏抽屉')
+  await page.getByTestId('drawer-close').click()
+  await expect(brand).toHaveCount(0)
+})
+
+test('自动查找条文支持直接填入、保留手填内容、候选列表与无结果提示', async ({ page }) => {
+  const sample = { standard_code: 'GB 55038', clause_id: '4.2.2', tier: 'official', snippet: '模拟候选条文原文。\n  1\t楼梯要求。' }
+  const display = '模拟候选条文原文。 1 楼梯要求。'
+  let results = [sample]
+  let validations = 0
+  page.on('request', request => { if (request.url().endsWith('/api/my-rules/validate')) validations++ })
+  let release!: () => void
+  const responseReady = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/my-rules/find-clause', async route => {
+    expect(route.request().method()).toBe('POST')
+    expect(route.request().postDataJSON()).toMatchObject({ object: 'stair', metric: 'tread_mm', library: 'official' })
+    await responseReady
+    await route.fulfill({ json: { candidates: results } })
+  })
+  await login(page)
+  await page.getByTestId('open-rules').click()
+  await page.getByTestId('mr-new-btn').click()
+  await page.getByTestId('mr-f-metric').selectOption('tread_mm')
+  await page.getByTestId('mr-f-op').selectOption('≥')
+  await page.getByTestId('mr-f-value').fill('260')
+  const find = page.getByRole('button', { name: '自动查找条文' })
+  await expect(find).toHaveCSS('width', '40px')
+  await expect(find).toHaveCSS('height', '40px')
+  await maybeShot(page, '新建规则')
+  try {
+    await find.click()
+    await expect(find).toBeDisabled()
+  } finally {
+    release()
+  }
+  const code = page.getByTestId('mr-f-std')
+  const clause = page.getByTestId('mr-f-clause')
+  await expect(code).toHaveValue(sample.standard_code)
+  await expect(clause).toHaveValue(sample.clause_id)
+  const found = page.getByText('已自动找到：', { exact: false })
+  await expect(found).toBeVisible()
+  expect(await found.textContent()).toBe(`已自动找到：GB 55038 第 4.2.2 条「${display}」`)
+  await expect(page.getByTestId('mr-save-btn')).toBeDisabled()
+  await maybeShot(page, '自动查找_单条')
+
+  await code.fill('手填编号')
+  await find.click()
+  const choices = page.getByTestId('mr-find-results')
+  await expect(choices).toBeVisible()
+  expect(await choices.getByRole('button', { name: /GB 55038/ }).textContent()).toBe(`GB 55038 第 4.2.2 条「${display}」`)
+  await expect(code).toHaveValue('手填编号')
+  await choices.getByRole('button', { name: '都不是' }).click()
+  await expect(choices).toHaveCount(0)
+  await expect(code).toHaveValue('手填编号')
+
+  results = [sample, { ...sample, standard_code: 'GB 50096', clause_id: '6.3.2' }]
+  await find.click()
+  await expect(choices.getByRole('button')).toHaveCount(3)
+  await maybeShot(page, '自动查找_多条')
+  await choices.getByRole('button', { name: /GB 50096 第 6.3.2 条/ }).click()
+  await expect(code).toHaveValue('GB 50096')
+  await expect(clause).toHaveValue('6.3.2')
+  await expect(choices).toHaveCount(0)
+
+  results = []
+  await find.click()
+  await expect(page.getByText('没找到合适条文，可改用「自定义要求」')).toBeVisible()
+  await maybeShot(page, '自动查找_无结果')
+  await page.getByTestId('mr-f-src-custom').check()
+  await expect(find).toHaveCount(0)
+  expect(validations).toBe(0)
+})
+
+test('对象、指标与名称都为空时不发条文查找请求', async ({ page }) => {
+  await page.route('**/api/my-rules/catalog', route => route.fulfill({ json: { objects: {}, categories: [] } }))
+  let calls = 0
+  await page.route('**/api/my-rules/find-clause', route => {
+    calls++
+    return route.fulfill({ json: { candidates: [] } })
+  })
+  await login(page)
+  await page.getByTestId('open-rules').click()
+  await expect(page.getByTestId('mr-count')).toHaveText('0 条')
+  await page.getByTestId('mr-new-btn').click()
+  await page.getByTestId('mr-f-name').fill('')
+  await page.getByTestId('mr-find-clause').click()
+  await expect(page.getByText('请先填写名称、对象或指标')).toBeVisible()
+  expect(calls).toBe(0)
 })
 
 test('项目编辑弹窗：所有者可见我的规则标签、同对象同指标分组与更严提示、勾选保存；成员看不到', async ({ page, request }) => {

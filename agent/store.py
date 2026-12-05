@@ -123,6 +123,15 @@ CREATE TABLE IF NOT EXISTS project_events (
   created_at REAL
 );
 CREATE INDEX IF NOT EXISTS idx_project_events_project ON project_events(project_id, id);
+CREATE TABLE IF NOT EXISTS personal_doc_shares (
+  doc_id TEXT NOT NULL,
+  project_id TEXT NOT NULL,
+  owner TEXT NOT NULL,
+  created_at REAL NOT NULL,
+  PRIMARY KEY (doc_id, project_id)
+);
+CREATE INDEX IF NOT EXISTS idx_personal_doc_shares_project ON personal_doc_shares(project_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_personal_doc_shares_owner ON personal_doc_shares(owner, project_id);
 CREATE TABLE IF NOT EXISTS reg_notices (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   source_url TEXT NOT NULL UNIQUE,

@@ -2,11 +2,13 @@
 // 项目表（项目 / 记忆条数 / 最近写入 / 查看与编辑 / 导出）+ 导入记忆文件（预览 → 选条目与项目 → 导入）+ 未放入项目的窗口记忆入口。
 // 全部走任务 ③ 的接口（docs/检索模块设计.md 第 7.10 节）；格式不对、超限等一律显示后端的 detail。
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, confirmMemoryImport, downloadAllMemories, downloadProjectMemories, getProject, listMemories, previewMemoryImport } from '../api'
+import { ApiError, getProject, listMemories } from '../api'
 import { fmtMDHM } from '../format'
-import type { MemoryImportPreview, MemoryScope, ProjectDetail, SidebarProject, SidebarWindow } from '../types'
-import { IconCheck, IconFile } from './Icons'
+import { getPanelCache, getPanelToken, panelKeys, putPanelCache, setPanelCache } from '../panelCache'
+import type { MemoryItem, MemoryScope, ProjectDetail, SidebarProject, SidebarWindow } from '../types'
+import { useMemoryTransfer } from './useMemoryTransfer'
 import { MemoryDialog } from './MemoryDialog'
+import { RefreshButton } from './RefreshButton'
 
 export function MemoryManagement({ projects, windows, onUnauthorized }: {
   projects: SidebarProject[]
@@ -14,29 +16,65 @@ export function MemoryManagement({ projects, windows, onUnauthorized }: {
   windows: SidebarWindow[]
   onUnauthorized: () => void
 }) {
-  const [details, setDetails] = useState<Record<string, ProjectDetail>>({})
-  const [winMem, setWinMem] = useState<{ id: string; title: string; n: number }[] | null>(null)
+  const readCachedDetails = useCallback((list: SidebarProject[]) => {
+    const map: Record<string, ProjectDetail> = {}
+    for (const p of list) {
+      const d = getPanelCache<ProjectDetail>(panelKeys.project(p.id))
+      if (d) map[p.id] = d
+    }
+    return map
+  }, [])
+  const readCachedWinMem = useCallback((list: SidebarWindow[]) => {
+    const qa = list.filter(w => w.kind !== 'drawing')
+    if (qa.length === 0) return []
+    const out: { id: string; title: string; n: number }[] = []
+    for (const w of qa) {
+      const m = getPanelCache<MemoryItem[]>(panelKeys.memories({ kind: 'window', id: w.id, title: w.title }))
+      if (!m) return null
+      if (m.length > 0) out.push({ id: w.id, title: w.title, n: m.length })
+    }
+    return out
+  }, [])
+
+  const [details, setDetails] = useState<Record<string, ProjectDetail>>(() => readCachedDetails(projects))
+  const [winMem, setWinMem] = useState<{ id: string; title: string; n: number }[] | null>(() => readCachedWinMem(windows))
   const [winOpen, setWinOpen] = useState(false)
   const [rev, setRev] = useState(0)
   const [scope, setScope] = useState<MemoryScope | null>(null)
-  const [preview, setPreview] = useState<MemoryImportPreview | null>(null)
-  const [picked, setPicked] = useState<Set<number>>(new Set())
-  const [target, setTarget] = useState('')
-  const [msg, setMsg] = useState('')
-  const [err, setErr] = useState('')
-  const [busy, setBusy] = useState(false)
-  const pick = useRef<HTMLInputElement>(null)
-
-  const unauth = useCallback((e: unknown) => {
-    if (e instanceof ApiError && e.status === 401) { onUnauthorized(); return true }
-    return false
-  }, [onUnauthorized])
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshErr, setRefreshErr] = useState('')
+  const aliveRef = useRef(true)
+  useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false } }, [])
+  const { importControl, transferFeedback, busy, doExport, doExportAll } = useMemoryTransfer({
+    projects, onUnauthorized, onImported: () => setRev(x => x + 1),
+  })
 
   const key = projects.map(p => `${p.id}:${p.updated_at}`).join('|')
   useEffect(() => {
     let alive = true
-    Promise.all(projects.map(p => getProject(p.id).catch(e => { unauth(e); return null })))
-      .then(list => { if (alive) setDetails(Object.fromEntries(list.filter((d): d is ProjectDetail => !!d).map(d => [d.id, d]))) })
+    const cached = readCachedDetails(projects)
+    if (Object.keys(cached).length > 0) setDetails(prev => ({ ...prev, ...cached }))
+    Promise.all(projects.map(p => {
+      const pk = panelKeys.project(p.id)
+      const tok = getPanelToken(pk)
+      return getProject(p.id).then(d => {
+        const ch = putPanelCache(pk, d, tok)
+        return { d, ch }
+      }).catch(e => { if (e instanceof ApiError && e.status === 401) onUnauthorized(); return null })
+    }))
+      .then(list => {
+        if (!alive) return
+        const fresh = list.filter((x): x is { d: ProjectDetail; ch: boolean | null } => !!x && x.ch !== null)
+        if (!fresh.length) return
+        setDetails(prev => {
+          let changed = false
+          const next = { ...prev }
+          for (const { d, ch } of fresh) {
+            if (ch || !prev[d.id]) { next[d.id] = d; changed = true }
+          }
+          return changed ? next : prev
+        })
+      })
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, rev])
@@ -44,14 +82,57 @@ export function MemoryManagement({ projects, windows, onUnauthorized }: {
   const wkey = windows.filter(w => w.kind !== 'drawing').map(w => `${w.id}:${w.updated_at}`).join('|')
   useEffect(() => {
     let alive = true
+    const cachedWin = readCachedWinMem(windows)
+    if (cachedWin !== null) setWinMem(cachedWin)
     const qa = windows.filter(w => w.kind !== 'drawing')
-    Promise.all(qa.map(w => listMemories({ kind: 'window', id: w.id, title: w.title }).then(d => ({ id: w.id, title: w.title, n: d.memories.length })).catch(() => null)))
-      .then(list => { if (alive) setWinMem(list.filter((x): x is { id: string; title: string; n: number } => !!x && x.n > 0)) })
+    Promise.all(qa.map(w => {
+      const s: MemoryScope = { kind: 'window', id: w.id, title: w.title }
+      const mk = panelKeys.memories(s)
+      const tok = getPanelToken(mk)
+      return listMemories(s).then(d => {
+        putPanelCache(mk, d.memories, tok)
+        return { id: w.id, title: w.title, n: d.memories.length }
+      }).catch(() => null)
+    }))
+      .then(list => {
+        if (!alive) return
+        const next = list.filter((x): x is { id: string; title: string; n: number } => !!x && x.n > 0)
+        setWinMem(prev => (prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
+      })
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wkey, rev])
 
-  useEffect(() => { if (!target && projects.length) setTarget(projects[0].id) }, [projects, target])
+  const doRefresh = async () => {
+    if (refreshing) return
+    setRefreshing(true); setRefreshErr('')
+    try {
+      const qa = windows.filter(w => w.kind !== 'drawing')
+      const [projList, winList] = await Promise.all([
+        Promise.all(projects.map(p => getProject(p.id))),
+        Promise.all(qa.map(w => listMemories({ kind: 'window', id: w.id, title: w.title }).then(d => ({ w, memories: d.memories })))),
+      ])
+      if (!aliveRef.current) return
+      const nextDetails: Record<string, ProjectDetail> = {}
+      for (const d of projList) {
+        setPanelCache(panelKeys.project(d.id), d)
+        nextDetails[d.id] = d
+      }
+      setDetails(nextDetails)
+      const nextWin: { id: string; title: string; n: number }[] = []
+      for (const { w, memories } of winList) {
+        setPanelCache(panelKeys.memories({ kind: 'window', id: w.id, title: w.title }), memories)
+        if (memories.length > 0) nextWin.push({ id: w.id, title: w.title, n: memories.length })
+      }
+      setWinMem(nextWin)
+    } catch (e) {
+      if (!aliveRef.current) return
+      if (e instanceof ApiError && e.status === 401) { onUnauthorized(); return }
+      setRefreshErr(e instanceof Error ? e.message : '刷新失败，请重试')
+    } finally {
+      if (aliveRef.current) setRefreshing(false)
+    }
+  }
 
   const total = (d?: ProjectDetail) => d?.memories_total ?? d?.memories?.length ?? 0
   const lastWrite = (d?: ProjectDetail) => {
@@ -59,94 +140,28 @@ export function MemoryManagement({ projects, windows, onUnauthorized }: {
     return t ? fmtMDHM(t) : '—'
   }
 
-  const doExport = async (p: SidebarProject) => {
-    setMsg(''); setErr('')
-    try { const name = await downloadProjectMemories(p.id, `${p.name}_项目记忆.md`); setMsg(`已导出「${name}」`) }
-    catch (e) { if (!unauth(e)) setErr(e instanceof Error ? e.message : '没有导出成功，请重试') }
-  }
-
-  const doExportAll = async () => {
-    setMsg(''); setErr('')
-    try { const name = await downloadAllMemories('全部项目记忆.zip'); setMsg(`已导出「${name}」`) }
-    catch (e) { if (!unauth(e)) setErr(e instanceof Error ? e.message : '没有导出成功，请重试') }
-  }
-
-  const choose = async (f: File | null | undefined) => {
-    if (!f) return
-    setMsg(''); setErr(''); setBusy(true)
-    try {
-      const p = await previewMemoryImport(f)
-      setPreview(p); setPicked(new Set(p.items.map(i => i.idx)))
-    } catch (e) { if (!unauth(e)) { setPreview(null); setErr(e instanceof Error ? e.message : '没有读取到这个文件，请重试') } }
-    finally { setBusy(false) }
-  }
-
-  const doImport = async () => {
-    if (!preview || !target) return
-    setBusy(true); setErr(''); setMsg('')
-    try {
-      const r = await confirmMemoryImport(preview.token, target, preview.items.filter(i => picked.has(i.idx)).map(i => i.idx))
-      const name = projects.find(p => p.id === target)?.name ?? ''
-      const skipped = r.skipped.length ? `；跳过 ${r.skipped.length} 条（${Array.from(new Set(r.skipped.map(s => s.reason))).join('、')}）` : ''
-      setMsg(`已导入 ${r.imported} 条记忆到「${name}」${skipped}`)
-      setPreview(null); setRev(x => x + 1)
-    } catch (e) { if (!unauth(e)) setErr(e instanceof Error ? e.message : '没有导入成功，请重试') }
-    finally { setBusy(false) }
-  }
-
   const winTotal = (winMem ?? []).reduce((n, w) => n + w.n, 0)
-  const nPicked = preview ? preview.items.filter(i => picked.has(i.idx)).length : 0
   const detailsLoaded = projects.length === 0 || projects.every(p => !!details[p.id])
   const hasAnyProjectMemory = projects.some(p => total(details[p.id]) > 0)
 
   return (
     <section className="acc-sec" data-testid="acc-memory">
       <div className="acc-sec-head">
-        <h2>记忆管理</h2>
+        <div className="panel-head-row">
+          <h2>记忆管理</h2>
+          <RefreshButton testId="mm-refresh" spinning={refreshing} onClick={() => void doRefresh()} />
+        </div>
         <span style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="btn btn-primary" data-testid="mm-import" disabled={busy || projects.length === 0} title={projects.length === 0 ? '先新建一个项目，再导入记忆' : undefined}
-            onClick={() => pick.current?.click()}>导入记忆文件</button>
+          {importControl}
           <button type="button" className="btn btn-secondary" data-testid="memory-export-all"
             disabled={busy || projects.length === 0 || (detailsLoaded && !hasAnyProjectMemory)}
             title={projects.length === 0 || (detailsLoaded && !hasAnyProjectMemory) ? '还没有可导出的项目记忆' : undefined}
             onClick={() => { void doExportAll() }}>导出全部项目记忆</button>
-          <input ref={pick} type="file" accept=".md,text/markdown" hidden data-testid="mm-file-input" onChange={e => { void choose(e.target.files?.[0]); e.target.value = '' }} />
         </span>
       </div>
 
-      {preview && (
-        <div className="mm-import" data-testid="mm-preview">
-          <div className="mm-import-head">
-            <IconFile size={18} />
-            <strong data-testid="mm-preview-file">{preview.file_name}</strong>
-            <span className="small muted num" data-testid="mm-preview-meta">{preview.items.length} 条记忆{preview.exported_by ? ` · 导出人 ${preview.exported_by}` : ''}{preview.exported_at ? ` · ${preview.exported_at}` : ''}</span>
-          </div>
-          <ul className="mm-items" data-testid="mm-preview-items">
-            {preview.items.map(i => (
-              <li key={i.idx}>
-                <label className="mm-item">
-                  <input type="checkbox" checked={picked.has(i.idx)} data-testid="mm-preview-check"
-                    onChange={e => setPicked(s => { const n = new Set(s); if (e.target.checked) n.add(i.idx); else n.delete(i.idx); return n })} />
-                  <span className="tag tag-grey">{i.category}</span><span className="grow">{i.text}</span>
-                  {i.source && <span className="small muted">{i.source}</span>}
-                </label>
-              </li>
-            ))}
-          </ul>
-          <div className="mm-import-foot">
-            <label className="small" htmlFor="mm-target" style={{ color: 'var(--n800)' }}>导入到</label>
-            <select id="mm-target" className="input mm-select" value={target} data-testid="mm-target" onChange={e => setTarget(e.target.value)}>
-              {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-            <span className="grow" />
-            <button type="button" className="btn btn-secondary" data-testid="mm-cancel" onClick={() => { setPreview(null); setErr('') }}>取消</button>
-            <button type="button" className="btn btn-primary" data-testid="mm-confirm" disabled={busy || nPicked === 0 || !target} onClick={doImport}>导入 {nPicked} 条</button>
-          </div>
-        </div>
-      )}
-
-      {msg && <div className="acc-ok" role="status" data-testid="mm-msg"><IconCheck /> {msg}</div>}
-      {err && <div className="pd-err" role="alert" data-testid="mm-error">{err}</div>}
+      {refreshErr && <div className="pd-err" role="alert" data-testid="mm-error">{refreshErr}</div>}
+      {transferFeedback}
 
       {projects.length === 0 ? <div className="muted" data-testid="mm-empty">还没有项目，也就没有项目记忆。新建项目后，项目里的对话会自动记下项目事实、检查范围与回答偏好。</div> : (
         <div className="acc-table-wrap">

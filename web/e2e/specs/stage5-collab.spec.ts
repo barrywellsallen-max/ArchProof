@@ -397,7 +397,7 @@ test.describe('冲突提示（画板 Ⓒ）', () => {
     await expect(note).toContainText('有 1 处修改对应的对象已变化，请重新确认。')
     await expect(page.getByTestId('confirm-stats')).toContainText('你已确认 1 处')       // room-bed 保留，room-unk 已不存在
     await room(page, 'room-bed').click()
-    await expect(page.getByTestId('room-card-confirm')).toContainText('已确认')
+    await expect(page.getByTestId('room-card-confirm')).toHaveAttribute('aria-pressed', 'true')
     await shot(page, 'C2_刷新后保留未提交的修改')
     // 再提交：带的是刷新后的 latest_version
     await page.getByTestId('confirm-submit').click()
@@ -461,13 +461,35 @@ test.describe('冲突提示（画板 Ⓒ）', () => {
     expect(patches[1].base_updated_at).toBeGreaterThan(patches[0].base_updated_at)      // 刷新后用的是最新的 updated_at
   })
 
+  test('共享项目成员可从项目编辑管理记忆，且看不到我的规则', async ({ page, request }) => {
+    await seedProject(request, { shared: true, role: 'member' })
+    await login(page)
+    await proj(page, 'pa').getByTestId('sb-project-title').click({ button: 'right' })
+    await page.getByTestId('ctx-project-edit').click()
+    await page.getByTestId('pf-tab-memory').click()
+    await expect(page.getByTestId('pf-memory-panel')).toBeVisible()
+    await expect(page.getByTestId('pf-tab-rules')).toHaveCount(0)
+    await page.getByTestId('mem-add').click()
+    await page.getByTestId('mem-new-text').fill('屋顶有设备用房')
+    await page.getByTestId('mem-new-save').click()
+    const item = page.getByTestId('mem-item').filter({ hasText: '屋顶有设备用房' })
+    await item.getByTestId('mem-edit').click()
+    const memoryPanel = page.getByTestId('pf-memory-panel')
+    await memoryPanel.getByTestId('mem-edit-text').fill('屋顶有两间设备用房')
+    await memoryPanel.getByTestId('mem-edit-save').click()
+    const edited = page.getByTestId('mem-item').filter({ hasText: '屋顶有两间设备用房' })
+    await edited.getByTestId('mem-forget').click()
+    await edited.getByTestId('mem-forget-confirm').click()
+    await expect(edited).toHaveCount(0)
+  })
+
   test('窗口里的项目信息格改动带 base_updated_at；冲突时弹对话框，输入框里的内容保留', async ({ page, request }) => {
     await seedProject(request, { shared: true })
     await login(page)
     await proj(page, 'pa').getByTestId('sb-project-title').click()
     await page.getByTestId('ph-window').filter({ hasText: '规范检索' }).click()
     await expect(page.getByTestId('chat-title')).toBeVisible()
-    await expect(page.getByTestId('memory-count')).toBeVisible()           // 窗口读过项目：页面上有了项目的 updated_at
+    await expect(page.getByTestId('open-memory')).toHaveCount(0)
     await page.getByTestId('proj-建筑高度').hover()
     await page.getByTestId('proj-建筑高度').getByRole('button').click()
     await page.getByLabel('建筑高度的值').fill('80')
@@ -607,7 +629,9 @@ test.describe('核对口径（画板 Ⓕ Ⓖ）', () => {
     await login(page)
     await proj(page, 'pa').getByTestId('sb-project-title').click()
     await page.getByTestId('ph-window').first().click()
-    await page.getByTestId('open-memory').click()
+    await expect(page.getByTestId('open-memory')).toHaveCount(0)
+    await page.getByTestId('win-project').click()
+    await page.getByTestId('ov-mem-manage').click()
     await expect(page.getByTestId('memory-dialog')).toBeVisible()
     await page.getByTestId('mem-filter-stage4').click()
   }

@@ -118,6 +118,8 @@ def _opens_to_public(d, rooms, cfg):
 def _door_ignorable(d, inside, cfg, rooms=()):
     """V0.2.1 决定 7：门的一侧未识别时，柜门 / 检修门（推测），或套内一侧是管井、设备、储藏类小空间的，不影响户归组是否可靠；
     V0.2.2：未识别的一侧未围合、最近的房间名是阳台 / 露台的也不影响（allow_balcony_guess）；门外先碰到公共走道、楼梯间的不算。"""
+    if d.get("deleted_room_side") and not d.get("user_sides_confirmed"):
+        return None
     if (d.get("kind") or "").startswith("柜门"):
         return "柜门 / 检修门"
     cat = inside.get("user_category") or category_of(inside.get("name"))
@@ -247,7 +249,7 @@ def _has_overrides(overrides):
         if vo.get("rooms") or vo.get("doors"):
             return True
         pg = vo.get("polygons") or {}
-        if pg.get("adjust") or pg.get("split") or pg.get("merge"):
+        if any(pg.get(k) for k in ("adjust", "split", "merge", "add", "delete")):
             return True
     return False
 
@@ -257,7 +259,7 @@ def _has_polygon_overrides(overrides):
         return False
     for vo in (overrides.get("views") or {}).values():
         pg = vo.get("polygons") or {}
-        if pg.get("adjust") or pg.get("split") or pg.get("merge"):
+        if any(pg.get(k) for k in ("adjust", "split", "merge", "add", "delete")):
             return True
     return False
 
@@ -310,7 +312,7 @@ def _apply_room_cat_override(r, spec):
     from drawing.egress.model import categorize as egress_categorize
 
     orig_cat = r.get("category")
-    orig_name = r.get("name")
+    orig_name = None if (r.get("boundary_edit") or {}).get("kind") == "add" else r.get("name")
     cat = spec.get("category") or orig_cat
     if spec.get("name"):
         r["name"] = spec["name"]
@@ -435,7 +437,7 @@ def apply_plan_overrides(plan_out, drawings, overrides, source_a_ctx_by_view=Non
             continue
         # 房间多边形覆盖（任务 ⑤b）：调整边界 / 切分 / 合并，在门两侧、户归组之前注入；不合规的修改收集到 plan_out["boundary_errors"]
         pg_ov = vo.get("polygons") or {}
-        if pg_ov.get("adjust") or pg_ov.get("split") or pg_ov.get("merge"):
+        if any(pg_ov.get(k) for k in ("adjust", "split", "merge", "add", "delete")):
             from drawing.plan import boundary
             dr = drawings[i] if i < len(drawings) else None
             errs, _ = boundary.apply_edits(v, pg_ov, boundary.make_ctx(dr, cfg))

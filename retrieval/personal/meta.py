@@ -26,6 +26,11 @@ CITE_UNCHECKED = "你上传的文件 · 未经校对 · 时效未知"
 CITE_OTHER_EDITION = "非官方收录版本"
 
 
+def cite_unchecked(uploader=""):
+    """引用标签：本人上传沿用 CITE_UNCHECKED；项目共享的他人文件写清上传人用户名。"""
+    return f"{uploader} 上传的文件 · 未经校对 · 时效未知" if uploader else CITE_UNCHECKED
+
+
 def _flat(s):
     return (s or "").translate(common.WIDTH).upper()
 

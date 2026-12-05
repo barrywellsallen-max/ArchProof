@@ -1,3 +1,4 @@
+import { useVisibleEffect } from '../Retained'
 // 结果页的整套图画布（阶段 3 任务 ③，画板 Ⓓ）：复用任务 ② 的 PlanCanvas（分块底图、拖动缩放、底部工具栏、图名下拉），
 // 在上面按"审图批注 / 功能格局"两层显示结果：
 // - 审图批注层：每一页批注放到它的世界坐标范围上（page_payload 的 box / scale），直线矩形框、编号标签避让、合成批注、虚线修改建议；点框或标签弹出可拖动的浮窗；
@@ -7,7 +8,8 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AnnotationMark, AnnotationMember, AppliedRuleItem, CanvasInfo, DrawingAnnotations, DrawingLayout, DrawingTask, Me, Quota, RecheckVerdict, RevisionRow, RuleProposal } from '../../../types'
 import { IconX } from '../../Icons'
-import { rowLabel, type SendFeedback } from '../annoShared'
+import { isRowHandled, rowLabel, type SendFeedback } from '../annoShared'
+import { boxOf } from '../labelLayout'
 import { PlanCanvas, type CanvasApi, type CanvasTool, type CvDoor, type CvEmptyView, type CvRoom, type PlanCanvasHandle } from '../canvas/PlanCanvas'
 import { ToolComment, ToolPan, ToolPen, ToolSelect } from '../canvas/toolIcons'
 import { CommentLayer, type CommentActions, type Draft } from './Comments'
@@ -39,12 +41,74 @@ export interface ResultCanvasHandle {
   jumpToView(viewId: string): void
   /** 把世界坐标点移到画布中间 */
   focusPoint(x: number, y: number): void
+  focusDeletedRoom(outline: [number, number][]): void
   /** 阶段 4：把画布移到一个房间（按 /layout 的 object_id），找不到返回 false */
   focusRoom(objectId: string): boolean
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi))
 const POP_GAP = 8
+const round1 = (v: number) => Math.round(v * 10) / 10
+
+/** 过滤画布批注：跳过已处理条目；合成框只算未处理成员（剩 1 处退为单框，剩 0 处不画），无处理项时原样返回。 */
+function filterPageMarks(marks: AnnotationMark[], handled: Set<string>, shown: Record<string, boolean>, rowByCode: Map<string, RevisionRow>): AnnotationMark[] {
+  const out: AnnotationMark[] = []
+  for (const m of marks) {
+    if (!shown[m.status]) continue
+    if (!m.members?.length) {
+      if (handled.has(m.code)) continue
+      out.push(m)
+      continue
+    }
+    const remaining = m.members.filter(x => !handled.has(x.code))
+    if (!remaining.length) continue
+    if (remaining.length === m.members.length) {
+      out.push(m)
+      continue
+    }
+    if (remaining.length === 1) {
+      const x = remaining[0]
+      const r = rowByCode.get(x.code)
+      out.push({
+        ...m,
+        code: x.code,
+        d: x.d,
+        x: x.x,
+        y: x.y,
+        cx: x.cx,
+        cy: x.cy,
+        line1: x.line1,
+        line1_parts: x.line1_parts,
+        brief: x.brief ?? r?.brief ?? m.brief,
+        notes: x.notes ?? r?.notes ?? m.notes,
+        label: x.code,
+        count: undefined,
+        members: undefined,
+        entities: r?.has_suggestion ? m.entities : [],
+      })
+      continue
+    }
+    const boxes = remaining.map(boxOf)
+    const l = Math.min(...boxes.map(b => b.l))
+    const r = Math.max(...boxes.map(b => b.r))
+    const t = Math.min(...boxes.map(b => b.t))
+    const b = Math.max(...boxes.map(b => b.b))
+    const d = `M${l.toFixed(1)} ${b.toFixed(1)}L${l.toFixed(1)} ${t.toFixed(1)}L${r.toFixed(1)} ${t.toFixed(1)}L${r.toFixed(1)} ${b.toFixed(1)}Z`
+    const prefix = m.code.endsWith('-group') ? remaining[0].code : m.code
+    out.push({
+      ...m,
+      d,
+      x: round1(r),
+      y: round1(t),
+      cx: round1((l + r) / 2),
+      cy: round1((t + b) / 2),
+      count: remaining.length,
+      label: `${prefix} 共 ${remaining.length} 处`,
+      members: remaining,
+    })
+  }
+  return out
+}
 
 /** 批注浮窗：默认在批注框右侧、上沿对齐；右边放不下换到左边，下边放不下改为向上；不超出画布；按住空白处可拖动 */
 function AnnoPop({ anchor, size, code, label, children, bottomPad = 0, tidy = false }: {
@@ -59,7 +123,7 @@ function AnnoPop({ anchor, size, code, label, children, bottomPad = 0, tidy = fa
   const [, remeasure] = useState(0)
   const drag = useRef<{ id: number; sx: number; sy: number; ol: number; ot: number } | null>(null)
   useEffect(() => { setManual(null) }, [code])
-  useLayoutEffect(() => {
+  useVisibleEffect(() => {
     if (!tidy || !ref.current) return
     // 子组件展开询问、备注或详细说明时，父浮窗也要按实际高度重新避让工具栏。
     const observer = new ResizeObserver(() => remeasure(n => n + 1))
@@ -127,6 +191,7 @@ function PlanLegend() {
 export interface BaseImage { id: string; box: [number, number, number, number]; url: string }
 
 interface Props {
+  deletedRoomId?: string
   taskId: string
   canvas: CanvasInfo
   /** 没有分块底图接口时：底图用每页的原图 SVG 按世界坐标范围摆放 */
@@ -137,6 +202,8 @@ interface Props {
   shown: Record<string, boolean>
   showSuggest: boolean
   selected: string
+  /** 仅从清单"已处理"分组点击定位时为 true，图上临时画灰色虚线框 */
+  tempLocate?: boolean
   onSelect: (code: string) => void
   hiCat: { viewId: string; category: string } | null
   labels?: Record<string, RecheckVerdict>
@@ -202,24 +269,50 @@ export const ResultCanvas = forwardRef<ResultCanvasHandle, Props>(function Resul
   const pages = useMemo(() => placedPages(p.anno), [p.anno])
   const rows = p.anno?.rows
   const rowByCode = useMemo(() => new Map((rows ?? []).map(r => [r.code, r])), [rows])
+  const handledCodes = useMemo(() => new Set((rows ?? []).filter(isRowHandled).map(r => r.code)), [rows])
   const fresh = useMemo(() => new Set((rows ?? []).filter(r => rowLabel(p.labels, r) === '本次新增').map(r => r.code)), [rows, p.labels])
-  const visible = useMemo(() => pages.map(pg => ({ pg, marks: pg.marks.filter(m => p.shown[m.status]) })), [pages, p.shown])
-  const found = useMemo((): { pg: PlacedPage; mark: AnnotationMark; member?: AnnotationMember } | null => {
+  const visible = useMemo(() => pages.map(pg => ({ pg, marks: filterPageMarks(pg.marks, handledCodes, p.shown, rowByCode) })), [pages, handledCodes, p.shown, rowByCode])
+  const found = useMemo((): { pg: PlacedPage; mark: AnnotationMark; member?: AnnotationMember; temporary?: boolean } | null => {
     for (const { pg, marks } of visible) { const f = findMark(marks, p.selected); if (f.mark) return { pg, mark: f.mark, member: f.member } }
+    if (p.selected && handledCodes.has(p.selected)) {
+      const loc = locate(pages, p.selected)
+      if (loc && p.shown[loc.mark.status]) {
+        const tempMark: AnnotationMark = loc.member
+          ? {
+              ...loc.mark,
+              code: loc.member.code,
+              d: loc.member.d,
+              x: loc.member.x,
+              y: loc.member.y,
+              cx: loc.member.cx,
+              cy: loc.member.cy,
+              line1: loc.member.line1,
+              line1_parts: loc.member.line1_parts,
+              brief: loc.member.brief ?? loc.mark.brief,
+              notes: loc.member.notes ?? loc.mark.notes,
+              label: loc.member.code,
+              count: undefined,
+              members: undefined,
+              entities: [],
+            }
+          : loc.mark
+        return { pg: loc.page, mark: tempMark, temporary: true }
+      }
+    }
     return null
-  }, [visible, p.selected])
+  }, [visible, pages, p.selected, handledCodes, p.shown])
 
   // 选中的批注被档位筛选隐藏：关闭浮窗；Esc 关闭
   const { selected, onSelect } = p
   useEffect(() => { if (selected && p.layer === 'anno' && !found && locate(pages, selected)) onSelect('') }, [selected, found, pages, p.layer, onSelect])
-  useEffect(() => {
+  useVisibleEffect(() => {
     if (!selected) return
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onSelect('') }
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
   }, [selected, onSelect])
   const closeGive = p.giveRoom?.onClose
-  useEffect(() => {
+  useVisibleEffect(() => {
     if (!p.giveRoom) return
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') closeGive?.() }
     document.addEventListener('keydown', key)
@@ -239,6 +332,10 @@ export const ResultCanvas = forwardRef<ResultCanvasHandle, Props>(function Resul
       return true
     },
     jumpToView: id => cv.current?.jumpToView(id),
+    focusDeletedRoom: outline => {
+      const [x0, y0, x1, y1] = bboxOf(outline)
+      cv.current?.focusPoint((x0 + x1) / 2, (y0 + y1) / 2, Math.max(x1 - x0, y1 - y0) * 2)
+    },
     focusPoint: (x, y) => cv.current?.focusPoint(x, y, 4000),
     focusRoom: id => {
       const lr = p.layout?.rooms.find(r => r.object_id === id)
@@ -396,7 +493,9 @@ export const ResultCanvas = forwardRef<ResultCanvasHandle, Props>(function Resul
     return out
   }
   return (
-    <PlanCanvas ref={cv} taskId={p.taskId} canvas={p.canvas} baseImages={p.baseImages} admin={p.readOnly} rooms={rooms} doors={p.layer === 'plan' ? doors : ruleDoors} emptyViews={emptyViews} inert={p.layer !== 'anno' || (!ruleRooms.length && !ruleDoors.length && !p.giveRoom)}
+    <PlanCanvas ref={cv} taskId={p.taskId} canvas={p.canvas} baseImages={p.baseImages} admin={p.readOnly} rooms={p.deletedRoomId ? [...rooms, ...(p.layout?.origin_rooms ?? []).filter(r => r.object_id === p.deletedRoomId).map(r => ({
+      id: r.object_id, outline: r.outline, state: 'sure' as const, name: '已删除', area: '', tag: '', aria: '已删除', deleted: true,
+    }))] : rooms} doors={p.layer === 'plan' ? doors : ruleDoors} emptyViews={emptyViews} inert={p.layer !== 'anno' || (!ruleRooms.length && !ruleDoors.length && !p.giveRoom)}
       tools={tools} tool={tool} onTool={setTool} selected={ruleSelItem ? { kind: (ruleSelItem.kind === 'door' || ruleSelItem.door_object_id) ? 'door' : 'room', id: (ruleSelItem.kind === 'door' || ruleSelItem.door_object_id) ? (ruleSelItem.door_object_id ?? ruleSelItem.room_object_id) : (ruleSelItem.target_room_object_id ?? ruleSelItem.room_object_id) } : p.giveRoom ? { kind: 'room', id: p.giveRoom.objectId } : null}
       onPick={(kind, id) => { const it = kind === 'door' ? ruleByDoor.get(id) : kind === 'room' ? ruleByRoom.get(id) : undefined; if (it && p.rules) { p.onSelect(''); p.giveRoom?.onClose(); p.rules.onSelect(p.rules.selected === ruleKey(it) ? '' : ruleKey(it)) } }}
       onBackground={() => { p.onSelect(''); p.rules?.onSelect(''); p.giveRoom?.onClose(); setOpenKey(null) }}
@@ -408,7 +507,7 @@ export const ResultCanvas = forwardRef<ResultCanvasHandle, Props>(function Resul
       onViewport={onViewport} floating={p.floating}>
       {api => (
         <>
-          {p.layer === 'anno' && visible.map(({ pg, marks }) => <PageLayer key={pg.page_id} pg={pg} marks={marks} api={api} selected={p.selected} fresh={fresh} showSuggest={p.showSuggest} inert={panTool || capturing} onPick={pick} onLabelRects={onLabelRects} displayCodeOf={p.myRuleMetaFor ? code => p.myRuleMetaFor!(code)?.displayCode : undefined} />)}
+          {p.layer === 'anno' && visible.map(({ pg, marks }) => <PageLayer key={pg.page_id} pg={pg} marks={marks} tempMark={p.tempLocate && found?.temporary && found.pg.page_id === pg.page_id ? found.mark : null} api={api} selected={p.selected} fresh={fresh} showSuggest={p.showSuggest} inert={panTool || capturing} onPick={pick} onLabelRects={onLabelRects} displayCodeOf={p.myRuleMetaFor ? code => p.myRuleMetaFor!(code)?.displayCode : undefined} />)}
           {popFor(api)}
           {rulePopFor(api)}
           {givePopFor(api)}
@@ -420,18 +519,18 @@ export const ResultCanvas = forwardRef<ResultCanvasHandle, Props>(function Resul
 })
 
 /** 一页批注：放在这一页世界坐标范围对应的屏幕矩形上（看不到的页不画） */
-function PageLayer({ pg, marks, api, selected, fresh, showSuggest, inert, onPick, onLabelRects, displayCodeOf }: {
-  pg: PlacedPage; marks: AnnotationMark[]; api: CanvasApi; selected: string; fresh: Set<string>; showSuggest: boolean; inert: boolean; onPick: (c: string) => void
+function PageLayer({ pg, marks, tempMark, api, selected, fresh, showSuggest, inert, onPick, onLabelRects, displayCodeOf }: {
+  pg: PlacedPage; marks: AnnotationMark[]; tempMark?: AnnotationMark | null; api: CanvasApi; selected: string; fresh: Set<string>; showSuggest: boolean; inert: boolean; onPick: (c: string) => void
   onLabelRects: (pageId: string, rects: Rect[]) => void
   displayCodeOf?: (code: string) => string | undefined
 }) {
   const [x0, y0] = api.toScreen(pg.box[0], pg.box[3])
   const [x1, y1] = api.toScreen(pg.box[2], pg.box[1])
-  if (x1 < -20 || x0 > api.size.w + 20 || y1 < -20 || y0 > api.size.h + 20 || x1 - x0 < 2 || !marks.length) return null
+  if (x1 < -20 || x0 > api.size.w + 20 || y1 < -20 || y0 > api.size.h + 20 || x1 - x0 < 2 || (!marks.length && !tempMark)) return null
   const k = (x1 - x0) / pg.width
   return (
     <div className={'rs-page' + (inert ? ' no-hit' : '')} data-testid="anno-page" data-page={pg.page_id} data-title={pg.title} style={{ left: x0, top: y0, width: x1 - x0, height: y1 - y0 }}>
-      <MarkLayer page={pg} marks={marks} selected={selected} onPick={onPick} showSuggest={showSuggest} fresh={fresh} k={k} onLabelRects={onLabelRects} displayCodeOf={displayCodeOf} />
+      <MarkLayer page={pg} marks={marks} tempMark={tempMark} selected={selected} onPick={onPick} showSuggest={showSuggest} fresh={fresh} k={k} onLabelRects={onLabelRects} displayCodeOf={displayCodeOf} />
     </div>
   )
 }

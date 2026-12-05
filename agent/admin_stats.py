@@ -184,7 +184,7 @@ def drawing_overview(since):
     secs = [r["seconds"] for r in done if r["seconds"]]
     # 逐条设计师反馈（V0.4）：单独统计，不并入规范检索的问题解决率；V0.5 起复查确认写入的"已解决"另计 resolved_by_recheck，
     # resolved_manual = 设计师手动选的已解决（resolved 含两者）
-    fb = {"resolved": 0, "unresolved": 0, "disagree": 0, "resolved_by_recheck": 0}
+    fb = {"resolved": 0, "unresolved": 0, "disagree": 0, "noted": 0, "resolved_by_recheck": 0}
     for r in rows:
         for k, v in json.loads(r["feedback_counts_json"] or "{}").items():
             fb[k] = fb.get(k, 0) + v

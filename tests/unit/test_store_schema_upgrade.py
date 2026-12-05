@@ -77,7 +77,7 @@ class StoreSchemaUpgradeTests(unittest.TestCase):
         self.assertNotIn('drawing_comment_changes', before)
         startup()
         upgraded = _columns(self.db)
-        self.assertEqual(set(upgraded) - set(before), {'proposal_dismissals', 'drawing_comment_changes', 'admin_audit'})
+        self.assertEqual(set(upgraded) - set(before), {'proposal_dismissals', 'drawing_comment_changes', 'admin_audit', 'personal_doc_shares'})
         self.assertEqual(
             {(table, col): spec for table in before
              for col, spec in upgraded[table].items() if col not in before[table]},
@@ -100,7 +100,7 @@ class StoreSchemaUpgradeTests(unittest.TestCase):
         with patch.object(store, 'DB_PATH', self.fresh):
             startup()
         fresh = _columns(self.fresh)
-        self.assertEqual(len(fresh), 28)
+        self.assertEqual(len(fresh), 29)
         self.assertEqual(upgraded, fresh)
         startup()
         self.assertEqual(_columns(self.db), upgraded)

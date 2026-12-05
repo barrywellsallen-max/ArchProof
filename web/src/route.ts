@@ -1,6 +1,6 @@
 // 路由沿用 hash：#/ 问答；#/drawing 图纸自查上传页；#/drawing/{task_id} 某次检查的进度或结果；
 // #/account 个人中心（在线）；#/settings 本地版设置（本地）；#/library 我的规范库（个人规范库）；#/library/{doc_id} 某个文件的详情；
-// #/rules 我的规则（阶段 7）；#/rules/{rule_id} 某条规则详情；
+// #/rules 我的规则（阶段 7）；#/rules/{rule_id} 某条规则详情；#/rules/new 新建规则；
 // #/project/{id} 项目首页（阶段 2 任务 ⑤）；#/project/{id}/events 项目操作记录（阶段 5，只在线模式）
 export type Route =
   | { kind: 'chat' } | { kind: 'drawing'; taskId: string | null } | { kind: 'library'; docId: string | null }
@@ -39,8 +39,15 @@ export const eventsHash = (id: string) => `#/project/${encodeURIComponent(id)}/e
 let leaveGuard: (() => boolean) | null = null
 export function setLeaveGuard(g: (() => boolean) | null) { leaveGuard = g }
 
+const listeners = new Set<() => void>()
+export function subscribeRoute(fn: () => void): () => void {
+  listeners.add(fn)
+  return () => { listeners.delete(fn) }
+}
+
 export function go(hash: string) {
   if (location.hash === hash) return
   if (leaveGuard && !leaveGuard()) return
   location.hash = hash
+  for (const fn of listeners) fn()
 }

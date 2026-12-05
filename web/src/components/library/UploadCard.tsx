@@ -2,9 +2,13 @@
 // 页数上限由服务端校验（前端不解析 PDF），超限时直接显示接口的提示。
 import { useRef, useState } from 'react'
 import { ApiError, libUpload } from '../../api'
+import { useLocalMode } from '../../localMode'
 import type { LibDoc, LibInfo } from '../../types'
 import { IconUpload } from '../Icons'
 import { errText } from './common'
+
+const LOCAL_AGREEMENT = '文件仅供你本人检索使用；请确认你有权使用该文件；系统自动识别，可能存在识别错误，引用前请核对原文。'
+const ONLINE_AGREEMENT = '文件仅供你本人及你共享的项目成员检索使用；请确认你有权使用该文件；系统自动识别，可能存在识别错误，引用前请核对原文。'
 
 function fmtSize(n: number) {
   return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`
@@ -18,6 +22,7 @@ export function checkPdf(f: File, info: LibInfo): string {
 }
 
 export function UploadCard({ info, onUploaded, onUnauthorized }: { info: LibInfo; onUploaded: (doc: LibDoc) => void; onUnauthorized: () => void }) {
+  const { local } = useLocalMode()
   const [file, setFile] = useState<File | null>(null)
   const [fileErr, setFileErr] = useState('')
   const [agree, setAgree] = useState(false)
@@ -77,7 +82,7 @@ export function UploadCard({ info, onUploaded, onUnauthorized }: { info: LibInfo
 
       <label className="lib-agree">
         <input type="checkbox" checked={agree} disabled={busy || full} data-testid="lib-agree" onChange={e => setAgree(e.target.checked)} />
-        <span data-testid="lib-agreement">{info.texts.agreement}</span>
+        <span data-testid="lib-agreement">{local ? LOCAL_AGREEMENT : ONLINE_AGREEMENT}</span>
       </label>
 
       {err && <div className="a-error" role="alert" data-testid="lib-upload-error">{err}</div>}

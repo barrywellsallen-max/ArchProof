@@ -1,3 +1,6 @@
+import { useContext } from 'react'
+import { RetainedActive } from '../Retained'
+import { useWindowWork, holdWindow } from '../../../keepAlive'
 // 图上评论串的状态与收发（阶段 3 任务 ④，取代图纸助手对话框）：
 // - 打开结果页时读图纸窗口（GET /api/drawing/window/{task_id}）与全部评论串（GET /api/session/{sid}/comments）恢复；
 // - 发送 / 回复走 POST /api/chat/stream（带 drawing_task_id 与 anchor），沿用图纸助手的做法：进度、停止生成、重新生成、额度用完与失败提示；
@@ -21,6 +24,8 @@ export interface Thread {
 
 export interface CommentsEnv {
   taskId: string
+  /** 已知的图纸窗口 session_id，切回时免去重复请求 /api/drawing/window/{task_id} */
+  sessionId?: string | null
   enabled: boolean
   me: Me
   onQuota: (q: Quota) => void
@@ -43,12 +48,15 @@ export interface CommentsEnv {
 const hasAuthor = (list: Thread[]) => list.some(t => t.msgs.some(m => (m.role === 'user' || m.role === 'assistant') && !!m.author))
 
 export function useComments(env: CommentsEnv) {
-  const { taskId, enabled, onQuota, onUnauthorized, onSessionsChanged, onRechecked, reloadKey, onProposalDone } = env
+  const { taskId, sessionId, enabled, onQuota, onUnauthorized, onSessionsChanged, onRechecked, reloadKey, onProposalDone } = env
   const [threads, setThreads] = useState<Thread[]>([])
   const [loading, setLoading] = useState(enabled)
   const [loadErr, setLoadErr] = useState('')
-  const sidRef = useRef<string | null>(null)
+  const sidRef = useRef<string | null>(sessionId ?? null)
+  const loadedTaskRef = useRef<string | null>(null)
   const ctrl = useRef<AbortController | null>(null)
+  // 切换可见性不卸载；仅账号退出 / 显式删除等真正卸载时清理传输。
+  useEffect(() => () => ctrl.current?.abort(), [])
   const activeReq = useRef<{ requestId: string; key: string; pid: string; text: string } | null>(null)
   const threadsRef = useRef<Thread[]>([])
   threadsRef.current = threads
@@ -64,21 +72,31 @@ export function useComments(env: CommentsEnv) {
     return d.threads.map(t => ({ key: keyById.get(t.thread_id) ?? `t${t.thread_id}`, id: t.thread_id, anchor: t.anchor, msgs: restoreMsgs(t.turns) }))
   }, [])
 
-  // 恢复：这份图纸的窗口与它的全部评论串
+  // 恢复：这份图纸的窗口与它的全部评论串（同一 taskId 经 Activity 恢复时保留已加载评论并在后台静默刷新，已知 sessionId 时不再重复查 /drawing/window）
   useEffect(() => {
-    sidRef.current = null
-    setThreads([])
-    setLoadErr('')
+    if (loadedTaskRef.current !== taskId) {
+      loadedTaskRef.current = taskId
+      sidRef.current = sessionId ?? null
+      setThreads([])
+      setLoadErr('')
+    } else if (sessionId && !sidRef.current) {
+      sidRef.current = sessionId
+    }
     if (!enabled) { setLoading(false); return }
     let alive = true
-    setLoading(true)
+    if (threadsRef.current.length === 0) setLoading(true)
     ;(async () => {
       try {
-        const w = await getDrawingWindow(taskId)
-        if (w.session_id) {
-          sidRef.current = w.session_id
-          const list = await fromServer(w.session_id)
-          if (alive) { setThreads(list); if (hasAuthor(list)) setShared(true) }
+        let sid = sidRef.current ?? sessionId ?? null
+        if (!sid) {
+          const w = await getDrawingWindow(taskId)
+          if (!alive) return
+          sid = w.session_id
+        }
+        if (sid) {
+          sidRef.current = sid
+          const list = await fromServer(sid)
+          if (alive) { setThreads(current => current.some(t => t.msgs.some(m => m.role === 'pending')) ? current : list); if (hasAuthor(list)) setShared(true) }
         }
       } catch (e) {
         if (!alive) return
@@ -86,8 +104,8 @@ export function useComments(env: CommentsEnv) {
         else setLoadErr(e instanceof ApiError ? e.message : '没有读取到图上的评论')
       } finally { if (alive) setLoading(false) }
     })()
-    return () => { alive = false; ctrl.current?.abort() }
-  }, [taskId, enabled, onUnauthorized, fromServer])
+    return () => { alive = false }
+  }, [taskId, sessionId, enabled, onUnauthorized, fromServer])
 
   useEffect(() => {
     if (!enabled || !reloadKey || !sidRef.current) return
@@ -108,6 +126,7 @@ export function useComments(env: CommentsEnv) {
     const pid = mid()
     const requestId = newRequestId()
     const c = new AbortController()
+    const release = holdWindow('drawing:' + taskId)
     ctrl.current = c
     activeReq.current = { requestId, key, pid, text }
     const anchor: CommentAnchorIn = { view_id: th.anchor.view_id, x: th.anchor.x, y: th.anchor.y, kind: th.anchor.kind, ...(th.anchor.stroke ? { stroke: th.anchor.stroke } : {}), ...(th.id != null ? { thread_id: th.id } : {}) }
@@ -153,6 +172,7 @@ export function useComments(env: CommentsEnv) {
       } else note('网络异常，没有收到结果，请重试。', 'error', text)
     } finally {
       if (activeReq.current?.pid === pid) activeReq.current = null
+      release()
       ctrl.current = null
       onSessionsChanged()
     }
@@ -226,6 +246,7 @@ export function useComments(env: CommentsEnv) {
 
   // 若有后台仍在处理的按评论修改（超出单轮预算时先返回 processing），轮询刷新直至完成
   const hasProcessing = threads.some(t => t.msgs.some(m => m.role === 'assistant' && m.res.applied_change?.status === 'processing'))
+  useWindowWork('drawing:' + taskId, hasProcessing || busy)
   useEffect(() => {
     if (!enabled || !hasProcessing || !sidRef.current) return
     let alive = true
@@ -244,6 +265,17 @@ export function useComments(env: CommentsEnv) {
     return () => { alive = false; window.clearInterval(timer) }
   }, [enabled, hasProcessing, fromServer, onRechecked, onSessionsChanged])
 
+  const visible = useContext(RetainedActive)
+  useEffect(() => {
+    if (!visible || !enabled || !shared || busy || hasProcessing || !sidRef.current) return
+    let alive = true
+    const refresh = () => {
+      if (sidRef.current) void fromServer(sidRef.current).then(list => { if (alive) setThreads(list) }).catch(() => undefined)
+    }
+    refresh()
+    const timer = setInterval(refresh, 5000)
+    return () => { alive = false; clearInterval(timer) }
+  }, [visible, enabled, shared, busy, hasProcessing, fromServer])
   const noQuota = env.me.remaining !== null && env.me.remaining <= 0
   return { threads, loading, loadErr, busy, noQuota, send, begin, stop, remove, undoChange, setFb, shared }
 }

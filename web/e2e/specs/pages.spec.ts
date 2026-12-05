@@ -39,6 +39,9 @@ const openProjectHome = async (page: Page, pid = 'pa') => {
   await expect(page.getByTestId('project-home')).toBeVisible()
 }
 
+const md = (title: string, rows: string[], head = '<!-- format=1; exported_by=chen_jz; date=20261118 -->') =>
+  Buffer.from(`${head}\n# ${title}\n\n| 类别 | 内容 | 来源 |\n| --- | --- | --- |\n${rows.join('\n')}\n`)
+
 test.describe('项目首页', () => {
   test('点左栏项目标题进入首页：标题、说明、窗口列表（类型 / 标题 / 时间）；点 ▾/▸ 只折叠；点窗口打开', async ({ page, request }) => {
     await seedAll(request)
@@ -162,16 +165,20 @@ test.describe('规范检索窗口', () => {
   }
   const startInProject = async (page: Page, text?: string) => { await openProjectHome(page); await ask(page, text) }
 
-  test('顶部：项目内窗口显示"项目名 / 窗口标题"和"项目记忆 N"；未放入项目只显示标题', async ({ page, request }) => {
+  test('顶部：项目内窗口显示"项目名 / 窗口标题"；项目内外均无记忆按钮', async ({ page, request }) => {
     await seedAll(request)
     await post(request, '/__mock/chat-effects', { memory_notice: '已记入项目记忆：地下室不在本次自查范围', memory: { category: '检查范围', text: '地下室不在本次自查范围' } })
     await login(page)
     await startInProject(page)
     await expect(page.getByTestId('win-project')).toHaveText('滨江 3# 楼')
-    await expect(page.getByTestId('open-memory')).toContainText('项目记忆')
-    await expect(page.getByTestId('memory-count')).toHaveText('4')                   // 播种 3 条 + 本轮写入 1 条
+    await expect(page.getByTestId('open-memory')).toHaveCount(0)
+    await page.getByTestId('win-project').click()
+    await page.getByTestId('ov-mem-manage').click()
+    await expect(page.getByTestId('mem-count')).toHaveText('4 条')
+    await page.getByTestId('mem-close').click()
     // 未放入项目的窗口
     await page.getByTestId('new-chat').click()
+    await expect(page.getByTestId('nw-project')).toContainText('不放入项目')
     await ask(page, '消防电梯前室')
     await expect(page.getByTestId('win-project')).toHaveCount(0)
     await expect(page.getByTestId('chat-title')).toHaveText('消防电梯前室')
@@ -197,6 +204,22 @@ test.describe('规范检索窗口', () => {
     await page.getByTestId('input').press('Enter')
     await expect(page.getByTestId('assistant-msg')).toHaveCount(2)
     await expect(page.getByTestId('memory-notice')).toHaveCount(1)
+  })
+
+  test('未放入项目的回答记忆提示打开本窗口记忆', async ({ page, request }) => {
+    await seedAll(request)
+    await post(request, '/__mock/chat-effects', {
+      memory_notice: '已记入本窗口记忆：先给结论',
+      memory_updates: [{ id: 'x', category: '回答偏好', text: '先给结论', replaced: [] }],
+      memory: { category: '回答偏好', text: '先给结论' },
+    })
+    await login(page)
+    await page.getByTestId('new-chat').click()
+    await ask(page)
+    await expect(page.getByTestId('open-memory')).toHaveCount(0)
+    await page.getByTestId('memory-notice-view').click()
+    await expect(page.getByTestId('memory-dialog')).toHaveAttribute('data-scope', 'window')
+    await expect(page.getByTestId('mem-list')).toContainText('先给结论')
   })
 
   test('冲突：本轮说的值与项目信息不同——显示一行说明与两个按钮，"把项目信息改为 54 m"调 PATCH /api/projects/{id}', async ({ page, request }) => {
@@ -315,7 +338,12 @@ test.describe('左栏过滤', () => {
 })
 
 test.describe('记忆弹窗', () => {
-  const open = async (page: Page) => { await page.getByTestId('open-memory').click(); await expect(page.getByTestId('memory-dialog')).toBeVisible() }
+  const open = async (page: Page) => {
+    await expect(page.getByTestId('open-memory')).toHaveCount(0)
+    await page.getByTestId('win-project').click()
+    await page.getByTestId('ov-mem-manage').click()
+    await expect(page.getByTestId('memory-dialog')).toBeVisible()
+  }
   const enterWindow = async (page: Page) => {
     await openProjectHome(page)
     await page.getByTestId('ph-window').first().click()
@@ -350,7 +378,7 @@ test.describe('记忆弹窗', () => {
     await expect(page.getByTestId('memory-dialog')).toHaveCount(0)
   })
 
-  test('添加（类别 + ≤60 字）、编辑、忘记（先确认）；条数同步到窗口顶部', async ({ page, request }) => {
+  test('添加（类别 + ≤60 字）、编辑、忘记（先确认）；条数同步到项目首页', async ({ page, request }) => {
     await seedAll(request)
     await login(page)
     await enterWindow(page)
@@ -383,7 +411,116 @@ test.describe('记忆弹窗', () => {
     const st = await mockState(request)
     expect(st.pj.memOps.map((o: { op: string }) => o.op)).toEqual(['add', 'edit', 'forget'])
     await page.getByTestId('mem-close').click()
-    await expect(page.getByTestId('memory-count')).toHaveText('3')
+    await expect(page.getByTestId('ov-mem-more')).toHaveText('共 3 条')
+  })
+
+  test('右键项目编辑的项目记忆标签显示实时条数，支持添加、忘记和本项目导入导出', async ({ page, request }, testInfo) => {
+    await seedAll(request)
+    await login(page)
+    await enterWindow(page)
+    await expect(page.getByTestId('open-memory')).toHaveCount(0)
+    await page.screenshot({ path: testInfo.outputPath('规范检索窗口顶栏.png') })
+    await proj(page, 'pa').getByTestId('sb-project-title').click({ button: 'right' })
+    await page.getByTestId('ctx-project-edit').click()
+    const count = page.getByTestId('pf-memory-count')
+    await expect(count).toHaveText('3')
+    await page.getByTestId('pf-tab-memory').click()
+    await expect(page.getByTestId('pf-memory-panel').getByTestId('mem-item')).toHaveCount(3)
+    await page.screenshot({ path: testInfo.outputPath('项目编辑的项目记忆标签.png') })
+    await page.getByTestId('mem-add').click()
+    await page.getByTestId('mem-new-text').fill('地下室只做疏散自查')
+    await page.getByTestId('mem-new-save').click()
+    await expect(count).toHaveText('4')
+    await page.getByTestId('mem-item').filter({ hasText: '地下室只做疏散自查' }).getByTestId('mem-forget').click()
+    await page.getByTestId('mem-forget-confirm').click()
+    await expect(count).toHaveText('3')
+    await expect((await mockState(request)).pj.memOps.map((o: { op: string }) => o.op)).toEqual(['add', 'forget'])
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('mm-export').click()])
+    expect(download.suggestedFilename()).toMatch(/^滨江 3# 楼_项目记忆_\d{8}\.md$/)
+    await page.getByTestId('mm-file-input').setInputFiles({
+      name: '项目记忆.md', mimeType: 'text/markdown',
+      buffer: md('导出项目', ['| 项目事实 | 场地南侧设有消防车道 | |']),
+    })
+    await expect(page.getByTestId('mm-preview')).toBeVisible()
+    await expect(page.getByTestId('mm-target')).toHaveCount(0)
+    await page.getByTestId('mm-confirm').click()
+    await expect(page.getByTestId('mm-msg')).toContainText('已导入 1 条记忆到「滨江 3# 楼」')
+    await expect(page.getByTestId('mem-list')).toContainText('场地南侧设有消防车道')
+    await expect(count).toHaveText('4')
+  })
+
+  test('项目编辑读取延迟时显示读取状态且项目记忆标签可点，读到后回填名称与条数', async ({ page, request }) => {
+    await seedAll(request)
+    await login(page)
+    let release!: () => void
+    const held = new Promise<void>(r => { release = r })
+    await page.route('**/api/projects/pa', async route => {
+      if (route.request().method() !== 'GET') return route.continue()
+      await held
+      await route.continue()
+    })
+    await proj(page, 'pa').getByTestId('sb-project-title').click({ button: 'right' })
+    await page.getByTestId('ctx-project-edit').click()
+    await expect(page.getByTestId('pf-loading')).toContainText('正在读取项目信息')
+    await expect(page.getByTestId('pf-loading')).toHaveAttribute('role', 'status')
+    await expect(page.getByTestId('pf-name')).toBeDisabled()
+    await expect(page.getByTestId('pf-submit')).toBeDisabled()
+    const memTab = page.getByTestId('pf-tab-memory')
+    await expect(memTab).toBeEnabled()
+    await expect(memTab).toHaveText('项目记忆')
+    await expect(memTab).not.toContainText('…')
+    await memTab.click()
+    await expect(page.getByTestId('pf-memory-panel')).toBeVisible()
+    await expect(page.getByTestId('pf-memory-panel').getByTestId('mem-item')).toHaveCount(3)
+    await expect(page.getByTestId('pf-memory-count')).toHaveText('3')
+    await expect(page.getByTestId('mem-sub')).not.toContainText('null')
+    release()
+    await expect(page.getByTestId('mem-sub')).toHaveText('滨江 3# 楼')
+    await page.getByTestId('pf-tab-basic').click()
+    await expect(page.getByTestId('pf-loading')).toHaveCount(0)
+    await expect(page.getByTestId('pf-name')).toHaveValue('滨江 3# 楼')
+    await expect(page.getByTestId('pf-name')).toBeEnabled()
+    await expect(page.getByTestId('pf-submit')).toBeEnabled()
+    await expect(page.getByTestId('pf-memory-count')).toHaveText('3')
+  })
+
+  test('项目编辑读取超 10 秒与失败时出现重试，重试后正常读出并丢弃旧请求', async ({ page, request }) => {
+    await seedAll(request)
+    await page.clock.install()
+    await login(page)
+    let calls = 0
+    let resolveFirst!: () => void
+    const firstHeld = new Promise<void>(r => { resolveFirst = r })
+    await page.route('**/api/projects/pa', async route => {
+      if (route.request().method() !== 'GET') return route.continue()
+      calls += 1
+      if (calls === 1) {
+        const res = await route.fetch()
+        const data = await res.json()
+        await firstHeld
+        await route.fulfill({ response: res, json: { ...data, name: '旧请求项目名称' } })
+        return
+      }
+      if (calls === 2) {
+        await route.fulfill({ status: 500, json: { detail: '项目信息读取失败，请稍后重试' } })
+        return
+      }
+      await route.continue()
+    })
+    await proj(page, 'pa').getByTestId('sb-project-title').click({ button: 'right' })
+    await page.getByTestId('ctx-project-edit').click()
+    await expect(page.getByTestId('pf-loading')).toContainText('正在读取项目信息')
+    await page.clock.fastForward(10_500)
+    await expect(page.getByTestId('pf-loading')).toContainText('读取较慢，仍在等待')
+    await expect(page.getByTestId('pf-retry')).toBeVisible()
+    await page.getByTestId('pf-retry').click()
+    await expect(page.getByTestId('pf-error')).toContainText('项目信息读取失败，请稍后重试')
+    await expect(page.getByTestId('pf-retry')).toBeVisible()
+    await page.getByTestId('pf-retry').click()
+    await expect(page.getByTestId('pf-name')).toHaveValue('滨江 3# 楼')
+    await expect(page.getByTestId('pf-memory-count')).toHaveText('3')
+    resolveFirst()
+    await expect(page.getByTestId('pf-name')).toHaveValue('滨江 3# 楼')
   })
 
   test('后端 400 / 409（重复、已满上限）显示后端的 detail', async ({ page, request }) => {
@@ -439,9 +576,6 @@ test.describe('记忆管理', () => {
     await page.getByTestId('acc-tab-memory').click()
     await expect(page.getByTestId('acc-memory')).toBeVisible()
   }
-  const md = (title: string, rows: string[], head = '<!-- format=1; exported_by=chen_jz; date=20261118 -->') =>
-    Buffer.from(`${head}\n# ${title}\n\n| 类别 | 内容 | 来源 |\n| --- | --- | --- |\n${rows.join('\n')}\n`)
-
   test('项目表：项目 / 记忆条数 / 最近写入；"查看与编辑"打开记忆弹窗；"导出"下载 项目名_项目记忆_日期.md', async ({ page, request }) => {
     await seedAll(request)
     await login(page)

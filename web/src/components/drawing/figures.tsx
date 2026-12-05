@@ -1,3 +1,4 @@
+import { useVisibleEffect } from './Retained'
 // 定位图：检查项的局部图缩略图（滚动到可见才加载）+ 点击打开的大图（缩放、平移、局部 / 全图定位切换）。
 // 图片是后端按需生成的 SVG（需登录）：用 fetch 取回后以 blob 交给 <img> 显示，不把 SVG 内容插入页面 DOM；
 // 同一张图只请求一次（按地址缓存，失败也缓存，可点"重试"重新请求）。缩放与平移自己实现，不引入第三方库。
@@ -106,7 +107,7 @@ function Viewer({ figs, start, onClose }: { figs: DrawingFigure[]; start: Drawin
     return { x: cx - r.left - r.width / 2, y: cy - r.top - r.height / 2 }
   }
 
-  useEffect(() => {
+  useVisibleEffect(() => {
     const el = stage.current
     if (!el) return
     const wheel = (e: WheelEvent) => {
@@ -118,7 +119,7 @@ function Viewer({ figs, start, onClose }: { figs: DrawingFigure[]; start: Drawin
     return () => el.removeEventListener('wheel', wheel)
   }, [zoomAt])
 
-  useEffect(() => {
+  useVisibleEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
       else if (e.key === '+' || e.key === '=') zoomAt(1.5, 0, 0)

@@ -1,12 +1,14 @@
 // 确认页的草稿逻辑（纯函数）：改动先存在前端，点"确认，开始审查"时按接口第 12.3 节把完整确认集合一次提交。
 // 草稿只记"用户确认过的房间 / 门"；没有草稿项的对象按接口给的识别结果显示。房间状态、识别依据、类别清单一律取自 /layout，这里不推算。
 import type { CvDoor, CvRoom, CvState } from '../canvas/PlanCanvas'
-import type { ConfirmBody, DrawingLayout, LayoutDoor, LayoutRoom, PolygonOps, Ring, RuleScope } from '../../../types'
+import type { ConfirmBody, DrawingLayout, LayoutDoor, LayoutRoom, PolygonAdd, PolygonOps, Ring, RuleScope } from '../../../types'
 
 export interface RoomEntry { category: string; name?: string }
 export interface DoorEntry { sides: [string, string]; opens_to?: string }
 /** 边界修改（任务 ⑤b，相对原识别）：一个房间一次只做一种；key = a:房间 / s:房间 / m:第一个房间 */
 export type GeomOp =
+  | { t: 'add'; oid: string; order: number; value: PolygonAdd }
+  | { t: 'delete'; oid: string; carriedFrom?: number }
   | { t: 'adjust'; oid: string; outline: Ring }
   | { t: 'split'; oid: string; parts: { outline: Ring; category: string }[] }
   | { t: 'merge'; oids: string[]; category: string; outlines?: Ring[] }
@@ -18,7 +20,7 @@ export type Change =
 /** 撤销 / 重做的一步（按视图分开记录）：一步可以带几处改动（如切分同时去掉这个房间上的确认） */
 export interface Action { viewId: string; changes: Change[] }
 
-export const geomKey = (op: GeomOp) => (op.t === 'adjust' ? `a:${op.oid}` : op.t === 'split' ? `s:${op.oid}` : `m:${op.oids[0]}`)
+export const geomKey = (op: GeomOp) => (op.t === 'add' ? `new:${op.oid}` : op.t === 'delete' ? `del:${op.oid}` : op.t === 'adjust' ? `a:${op.oid}` : op.t === 'split' ? `s:${op.oid}` : `m:${op.oids[0]}`)
 export const opOids = (op: GeomOp) => (op.t === 'merge' ? op.oids : [op.oid])
 
 export const OUTDOOR = ['室外', '阳台/平台', '柜体']
@@ -51,6 +53,13 @@ export function willRebuild(layout: DrawingLayout, draft: Draft): boolean {
 
 /** 打开确认页时的草稿：接口里已是"你已确认"的房间（含沿用）、已确认或沿用的门 */
 export function draftFromLayout(layout: DrawingLayout): Draft {
+  const geom = geomFromLayout(layout.boundary_edits)
+  for (const r of layout.deleted_rooms ?? []) {
+    if (r.reason !== 'deleted') continue
+    const op: GeomOp = { t: 'delete', oid: r.object_id }
+    const key = geomKey(op)
+    geom[key] ??= op
+  }
   const rooms: Record<string, RoomEntry> = {}
   for (const r of layout.rooms) {
     // 阶段 4：按核对口径预填的房间（带 check_rule）不是用户逐个确认的，不进草稿——取消时在提交体的 exclude_rules 里说明
@@ -62,7 +71,7 @@ export function draftFromLayout(layout: DrawingLayout): Draft {
       doors[d.object_id] = { sides: [d.sides[0].room, d.sides[1].room], ...(d.opens_to ? { opens_to: d.opens_to } : {}) }
     }
   }
-  return { rooms, doors, geom: geomFromLayout(layout.boundary_edits) }
+  return { rooms, doors, geom }
 }
 
 /** /layout.boundary_edits（提交体同结构）→ 草稿里的边界修改 */
@@ -71,10 +80,34 @@ export function geomFromLayout(pg: PolygonOps | undefined): Record<string, GeomO
   for (const it of pg?.adjust ?? []) out[`a:${it.object_id}`] = { t: 'adjust', oid: it.object_id, outline: it.outline }
   for (const it of pg?.split ?? []) out[`s:${it.object_id}`] = { t: 'split', oid: it.object_id, parts: it.split.map((o, i) => ({ outline: o, category: it.categories[i] })) }
   for (const it of pg?.merge ?? []) out[`m:${it.object_ids[0]}`] = { t: 'merge', oids: it.object_ids, category: it.category, ...(it.outlines ? { outlines: it.outlines } : {}) }
+  const counts = new Map<string, number>()
+  for (const value of pg?.add ?? []) {
+    const order = (counts.get(value.view_id) ?? 0) + 1
+    counts.set(value.view_id, order)
+    const op: GeomOp = { t: 'add', oid: `${value.view_id}-a${order}`, order, value }
+    out[geomKey(op)] = op
+  }
+  for (const it of pg?.delete ?? []) {
+    const op: GeomOp = { t: 'delete', oid: it.object_id, carriedFrom: it.carried_from }
+    out[geomKey(op)] = op
+  }
   return out
 }
 
+export function additions(geom: Draft['geom']) {
+  return Object.values(geom).filter(op => op.t === 'add').sort((a, b) => a.order - b.order)
+}
+
 /** 草稿里的边界修改 → 提交体 polygons；没有修改返回 undefined（提交体与原来逐字节相同） */
+export function submittedAddIds(geom: Draft['geom']): Map<string, string> {
+  const counts = new Map<string, number>()
+  return new Map(additions(geom).map(({ oid, value: { view_id } }) => {
+    const n = (counts.get(view_id) ?? 0) + 1
+    counts.set(view_id, n)
+    return [oid, `${view_id}-a${n}`]
+  }))
+}
+
 export function polygonsOf(geom: Record<string, GeomOp>): PolygonOps | undefined {
   const ops = Object.values(geom)
   if (!ops.length) return undefined
@@ -82,7 +115,11 @@ export function polygonsOf(geom: Record<string, GeomOp>): PolygonOps | undefined
   for (const op of ops) {
     if (op.t === 'adjust') (out.adjust ??= []).push({ object_id: op.oid, outline: op.outline })
     else if (op.t === 'split') (out.split ??= []).push({ object_id: op.oid, split: op.parts.map(p => p.outline), categories: op.parts.map(p => p.category) })
-    else (out.merge ??= []).push({ object_ids: op.oids, category: op.category, ...(op.outlines ? { outlines: op.outlines } : {}) })
+    else if (op.t === 'delete') (out.delete ??= []).push({ object_id: op.oid })
+    else if (op.t === 'merge') (out.merge ??= []).push({ object_ids: op.oids, category: op.category, ...(op.outlines ? { outlines: op.outlines } : {}) })
+  }
+  for (const { value: { view_id, outline, category, name } } of additions(geom)) {
+    (out.add ??= []).push({ view_id, outline, category, ...(name ? { name } : {}) })
   }
   return out
 }
@@ -109,9 +146,12 @@ export function applyAction(d: Draft, a: Action, dir: 'before' | 'after'): Draft
 /** 提交体：完整确认集合（含之前已确认、未取消的项与未取消的沿用项） */
 export function toBody(d: Draft): ConfirmBody {
   const polygons = polygonsOf(d.geom)
+  const deleted = new Set(polygons?.delete?.map(x => x.object_id))
+  const ids = submittedAddIds(d.geom)
+  const mapped = (id: string) => ids.get(id) ?? id
   return {
-    rooms: Object.entries(d.rooms).map(([object_id, e]) => ({ object_id, confirm: true, category: e.category, ...(e.name ? { name: e.name } : {}) })),
-    doors: Object.entries(d.doors).map(([object_id, e]) => ({ object_id, sides: [...e.sides], ...(e.opens_to ? { opens_to: e.opens_to } : {}) })),
+    rooms: Object.entries(d.rooms).filter(([id]) => !deleted.has(id)).map(([id, e]) => ({ object_id: mapped(id), confirm: true, category: e.category, ...(e.name ? { name: e.name } : {}) })),
+    doors: Object.entries(d.doors).filter(([, e]) => ![...e.sides, e.opens_to ?? ''].some(id => deleted.has(id))).map(([object_id, e]) => ({ object_id, sides: e.sides.map(mapped) as [string, string], ...(e.opens_to ? { opens_to: mapped(e.opens_to) } : {}) })),
     ...(polygons ? { polygons } : {}),
   }
 }
@@ -144,7 +184,7 @@ export function canGiveDoorRule(d: LayoutDoor, _rooms: LayoutRoom[]): boolean {
 export interface RoomShow { state: string; category: string | null; name: string | null; why: string; confirmed: boolean; carried: boolean; rule?: RuleMark }
 
 /** 切分 / 合并得到的房间（类别在切分 / 合并时已选，不再单独确认或改类别；要改先还原边界） */
-export const isGenerated = (r: LayoutRoom) => r.boundary_edit?.kind === 'split' || r.boundary_edit?.kind === 'merge'
+export const isGenerated = (r: LayoutRoom) => r.boundary_edit?.kind === 'add' || r.boundary_edit?.kind === 'split' || r.boundary_edit?.kind === 'merge'
 
 /** 房间按草稿显示：已确认 → "你已确认"；没确认（含取消沿用 / 取消确认）→ 回到接口给的原识别 */
 export function roomShow(r: LayoutRoom, e: RoomEntry | undefined, rule?: RuleMark): RoomShow {

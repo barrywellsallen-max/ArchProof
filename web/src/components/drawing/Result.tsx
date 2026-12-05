@@ -1,3 +1,6 @@
+import { useVisibleEffect } from './Retained'
+import { WindowLoading } from '../WindowLoading'
+import { selectDrawingHistory } from '../../keepAlive'
 import { cachedDrawing, clearDrawingCache, loadDrawing } from './cache'
 // 图纸自查结果页（阶段 3 任务 ③，画板 Ⓓ）：结果显示在整套图画布上（result/ResultCanvas.tsx，复用任务 ② 的 PlanCanvas），
 // 顶栏"返回 · 文件名 · 第 N 版 · 判定版本 | 回到功能格局修改 · 下载"，工具栏"审图批注 / 功能格局 → 图名下拉 → 版本按钮 → 上传修改后的图纸 → 档位筛选与虚线建议"，
@@ -5,7 +8,9 @@ import { cachedDrawing, clearDrawingCache, loadDrawing } from './cache'
 // 本文件保留结果页共用的小组件：检查项与合并项、按规则查看、版本按钮、修正项与复查摘要、退回显示的问题清单等。
 // 只按接口字段渲染，不拼写、不改写任何结论，不自行推算结论、计数、面积。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ApiError, getDrawingCanvas, getDrawingLayout, getPendingProposals, getProjectMyRules, listMyRules, recheckDrawing, rejudgeMyRules, staleOf, unexcludeCheckRule } from '../../api'
+import { ApiError, getDrawingCanvas, getDrawingLayout, getDrawingTask, getPendingProposals, getProjectMyRules, listMyRules, recheckDrawing, rejudgeMyRules, staleOf, unexcludeCheckRule } from '../../api'
+import { getPanelCache, getPanelToken, panelKeys, putPanelCache, setPanelCache } from '../../panelCache'
+import { RefreshButton } from '../RefreshButton'
 import { StaleDialog } from '../../collab'
 import { StaleContext, useStale, type StaleApi } from './stale'
 import type { AnnotationMember, AppliedRuleItem, ApplyProposalsResp, CanvasInfo, ConfirmDiffItem, DrawingClause, DrawingFocusTarget, DrawingItem, DrawingIssue, DrawingLayout, DrawingResult, DrawingRule, DrawingTask, InfoChange, IssueMember, Me, MyRule, PendingProposal, Quota, RecheckVerdict, RevisionRow, RuleProposal } from '../../types'
@@ -20,7 +25,7 @@ import { detectMyRulesChange, getMyRulesRevision, subscribeMyRulesChanged } from
 import { FilesExpiredNote, labelOf, RecheckBox, RecheckTag, ReviseButton } from './Recheck'
 import { entryCount, IssueList, type MyRuleListEntry, type MyRulesListInfo } from './IssueList'
 import { PlanFactsAll } from './PlanFacts'
-import { ConclusionNotes, FindingDetails, ANNO_COLOR, ANNO_STATUSES, DOWNLOADS, GuessText, SUGGEST_COLOR, useAnnotations } from './annoShared'
+import { ConclusionNotes, FindingDetails, ANNO_COLOR, ANNO_STATUSES, DOWNLOADS, GuessText, isHandledValue, isRowHandled, SUGGEST_COLOR, useAnnotations, type SendFeedback } from './annoShared'
 import { ViewSelect } from './canvas/ViewSelect'
 import { ResultCanvas, type Layer, type ResultCanvasHandle } from './result/ResultCanvas'
 import type { MyRulePopMeta } from './result/MarkLayer'
@@ -343,7 +348,7 @@ export function VersionBar({ task, onPickRevision, onPickVersion, busy, readOnly
   const verLabel = versionLabel
   const [menu, setMenu] = useState(false)
   const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
+  useVisibleEffect(() => {
     if (!menu) return
     const down = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setMenu(false) }
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(false) }
@@ -353,7 +358,7 @@ export function VersionBar({ task, onPickRevision, onPickVersion, busy, readOnly
   }, [menu])
   const multi = vs.length > 1
   return (
-    <div className="ver-bar" data-testid="version-bar" ref={box}>
+    <div className="ver-bar" data-testid="version-bar" data-version={cur} ref={box}>
       <div className="seg-tabs" role="tablist" aria-label="图纸版本" data-testid="revision-switch">
         {rs.map(r => {
           const on = r.task_id === task.task_id
@@ -364,7 +369,8 @@ export function VersionBar({ task, onPickRevision, onPickVersion, busy, readOnly
             <span className="ver-item" key={r.task_id}>
               <button className={'seg-tab' + (on ? ' on' : '')} role="tab" aria-selected={on} data-testid={`revision-${r.revision}`} title={tip}
                 aria-haspopup={drop ? 'menu' : undefined} aria-expanded={drop ? menu : undefined}
-                onClick={() => (on ? drop && setMenu(m => !m) : onPickRevision(r.task_id))}>
+                // 切回校验可能尚未返回：即使缓存里只有原始识别，也保留打开意图，避免新版到达后丢失这次点击。
+                onClick={() => (on ? setMenu(m => multi ? !m : true) : onPickRevision(r.task_id))}>
                 第 {r.revision} 版{st === 'queued' || st === 'running' ? '（处理中）' : st === 'expired' ? '（已过期）' : ''}
                 {drop && <span className="ver-caret" aria-hidden data-testid="version-caret">▾</span>}
               </button>
@@ -491,7 +497,7 @@ function InfoChangedBar({ task, onRechecked, onUnauthorized }: { task: DrawingTa
 function DownloadMenu({ downloads }: { downloads: Record<string, string> }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
+  useVisibleEffect(() => {
     if (!open) return
     const down = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
@@ -531,7 +537,7 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
   /** "回到功能格局修改"：进入确认页（提交后回到结果页显示新版本） */
   onEditLayout?: () => void
   /** 阶段 3 任务 ④：图上评论标注 / 画笔标注（用户页传入；管理后台只读不传）。onRefresh：Agent 在评论里重新检查后，结果切到新版本 */
-  comments?: { me: Me; onQuota: (q: Quota) => void; onSessionsChanged: () => void; onRefresh: () => void; shared?: boolean; projectOwner?: boolean }
+  comments?: { me: Me; sessionId?: string | null; onQuota: (q: Quota) => void; onSessionsChanged: () => void; onRefresh: () => void; shared?: boolean; projectOwner?: boolean }
   /** 阶段 4：撤销核对口径等没有返回新版本的操作之后，重读这份图纸的最新版本 */
   onRefresh?: () => void | Promise<void>
   /** 阶段 7：图纸窗口所在项目 id（用于比对项目勾选的我的规则是否变化） */
@@ -550,7 +556,7 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
     setStaleBusy(true)
     try { await onRefresh?.() } finally { setStaleBusy(false); setStale(null) }
   }
-  const pickRevision = onPickRevision ?? ((id: string) => go(drawingHash(id)))
+  const pickRevision = onPickRevision ?? ((id: string) => { selectDrawingHistory(id, id !== task.latest_revision_task_id); go(drawingHash(id)) })
   const rc = r.recheck
   const labels = rc?.available ? rc.labels : undefined
   const labelFor = (it: DrawingIssue) => labelOf(rc, it.rule_id, [it.object_id, ...(it.members ?? []).map(m => m.object_id)])
@@ -566,27 +572,31 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
     if (!useApi) return
     let alive = true
     const cached = cachedDrawing<CanvasInfo>(task.task_id, `${readOnly}:canvas`)
-    if (cached) setCanvasLoad({ s: 'ok', v: cached })
+    if (cached) setCanvasLoad(prev => (prev.s === 'ok' && prev.v === cached ? prev : { s: 'ok', v: cached }))
     // 写操作失效后重读底图时保留已挂载画布，避免关闭当前评论串或重置视口。
-    loadDrawing(task.task_id, `${readOnly}:canvas`, () => getDrawingCanvas(task.task_id, readOnly)).then(v => { if (alive) setCanvasLoad({ s: 'ok', v }) }).catch(e => {
+    loadDrawing(task.task_id, `${readOnly}:canvas`, () => getDrawingCanvas(task.task_id, readOnly)).then(v => {
+      if (alive) setCanvasLoad(prev => (prev.s === 'ok' && prev.v === v ? prev : { s: 'ok', v }))
+    }).catch(e => {
       if (!alive) return
       if (e instanceof ApiError && e.status === 401) { onUnauthorized?.(); return }
       setCanvasLoad({ s: 'err', msg: e instanceof ApiError ? e.message : '网络异常，没有读取到整套图画布，请重试。' })
     })
     return () => { alive = false }
-  }, [useApi, task, readOnly, onUnauthorized])
-  useEffect(() => {
+  }, [useApi, task.task_id, readOnly, onUnauthorized])
+  useVisibleEffect(() => {
     if (!useApi) return
     let alive = true
     const cached = cachedDrawing<DrawingLayout>(task.task_id, `${readOnly}:layout:${!!comments?.shared}:${task.version}`)
-    if (cached) setLayoutLoad({ s: 'ok', v: cached })
-    loadDrawing(task.task_id, `${readOnly}:layout:${!!comments?.shared}:${task.version}`, () => getDrawingLayout(task.task_id, task.version, readOnly), !!comments?.shared).then(v => { if (alive) setLayoutLoad({ s: 'ok', v }) }).catch(e => {
+    if (cached) setLayoutLoad(prev => (prev.s === 'ok' && prev.v === cached ? prev : { s: 'ok', v: cached }))
+    loadDrawing(task.task_id, `${readOnly}:layout:${!!comments?.shared}:${task.version}`, () => getDrawingLayout(task.task_id, task.version, readOnly), !!comments?.shared).then(v => {
+      if (alive) setLayoutLoad(prev => (prev.s === 'ok' && prev.v === v ? prev : { s: 'ok', v }))
+    }).catch(e => {
       if (!alive) return
       if (e instanceof ApiError && e.status === 401) { onUnauthorized?.(); return }
       setLayoutLoad({ s: 'err', msg: e instanceof ApiError ? e.message : '没有读取到功能格局' })
     })
     return () => { alive = false }
-  }, [useApi, task, task.task_id, task.version, task.result?.check_rules?.applied_count, task.result?.check_rules?.excluded_count, readOnly, onUnauthorized, comments?.shared])
+  }, [useApi, task.task_id, task.version, task.result?.check_rules?.applied_count, task.result?.check_rules?.excluded_count, readOnly, onUnauthorized, comments?.shared])
 
   const pages = useMemo(() => placedPages(anno.data), [anno.data])
   const canvas = canvasLoad.s === 'ok' ? canvasLoad.v : null
@@ -604,41 +614,106 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
   const [cardOpen, setCardOpenState] = useState(() => { try { return localStorage.getItem(CARD_OPEN_KEY) !== '0' } catch { return true } })
   const setCardOpen = useCallback((v: boolean) => { setCardOpenState(v); try { localStorage.setItem(CARD_OPEN_KEY, v ? '1' : '0') } catch { /* 忽略 */ } }, [])
   const [selected, setSelected] = useState('')
+  const [tempLocate, setTempLocate] = useState(false)
   const [diffSel, setDiffSel] = useState('')
+  const [deletedSel, setDeletedSel] = useState('')
   const [shown, setShown] = useState<Record<string, boolean>>({ 问题: true, 建议: true, 需核对: true })      // 档位筛选默认全部勾选
   const [showSuggest, setShowSuggest] = useState(true)
   const [hiCat, setHiCat] = useState<{ viewId: string; category: string } | null>(null)
   const cv = useRef<ResultCanvasHandle>(null)
   const [ruleSel, setRuleSel] = useState('')              // 阶段 4：选中的"按口径"位置（口径编号|房间编号）
   const [giveRoom, setGiveRoom] = useState<{ objectId: string; category: string } | null>(null)
-  const [pendingProposals, setPendingProposals] = useState<PendingProposal[]>([])
+  const [pendingProposals, setPendingProposals] = useState<PendingProposal[]>(() => (
+    !readOnly && !expired && task.status === 'done'
+      ? getPanelCache<PendingProposal[]>(panelKeys.pendingProposals(task.task_id)) ?? []
+      : []
+  ))
+  const [rulesRefreshing, setRulesRefreshing] = useState(false)
+  const [rulesRefreshErr, setRulesRefreshErr] = useState('')
   const [rejudgeOpen, setRejudgeOpen] = useState(false)
   const [rejudgeNote, setRejudgeNote] = useState('')
   const [commentReloadKey, setCommentReloadKey] = useState(0)
-  useEffect(() => { setSelected(''); setDiffSel(''); setHiCat(null); setRuleSel(''); setGiveRoom(null) }, [task.task_id, task.version])
-  useEffect(() => { setRejudgeOpen(false); setRejudgeNote('') }, [task.task_id])
+  const [handledToast, setHandledToast] = useState('')
+  const [revealHandledKey, setRevealHandledKey] = useState(0)
+  const aliveRef = useRef(true)
+  useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false } }, [])
+  const toastTimer = useRef<number | null>(null)
+  const showHandledToast = useCallback((msg: string) => {
+    if (toastTimer.current != null) window.clearTimeout(toastTimer.current)
+    setHandledToast(msg)
+    if (msg) toastTimer.current = window.setTimeout(() => { setHandledToast(''); toastTimer.current = null }, 3500)
+  }, [])
+  useEffect(() => () => { if (toastTimer.current != null) window.clearTimeout(toastTimer.current) }, [])
+  useEffect(() => { setSelected(''); setTempLocate(false); setDiffSel(''); setDeletedSel(''); setHiCat(null); setRuleSel(''); setGiveRoom(null) }, [task.task_id, task.version])
+  useEffect(() => { setRejudgeOpen(false); setRejudgeNote(''); setRulesRefreshErr(''); showHandledToast('') }, [task.task_id, showHandledToast])
 
   const loadPending = useCallback(async () => {
     if (readOnly || expired || task.status !== 'done') { setPendingProposals([]); return }
+    const pk = panelKeys.pendingProposals(task.task_id)
+    const cached = getPanelCache<PendingProposal[]>(pk)
+    if (cached) setPendingProposals(prev => (JSON.stringify(prev) === JSON.stringify(cached) ? prev : cached))
+    const tok = getPanelToken(pk)
     try {
       const d = await getPendingProposals(task.task_id)
-      setPendingProposals(d.proposals)
+      if (!aliveRef.current) return
+      const ch = putPanelCache(pk, d.proposals, tok)
+      if (ch === null) return
+      if (ch || !cached) setPendingProposals(d.proposals)
     } catch (e) {
+      if (!aliveRef.current) return
       if (e instanceof ApiError && e.status === 401) onUnauthorized?.()
     }
   }, [readOnly, expired, task.task_id, task.status, onUnauthorized])
+
+  const refreshRulesTab = useCallback(async () => {
+    if (rulesRefreshing) return
+    setRulesRefreshing(true); setRulesRefreshErr('')
+    try {
+      const pk = panelKeys.pendingProposals(task.task_id)
+      const pendingPromise = !readOnly && !expired && task.status === 'done'
+        ? getPendingProposals(task.task_id)
+        : Promise.resolve(null)
+      const taskPromise = onRechecked
+        ? getDrawingTask(task.task_id)
+        : Promise.resolve(onRefresh?.()).then(() => null)
+      const [pResp, freshTask] = await Promise.all([pendingPromise, taskPromise])
+      if (!aliveRef.current) return
+      if (pResp) {
+        setPanelCache(pk, pResp.proposals)
+        setPendingProposals(pResp.proposals)
+      }
+      if (freshTask) onRechecked?.(freshTask)
+    } catch (e) {
+      if (!aliveRef.current) return
+      if (e instanceof ApiError && e.status === 401) { onUnauthorized?.(); return }
+      setRulesRefreshErr(e instanceof Error ? e.message : '刷新口径失败，请重试')
+    } finally {
+      if (aliveRef.current) setRulesRefreshing(false)
+    }
+  }, [expired, onRechecked, onRefresh, onUnauthorized, readOnly, rulesRefreshing, task.status, task.task_id])
 
   useEffect(() => {
     void loadPending()
   }, [loadPending, task.version, task.latest_version, task.result?.check_rules?.applied_count])
 
-  const sendFeedback = useCallback<typeof anno.send>(async (row, v, note) => {
-    await anno.send(row, v, note)
+  const sendFeedbackCore = useCallback(async (source: 'list' | 'canvas', row: RevisionRow, v: import('../../types').FeedbackValue, note: string) => {
+    const wasHandled = isRowHandled(row)
+    const got = await anno.send(row, v, note)
     if (note.trim() || row.feedback?.proposal) void loadPending()
-  }, [anno, loadPending])
+    const nowHandled = isHandledValue(got.value)
+    if (!wasHandled && nowHandled) {
+      showHandledToast('已处理，图上不再圈出（可在「已处理」里撤销）')
+      if (source === 'list') setSelected(cur => (cur === row.code ? '' : cur))
+    } else if (wasHandled && !nowHandled) {
+      showHandledToast('')
+      setTempLocate(false)
+    }
+  }, [anno, loadPending, showHandledToast])
+  const sendFeedbackList = useCallback<SendFeedback>((row, v, note) => sendFeedbackCore('list', row, v, note), [sendFeedbackCore])
+  const sendFeedbackCanvas = useCallback<SendFeedback>((row, v, note) => sendFeedbackCore('canvas', row, v, note), [sendFeedbackCore])
 
   const commentsOn = !readOnly && !!comments && !expired && !!canvas
-  const commentState = useComments({ taskId: task.task_id, enabled: commentsOn, me: comments?.me ?? NO_ME,
+  const commentState = useComments({ taskId: task.task_id, sessionId: comments?.sessionId, enabled: commentsOn, me: comments?.me ?? NO_ME,
     onQuota: comments?.onQuota ?? noop, onUnauthorized: onUnauthorized ?? noop, onSessionsChanged: comments?.onSessionsChanged ?? noop,
     onRechecked: comments?.onRefresh ?? noop, shared: comments?.shared, projectOwner: comments?.projectOwner,
     reloadKey: commentReloadKey, onProposalDone: () => void loadPending(), onDeleted: () => void loadPending() })
@@ -648,31 +723,32 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
   const rows = anno.data?.rows
   const rowByCode = useMemo(() => new Map((rows ?? []).map(x => [x.code, x])), [rows])
   const noteOf = useCallback((row: RevisionRow | undefined) => (row ? userNote(r, row.rule_id, row.object_id, [row.line1, row.line2]) : ''), [r])
-  const tierCount = (t: string) => new Set((rows ?? []).filter(x => !x.rule_id.startsWith('my-') && x.status === t).map(x => x.group)).size
+  const tierCount = (t: string) => new Set((rows ?? []).filter(x => !x.rule_id.startsWith('my-') && x.status === t && !isRowHandled(x)).map(x => x.group)).size
 
   const chooseTab = (t: CardTab) => { setTouched(true); setTab(t); if (t === 'zones' || t === 'issues') setLayer(t === 'zones' ? 'plan' : 'anno') }
   const chooseLayer = (l: Layer) => { setTouched(true); setLayer(l); if (l === 'anno') setHiCat(null) }
   /** 图上点批注：卡片切到问题清单（清单展开所在分组、滚动并高亮） */
-  const selectFromCanvas = useCallback((code: string) => { setSelected(code); setDiffSel(''); if (code) { setTab('issues'); setRuleSel(''); setGiveRoom(null) } }, [])
+  const selectFromCanvas = useCallback((code: string) => { setTempLocate(false); setSelected(code); setDiffSel(''); setDeletedSel(''); if (code) { setTab('issues'); setRuleSel(''); setGiveRoom(null) } }, [])
   /** 点清单条目：切到审图批注、显示该档位、画布移到该处并弹出浮窗 */
   const pickFromList = useCallback((code: string) => {
-    setLayer('anno'); setHiCat(null); setDiffSel(''); setRuleSel(''); setGiveRoom(null)
+    setLayer('anno'); setHiCat(null); setDiffSel(''); setDeletedSel(''); setRuleSel(''); setGiveRoom(null)
     const row = rowByCode.get(code)
     if (row) setShown(s => (s[row.status] === false ? { ...s, [row.status]: true } : s))
+    setTempLocate(isRowHandled(row))
     setSelected(code)
     requestAnimationFrame(() => cv.current?.focusCode(code))
   }, [rowByCode])
   const pickDiff = useCallback((it: ConfirmDiffItem) => {
-    setGiveRoom(null)
+    setGiveRoom(null); setDeletedSel('')
     const row = (rows ?? []).find(x => x.key === it.key)
     if (row?.page_id) { pickFromList(row.code); setDiffSel(it.key); return }
     setDiffSel(it.key)
     const oid = it.key.slice(it.rule.length + 1, it.key.lastIndexOf('|'))
     const loc = [...r.rules, ...(r.consistency?.sections ?? [])].find(x => x.id === it.rule)?.items.find(i => i.object_id === oid)?.location
-    if (loc?.x != null && loc?.y != null && canvas) { setLayer('anno'); setSelected(''); cv.current?.focusPoint(loc.x, loc.y) }
+    if (loc?.x != null && loc?.y != null && canvas) { setLayer('anno'); setTempLocate(false); setSelected(''); cv.current?.focusPoint(loc.x, loc.y) }
   }, [rows, r, canvas, pickFromList])
   const pickZone = (viewId: string, category: string) => {
-    setTouched(true); setLayer('plan'); setSelected(''); setGiveRoom(null)
+    setTouched(true); setLayer('plan'); setTempLocate(false); setSelected(''); setDeletedSel(''); setGiveRoom(null)
     setHiCat(h => (h && h.viewId === viewId && h.category === category ? null : { viewId, category }))
     cv.current?.jumpToView(viewId)
   }
@@ -703,7 +779,7 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
     void loadPending()
   }, [onRechecked, loadPending])
   const pickRule = useCallback((it: AppliedRuleItem) => {
-    setLayer('anno'); setHiCat(null); setSelected(''); setDiffSel(''); setGiveRoom(null)
+    setLayer('anno'); setHiCat(null); setTempLocate(false); setSelected(''); setDiffSel(''); setDeletedSel(''); setGiveRoom(null)
     setRuleSel(k => (k === ruleKey(it) ? '' : ruleKey(it)))
     if (it.kind === 'door' || it.door_object_id) {
       const ld = layout?.doors.find(d => d.object_id === (it.door_object_id ?? it.room_object_id))
@@ -721,7 +797,7 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
       if (prop.task_id && prop.task_id !== task.task_id) pickRevision(prop.task_id)
       return
     }
-    setLayer('anno'); setHiCat(null); setSelected(''); setDiffSel(''); setRuleSel('')
+    setLayer('anno'); setHiCat(null); setTempLocate(false); setSelected(''); setDiffSel(''); setDeletedSel(''); setRuleSel('')
     setGiveRoom({ objectId: prop.object_id, category: prop.category })
     requestAnimationFrame(() => cv.current?.focusRoom(prop.object_id))
   }, [readOnly, expired, layout, task.task_id, pickRevision])
@@ -758,12 +834,12 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
         inProject={task.in_project}
         taskReadyError={taskReadyError}
         compact={compact}
-        onSend={sendFeedback}
+        onSend={compact ? sendFeedbackCanvas : sendFeedbackList}
         onSaved={t => { setCommentReloadKey(k => k + 1); onRechecked?.(t) }}
         onUnauthorized={onUnauthorized}
       />
     )
-  }, [readOnly, task.task_id, task.version, task.in_project, resultItemMap, layout, taskReadyError, onRechecked, onUnauthorized, sendFeedback])
+  }, [readOnly, task.task_id, task.version, task.in_project, resultItemMap, layout, taskReadyError, onRechecked, onUnauthorized, sendFeedbackCanvas, sendFeedbackList])
   const displayAnnotations = useMemo(() => {
     const byCode = new Map([
       ...r.rules,
@@ -880,11 +956,12 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
   }, [myRulesRejudging, task, onRechecked, onRefresh, onUnauthorized])
 
   const pickMyRuleItem = useCallback((entry: MyRuleListEntry) => {
-    setLayer('anno'); setHiCat(null); setDiffSel(''); setRuleSel(''); setGiveRoom(null)
+    setLayer('anno'); setHiCat(null); setDiffSel(''); setDeletedSel(''); setRuleSel(''); setGiveRoom(null)
     if (entry.annoCode && locate(pages, entry.annoCode)) {
       pickFromList(entry.annoCode)
       return
     }
+    setTempLocate(isRowHandled(entry.row))
     setSelected(entry.annoCode ?? entry.code)
     const loc = entry.item.location
     if (loc?.x != null && loc?.y != null) {
@@ -958,8 +1035,30 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
   const issueCount = (anno.data ? entryCount(anno.data.rows, labels) : r.issues.length) + ruleAppliedInCount.length
 
   const issuesBody = anno.data
-    ? <IssueList data={displayAnnotations!} labels={labels} selected={selected} readOnly={readOnly} onPick={pickFromList} onSend={sendFeedback} head={<IssueCountsBar result={r} />}
-        confirmDiff={r.confirm_diff} diffNote={diffNote} onPickDiff={pickDiff} diffSelected={diffSel} rules={ruleInfo} waiveFor={readOnly ? undefined : r => waiveFor(r, false)} myRules={myRulesInfo} />
+    ? <IssueList data={displayAnnotations!} labels={labels} selected={selected} readOnly={readOnly} onPick={pickFromList} onSend={sendFeedbackList} head={<IssueCountsBar result={r} />}
+        deletedRooms={r.deleted_rooms?.length ? <section className="il-deleted" data-testid="result-deleted-rooms">
+          <strong>你删除的房间</strong>
+          <ul className="il-items">{r.deleted_rooms.map(room => {
+            const title = layout?.views.find(v => v.view_id === room.view_id)?.title ?? canvas?.views.find(v => v.view_id === room.view_id)?.title
+            const coverSources = room.by?.map(id => {
+              const source = layout?.rooms.find(r => r.object_id === id)
+              return source?.name || source?.category || id
+            }).join('、')
+            return <li key={room.object_id} className={'il-item' + (deletedSel === room.object_id ? ' on' : '')}>
+              <button className="il-main" type="button" data-testid="result-deleted-room" data-anno-keep onClick={() => {
+                setTempLocate(false); setSelected(''); setDiffSel(''); setRuleSel(''); setGiveRoom(null); setDeletedSel(room.object_id)
+                const origin = layout?.origin_rooms?.find(x => x.object_id === room.object_id)
+                if (origin?.outline.length) cv.current?.focusDeletedRoom(origin.outline)
+                else cv.current?.jumpToView(room.view_id)
+              }}>
+                <span className="il-head"><b>{room.label || '无名称房间'}</b></span>
+                <span className="small muted">{[title, room.category, room.area_m2 == null ? null : `${room.area_m2.toFixed(2)} m²`].filter(Boolean).join(' · ')}</span>
+                <span className="small">{room.reason === 'covered' ? `被你新增的房间覆盖${coverSources ? `（${coverSources}）` : ''}` : '你删除的'}</span>
+              </button>
+            </li>
+          })}</ul>
+        </section> : undefined}
+        confirmDiff={r.confirm_diff} diffNote={diffNote} onPickDiff={pickDiff} diffSelected={diffSel} rules={ruleInfo} waiveFor={readOnly ? undefined : r => waiveFor(r, false)} myRules={myRulesInfo} revealHandledKey={revealHandledKey} />
     : (expired || anno.err)
       ? <><IssueCountsBar result={r} /><FallbackIssues r={r} labelFor={labelFor} /></>
       : <div className="il" data-testid="list-loading"><div className="small muted" role="status">正在读取问题清单……</div></div>
@@ -971,6 +1070,11 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
   useEffect(() => { if (tab === 'rules' && !showRules && !rejudgeNote) setTab('issues'); if (tab === 'comments' && !commentsOn) setTab('issues') }, [tab, showRules, rejudgeNote, commentsOn])
   const openRules = () => { setCardOpen(true); setTouched(true); setTab('rules') }
   const rulesBody = <div className="rs-rules-panel" data-testid="rules-panel">
+    <div className="rs-rules-head">
+      <span className="small muted">核对口径</span>
+      <RefreshButton testId="rules-tab-refresh" spinning={rulesRefreshing} onClick={() => void refreshRulesTab()} />
+    </div>
+    {rulesRefreshErr && <div className="pd-err" role="alert" data-testid="rules-tab-error">{rulesRefreshErr}</div>}
     {rejudgeNote && <div role="status" data-testid="rejudge-result"><span data-testid="rejudge-done-text">{rejudgeNote}</span><button type="button" className="btn btn-ghost btn-sm" onClick={() => setRejudgeNote('')}>关闭</button></div>}
     {!readOnly && pendingProposals.length > 0 && <div className="rs-comments-head"><span>待生效的口径建议 {pendingProposals.length} 条</span><button type="button" className="btn btn-primary" data-testid="apply-proposals" onClick={() => setRejudgeOpen(true)}>生效</button></div>}
     {cr && cr.applied_count > 0 && <RuleBar check={cr} readOnly={readOnly} onRefresh={() => onRefresh?.()} onUnauthorized={onUnauthorized} />}
@@ -1057,9 +1161,9 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
     )
   } else {
     main = (
-      <ResultCanvas ref={cv} taskId={task.task_id} canvas={canvas} anno={displayAnnotations} layout={layout} layer={layer}
-        shown={shown} showSuggest={showSuggest} selected={selected} onSelect={selectFromCanvas} hiCat={hiCat} labels={labels} readOnly={readOnly}
-        noteOf={noteOf} onSend={sendFeedback} onShowInList={code => { setCardOpen(true); setTab('issues'); setSelected(code); setDiffSel('') }}
+      <ResultCanvas deletedRoomId={deletedSel} ref={cv} taskId={task.task_id} canvas={canvas} anno={displayAnnotations} layout={layout} layer={layer}
+        shown={shown} showSuggest={showSuggest} selected={selected} tempLocate={tempLocate} onSelect={selectFromCanvas} hiCat={hiCat} labels={labels} readOnly={readOnly}
+        noteOf={noteOf} onSend={sendFeedbackCanvas} onShowInList={code => { setCardOpen(true); setTab('issues'); setSelected(code); setDiffSel(''); setDeletedSel(''); setRevealHandledKey(k => k + 1) }}
         header={header} floating={card}
         comments={!readOnly && comments ? { me: comments.me, onQuota: comments.onQuota, onUnauthorized: onUnauthorized ?? (() => undefined), onSessionsChanged: comments.onSessionsChanged, onRechecked: comments.onRefresh, onOpenProposal: openProposal, shared: comments.shared, projectOwner: comments.projectOwner, reloadKey: commentReloadKey, onProposalDone: () => void loadPending(), onDeleted: () => void loadPending() } : undefined}
         commentState={commentState} commentsHidden={commentsHidden} onShowComments={showComments}
@@ -1099,18 +1203,23 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
         <WholeBox result={r} />
         {noBox && <div className="small muted" role="status" data-testid="no-world-box">这份结果的批注没有整套图坐标（旧版本数据），图上不显示批注框；问题清单照常可用。</div>}
       </div>
-      <div className={'rs-main' + (switching || annoLoading ? ' switching' : '')} aria-busy={switching || annoLoading} data-testid="rs-main">{main}</div>
+      <div className={'rs-main' + (switching || annoLoading ? ' switching' : '')} aria-busy={switching || annoLoading} data-testid="rs-main">{main}<WindowLoading loading={!ready} /></div>
       {rejudgeOpen && (
         <RejudgeDialog
           taskId={task.task_id}
           proposals={pendingProposals}
           onApplied={handleRejudgeApplied}
-          onDismissed={id => setPendingProposals(prev => prev.filter(p => p.id !== id))}
+          onDismissed={id => setPendingProposals(prev => {
+            const next = prev.filter(p => p.id !== id)
+            setPanelCache(panelKeys.pendingProposals(task.task_id), next)
+            return next
+          })}
           onClose={() => setRejudgeOpen(false)}
           onUnauthorized={onUnauthorized}
         />
       )}
       {stale && <StaleDialog kind="drawing" by={stale.by} message={stale.message} busy={staleBusy} onCancel={() => setStale(null)} onRefresh={() => void refreshStale()} />}
+      {handledToast && <div className="toast toast-info" role="status" data-testid="handled-toast">{handledToast}</div>}
     </div>
     </StaleContext.Provider>
   )

@@ -117,6 +117,9 @@ def run_rules(analysis, premise: Premise):
     uobj = set(((analysis.get("user") or {}).get("objects") or {}).keys())
     for r in out["rules"]:              # 没有具体对象的检查项（层数、踢面高、整体）也给稳定编号
         for it in r["items"]:
+            if "（依据你新增的房间）" in it.get("finding", ""):
+                it["user_basis"] = "新增的房间"
+                it["user_provided"] = True
             if not it.get("object_id"):
                 it["object_id"] = f"{r['id']}-{it['item']}"
             if it["object_id"] in uobj:   # 用户修正过的对象：注明依据

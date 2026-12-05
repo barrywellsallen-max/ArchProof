@@ -13,7 +13,7 @@
 """
 import re
 
-from retrieval.qa.summary import PERSONAL_NOTE
+from retrieval.qa.summary import is_personal_note
 
 HEADER_RE = re.compile(r"^【([^】]+)】\s*$")
 ITEM_RE = re.compile(r"^(?P<n>\d+)[.、．]\s*(?P<text>.*?)\s*(?P<tags>(?:\[c\d+\]\s*)+)(?P<tail>(?:（[^（）]*）\s*)*)$", re.S)
@@ -50,7 +50,7 @@ def parse_item(chunk):
     for g in GROUP_RE.findall(m.group("tail")):
         if g.startswith("所引"):
             abolished += CITE_RE.findall(g)
-        elif g == PERSONAL_NOTE:
+        elif is_personal_note(g):
             personal = g
         else:
             pending += [p.strip() for p in g.split("；") if p.strip()]

@@ -1,11 +1,13 @@
 // 画板 Ⓖ：项目记忆弹窗里的"核对口径"一类。数据来自口径接口（GET /api/projects/{id}/check-rules），不是记忆接口：
 // 每条显示措辞、状态（生效中 / 已暂停）、只读的同类条件、来源与范围、套用统计；[查看套用位置] [暂停 / 恢复] [撤销]（先确认，文案取 stats.undo_text）。
 // 条件、统计、撤销说明都取自接口；操作后一行提示（画板 msgText 的写法）。导出 / 导入不涉及口径（第 47 条 A）。
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiError, deleteCheckRule, getCheckRulePlaces, patchCheckRule } from '../../../api'
 import { useViewer } from '../../../collab'
+import { getPanelCache, getPanelToken, invalidatePanelCache, panelKeys, putPanelCache, setPanelCache } from '../../../panelCache'
 import { drawingHash, go } from '../../../route'
 import type { CheckRule, RulePlace } from '../../../types'
+import { RefreshButton } from '../../RefreshButton'
 
 export const RULES_NOTE = '核对口径只改识别出的房间类别，不改限值；只在本项目内生效。撤销后，套用过的位置恢复原判定。'
 
@@ -27,10 +29,14 @@ function RuleCard({ rule, onRule, onRemoved, onMsg, onUnauthorized, onClose }: {
   const [confirm, setConfirm] = useState(false)
   const [editing, setEditing] = useState(false)
   const [draftText, setDraftText] = useState(rule.text)
+  const placesKey = panelKeys.checkRulePlaces(rule.rule_id)
   const [open, setOpen] = useState(false)
-  const [places, setPlaces] = useState<Places | null>(null)
+  const [places, setPlaces] = useState<Places | null>(() => getPanelCache<Places>(placesKey) ?? null)
+  const [placesRefreshing, setPlacesRefreshing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const aliveRef = useRef(true)
+  useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false } }, [])
   const paused = rule.status === 'paused'
   const st = rule.stats
   const fail = (e: unknown, fb: string) => { if (e instanceof ApiError && e.status === 401) onUnauthorized(); else setErr(e instanceof Error ? e.message : fb) }
@@ -38,16 +44,44 @@ function RuleCard({ rule, onRule, onRemoved, onMsg, onUnauthorized, onClose }: {
   const togglePlaces = async () => {
     if (open) { setOpen(false); return }
     setOpen(true); setErr('')
-    if (places) return
+    const cached = getPanelCache<Places>(placesKey)
+    const hadCache = !!cached
+    if (hadCache) setPlaces(cached)
+    const tok = getPanelToken(placesKey)
     try {
       const d = await getCheckRulePlaces(rule.rule_id)
-      setPlaces({ applied: d.applied, not_applied: d.not_applied, excluded: d.excluded, conflicts: d.conflicts as RulePlace[] })
-    } catch (e) { fail(e, '没有读取到套用位置，请重试') }
+      if (!aliveRef.current) return
+      const next: Places = { applied: d.applied, not_applied: d.not_applied, excluded: d.excluded, conflicts: d.conflicts as RulePlace[] }
+      const ch = putPanelCache(placesKey, next, tok)
+      if (ch === null) return
+      if (ch || !hadCache) setPlaces(next)
+    } catch (e) {
+      if (!aliveRef.current) return
+      if (e instanceof ApiError && e.status === 401) { onUnauthorized(); return }
+      if (!hadCache) fail(e, '没有读取到套用位置，请重试')
+    }
+  }
+  const refreshPlaces = async () => {
+    if (placesRefreshing) return
+    setPlacesRefreshing(true); setErr('')
+    try {
+      const d = await getCheckRulePlaces(rule.rule_id)
+      if (!aliveRef.current) return
+      const next: Places = { applied: d.applied, not_applied: d.not_applied, excluded: d.excluded, conflicts: d.conflicts as RulePlace[] }
+      setPanelCache(placesKey, next)
+      setPlaces(next)
+    } catch (e) {
+      if (!aliveRef.current) return
+      fail(e, '刷新套用位置失败，请重试')
+    } finally {
+      if (aliveRef.current) setPlacesRefreshing(false)
+    }
   }
   const togglePause = async () => {
     setBusy(true); setErr('')
     try {
       const d = await patchCheckRule(rule.rule_id, { status: paused ? 'active' : 'paused' })
+      invalidatePanelCache(placesKey)
       onRule(d.rule); setPlaces(null); setOpen(false)
       onMsg(paused ? `已恢复「${rule.text}」，相关图纸已重新检查。` : `已暂停「${rule.text}」：暂不套用，相关位置按原判定。`)
     } catch (e) { fail(e, '没有保存成功，请重试') } finally { setBusy(false) }
@@ -58,13 +92,14 @@ function RuleCard({ rule, onRule, onRemoved, onMsg, onUnauthorized, onClose }: {
     setBusy(true); setErr('')
     try {
       const d = await patchCheckRule(rule.rule_id, { text })
+      invalidatePanelCache(placesKey)
       onRule(d.rule); setEditing(false); setPlaces(null)
       onMsg(`已修改口径措辞为「${d.rule.text}」。`)
     } catch (e) { fail(e, '没有保存成功，请重试') } finally { setBusy(false) }
   }
   const revoke = async () => {
     setBusy(true); setErr('')
-    try { await deleteCheckRule(rule.rule_id); onRemoved(rule.rule_id); onMsg(`已撤销「${rule.text}」，套用过的位置已恢复原判定并重新检查。`) }
+    try { await deleteCheckRule(rule.rule_id); invalidatePanelCache(placesKey); onRemoved(rule.rule_id); onMsg(`已撤销「${rule.text}」，套用过的位置已恢复原判定并重新检查。`) }
     catch (e) { fail(e, '没有撤销成功，请重试') } finally { setBusy(false) }
   }
   const openDrawing = (taskId: string) => { onClose(); go(drawingHash(taskId)) }
@@ -89,7 +124,11 @@ function RuleCard({ rule, onRule, onRemoved, onMsg, onUnauthorized, onClose }: {
       {err && <div className="pd-err" role="alert" data-testid="mem-rule-error">{err}</div>}
       {open && (
         <div className="rl-places" data-testid="mem-rule-places">
-          {!places && <span className="small muted" role="status">正在读取……</span>}
+          <div className="mem-places-head">
+            <span className="small muted">套用位置</span>
+            <RefreshButton testId="mem-rule-places-refresh" spinning={placesRefreshing} onClick={() => void refreshPlaces()} />
+          </div>
+          {!places && <span className="small muted" role="status" data-testid="mem-rule-places-loading">正在读取……</span>}
           {places && (
             <ul>
               {places.applied.map((p, i) => placeRow(p, `a${i}`))}

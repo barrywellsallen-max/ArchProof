@@ -6,7 +6,7 @@ import { ClauseItem, errText } from './common'
 
 const PAGE = 50
 
-export function ClauseBrowser({ docId, onUnauthorized }: { docId: string; onUnauthorized: () => void }) {
+export function ClauseBrowser({ docId, onUnauthorized, readonly = false }: { docId: string; onUnauthorized: () => void; readonly?: boolean }) {
   const [items, setItems] = useState<LibClause[]>([])
   const [total, setTotal] = useState<number | null>(null)
   const [err, setErr] = useState('')
@@ -49,14 +49,14 @@ export function ClauseBrowser({ docId, onUnauthorized }: { docId: string; onUnau
       {findErr && <div className="a-error" role="alert" data-testid="lib-find-error">{findErr}</div>}
       {found && (
         <div data-testid="lib-found">
-          {found.map(c => <ClauseItem key={c.record_id} c={c} />)}
+          {found.map(c => <ClauseItem key={c.record_id} c={c} hideFigures={readonly} />)}
         </div>
       )}
       {!found && (
         <>
           {err && <div className="a-error" role="alert">{err}</div>}
           <div className="lib-clauses" data-testid="lib-clauses">
-            {items.map(c => <ClauseItem key={c.record_id} c={c} />)}
+            {items.map(c => <ClauseItem key={c.record_id} c={c} hideFigures={readonly} />)}
           </div>
           <div className="small muted num" data-testid="lib-clauses-count">已显示 {items.length}{total != null ? ` / ${total}` : ''} 条记录</div>
           {total != null && items.length < total && (

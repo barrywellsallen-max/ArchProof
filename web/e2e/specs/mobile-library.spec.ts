@@ -32,6 +32,9 @@ test('入口放进历史抽屉（没有文件也显示）；表头没有新增�
   expect((await page.getByTestId('lib-upload-btn').boundingBox())!.height).toBeGreaterThanOrEqual(36)
   await page.getByTestId('lib-upload-btn').tap()
   await expect(page.getByTestId('lib-doc')).toHaveCount(1)
+  const meta = page.getByTestId('lib-doc').locator('.lib-doc-meta')
+  await expect(meta).toHaveCSS('font-size', '14px')
+  expect(await meta.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   await noHScroll(page)
   void request
 })

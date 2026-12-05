@@ -179,7 +179,7 @@ class TestPdfAndList(unittest.TestCase):
         self.assertEqual(ws["A2"].value, "AI 可能会犯错，结果仅供参考。")
         head = [c.value for c in ws[3]]
         self.assertEqual(head, ["编号", "图名 / 楼层 / 位置", "档位", "问题描述", "依据", "说明与修改建议", "虚线建议", "设计师反馈", "备注"])
-        self.assertEqual(ws.cell(row=4, column=8).value, "不认同（我认为没问题）")
+        self.assertEqual(ws.cell(row=4, column=8).value, "不认同 ×")
         self.assertEqual(ws.cell(row=4, column=9).value, "我认为没问题")
         self.assertEqual(ws.cell(row=4, column=1).value, m["rows"][0]["code"])
 
@@ -276,7 +276,7 @@ class TestApi(unittest.TestCase):
         got = next(x for x in a["rows"] if x["key"] == row["key"])
         self.assertEqual(got["feedback"]["value"], "disagree")
         self.assertEqual(got["feedback"]["note"], "我认为没问题")
-        self.assertEqual(a["feedback_counts"], {"resolved": 0, "unresolved": 0, "disagree": 1})
+        self.assertEqual(a["feedback_counts"], {"resolved": 0, "unresolved": 0, "disagree": 1, "noted": 0})
         with store._lock, store._conn() as c:
             n = c.execute("SELECT COUNT(*) n FROM drawing_item_feedback WHERE task_id=? AND item_key=?", (self.tid, row["key"])).fetchone()["n"]
         self.assertEqual(n, 2)

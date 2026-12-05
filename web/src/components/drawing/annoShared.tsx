@@ -1,3 +1,4 @@
+import { useVisibleEffect } from './Retained'
 import { cachedDrawing, loadDrawing } from './cache'
 // 审图批注的共用部分（前端打磨 11/08，由原 Revision.tsx 拆出）：读取批注数据、逐条反馈、颜色与文字。
 // 只按接口字段渲染（GET .../annotations），不拼写、不改写结论。
@@ -9,10 +10,12 @@ export const ANNO_STATUSES = ['问题', '建议', '需核对'] as const
 /** 批注框颜色（与批注 PDF / DXF 一致）：三档一律实线，只靠颜色区分；虚线只用于虚线修改建议 */
 export const ANNO_COLOR: Record<string, string> = { 问题: '#d40000', 建议: '#f28000', 需核对: '#0040cc' }
 export const SUGGEST_COLOR = '#b000b0'
-export const FB_LABEL: Record<FeedbackValue, string> = { resolved: '已解决', unresolved: '未解决', disagree: '不认同（我认为没问题）' }
-export const FB_SHORT: Record<FeedbackValue, string> = { resolved: '已解决', unresolved: '未解决', disagree: '不认同' }
-export function ActionIcon({ kind }: { kind: 'resolved' | 'disagree' | 'comment' | 'list' | 'same' | 'only' | 'info' }) {
-  const paths = { resolved: 'M5 12.5l4.5 4.5L19 7.5', disagree: 'M6 6l12 12M18 6L6 18', comment: 'M4 5h16v11H10l-4 4v-4H4z', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01', same: 'M8 3h13v13H8zM8 8H3v13h13v-5', only: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16M12 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4', info: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 11v6M12 7h.01' }
+export const FB_LABEL: Record<FeedbackValue, string> = { resolved: '已解决', unresolved: '未解决', disagree: '不认同（我认为没问题）', noted: '已备注' }
+export const FB_SHORT: Record<FeedbackValue, string> = { resolved: '已解决', unresolved: '未解决', disagree: '不认同', noted: '已备注' }
+export const isHandledValue = (v?: FeedbackValue | null): boolean => v === 'resolved' || v === 'disagree' || v === 'noted'
+export const isRowHandled = (row?: { feedback?: { value?: FeedbackValue | null } | null } | null): boolean => isHandledValue(row?.feedback?.value)
+export function ActionIcon({ kind }: { kind: 'resolved' | 'disagree' | 'comment' | 'list' | 'same' | 'only' | 'info' | 'trash' | 'undo' | 'edit' }) {
+  const paths = { resolved: 'M5 12.5l4.5 4.5L19 7.5', disagree: 'M6 6l12 12M18 6L6 18', comment: 'M4 5h16v11H10l-4 4v-4H4z', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01', same: 'M8 3h13v13H8zM8 8H3v13h13v-5', only: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16M12 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4', info: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 11v6M12 7h.01', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7M14 10v7', undo: 'M9 5l-5 5 5 5M4 10h10a5 5 0 0 1 0 10h-2', edit: 'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4' }
   return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[kind]} /></svg>
 }
 /** 下载按钮的顺序与文字（规则文档 V0.4 第三节）：批注 DXF、批注 PDF、修订清单 Excel / PDF */
@@ -66,11 +69,15 @@ export function useAnnotations({ taskId, version, admin, enabled, explainStatus,
   taskId: string; version?: number; admin: boolean; enabled: boolean; explainStatus?: string; context?: boolean; reloadKey?: number; onUnauthorized?: () => void
 }) {
   const [data, setData] = useState<DrawingAnnotations | null>(null)
+  const loadedKey = useRef('')
   const [err, setErr] = useState('')
-  useEffect(() => {
+  useVisibleEffect(() => {
     if (!enabled) { setData(null); setErr(''); return }
     let alive = true
-    setData(cachedDrawing<DrawingAnnotations>(taskId, `${admin}:annotations:${version}`) ?? null); setErr('')
+    const key = `${taskId}:${admin}:${version}`
+    const same = loadedKey.current === key
+    loadedKey.current = key
+    setData(prev => cachedDrawing<DrawingAnnotations>(taskId, `${admin}:annotations:${version}`) ?? (same ? prev : null)); setErr('')
     loadDrawing(taskId, `${admin}:annotations:${version}`, () => getDrawingAnnotations(taskId, version, admin), true).then(d => { if (alive) setData(d) }).catch(e => {
       if (!alive) return
       if (e instanceof ApiError && e.status === 401 && onUnauthorized) { onUnauthorized(); return }
@@ -89,7 +96,7 @@ export function useAnnotations({ taskId, version, admin, enabled, explainStatus,
     return () => { alive = false }
   }, [explainStatus, taskId, version, admin, enabled])
 
-  const send: SendFeedback = useCallback(async (r, v, note) => {
+  const send = useCallback(async (r: RevisionRow, v: FeedbackValue, note: string) => {
     const got = await setItemFeedback(taskId, r, v, note)
     setData(d => d && ({
       ...d,
@@ -106,26 +113,43 @@ export function useAnnotations({ taskId, version, admin, enabled, explainStatus,
         },
       } : x),
     }))
+    return got
   }, [taskId])
   return { data, err, send }
 }
 
-/** 逐条反馈：已解决 / 未解决 / 不认同，同一条以最后一次为准；备注选填。只读（管理后台）时只显示设计师的反馈。 */
+/** 逐条反馈：已解决 / 未解决 / 不认同 / 已备注，同一条以最后一次为准；备注可单独保存，清空且未选 √ / × 时回到未解决。只读（管理后台）时只显示设计师的反馈。 */
 export function FeedbackBox({ row, readOnly, onSend, compact = false, onDisagree }: { row: RevisionRow; readOnly: boolean; onSend: SendFeedback; compact?: boolean; onDisagree?: (note: string) => void }) {
-  const [note, setNote] = useState(row.feedback?.note ?? '')
+  const savedNote = row.feedback?.note ?? ''
+  const [note, setNote] = useState(savedNote)
   const [noteOpen, setNoteOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  useEffect(() => { setNote(row.feedback?.note ?? '') }, [row.feedback?.note])
-  useEffect(() => { setNote(row.feedback?.note ?? ''); setNoteOpen(false); setErr('') }, [row.key])
+  useEffect(() => { setNote(savedNote) }, [savedNote])
+  useEffect(() => { setNote(savedNote); setNoteOpen(false); setErr('') }, [row.key])
   const cur = row.feedback?.value
   if (readOnly) {
     return <FindingDetails row={row} compact={compact}><span className="small" data-testid="fb-readonly">设计师反馈：{cur ? FB_LABEL[cur] : '未反馈'}{row.feedback?.source === 'recheck' ? '（复查确认）' : row.feedback?.note ? `（${row.feedback.note}）` : ''}</span></FindingDetails>
   }
-  const send = async (v: FeedbackValue) => {
+  const send = async (v: FeedbackValue, nextNote = note) => {
     setBusy(true); setErr('')
-    try { await onSend(row, v, note) } catch (e) { setErr(e instanceof ApiError ? e.message : '网络异常，反馈没有保存，请重试。') } finally { setBusy(false) }
+    try { await onSend(row, v, nextNote) } catch (e) { setErr(e instanceof ApiError ? e.message : '网络异常，反馈没有保存，请重试。') } finally { setBusy(false) }
   }
+  const trimmed = note.trim()
+  const savedTrimmed = savedNote.trim()
+  const noteTargetValue = (): FeedbackValue | null => {
+    if (cur === 'resolved' || cur === 'disagree') return note !== savedNote ? cur : null
+    if (trimmed) return cur !== 'noted' || trimmed !== savedTrimmed ? 'noted' : null
+    if (cur === 'noted') return 'unresolved'
+    return null
+  }
+  const submitNote = () => {
+    const v = noteTargetValue()
+    if (!v) return
+    void send(v, v === 'unresolved' ? '' : note)
+  }
+  const canSaveNote = noteTargetValue() !== null
+  const commentActive = cur === 'noted' || Boolean(savedNote)
   const fbProp = row.feedback?.proposal
   const fbPropStatus = row.feedback?.proposal_status ?? (fbProp ? 'understood' : undefined)
   return (
@@ -136,24 +160,28 @@ export function FeedbackBox({ row, readOnly, onSend, compact = false, onDisagree
           <button key={v} className={'btn btn-ghost btn-sm' + (cur === v ? ' fb-on' : '')} aria-pressed={cur === v} disabled={busy} data-fb="1" data-testid={`fb-${v}`}
             title={FB_LABEL[v]} aria-label={FB_SHORT[v]} onClick={() => { if (v === 'disagree' && cur !== v && onDisagree) onDisagree(note); else void send(cur === v ? 'unresolved' : v) }}><ActionIcon kind={v as 'resolved' | 'disagree'} /></button>
         ))}
-        <button className="btn btn-ghost btn-sm" title="备注" aria-label="评论" aria-expanded={noteOpen} data-testid="fb-comment" onClick={() => setNoteOpen(o => !o)}><ActionIcon kind="comment" /></button>{noteOpen && <input className="premise-input rev-note" maxLength={200} placeholder="备注（选填）" value={note} disabled={busy} data-testid="fb-note"
-          onChange={e => setNote(e.target.value)}
-          onKeyDown={e => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing && cur && note !== (row.feedback?.note ?? '')) {
-              e.preventDefault()
-              void send(cur)
-            }
-          }}
-          onBlur={e => {
-            // 点反馈按钮时备注随按钮一起提交，这里不重复提交
-            if ((e.relatedTarget as HTMLElement | null)?.dataset?.fb) return
-            if (cur && note !== (row.feedback?.note ?? '')) void send(cur)
-          }} />}
+        <button className={'btn btn-ghost btn-sm' + (commentActive ? ' fb-on' : '')} title="备注" aria-label="评论" aria-expanded={noteOpen} data-testid="fb-comment" onClick={() => setNoteOpen(o => !o)}><ActionIcon kind="comment" /></button>
+        {noteOpen && <span className="rev-note-edit">
+          <input className="premise-input rev-note" maxLength={200} placeholder="备注（可单独保存）" value={note} disabled={busy} data-testid="fb-note"
+            onChange={e => setNote(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing && canSaveNote) {
+                e.preventDefault()
+                submitNote()
+              }
+            }}
+            onBlur={e => {
+              // 点反馈或保存按钮时由按钮提交，这里不重复提交
+              if ((e.relatedTarget as HTMLElement | null)?.dataset?.fb) return
+              if (canSaveNote) submitNote()
+            }} />
+          <button type="button" className="btn btn-secondary btn-sm rev-note-save" data-fb="1" data-testid="fb-note-save" disabled={busy || !canSaveNote} onClick={submitNote}>保存</button>
+        </span>}
         {row.feedback?.source === 'recheck' && <span className="small muted" data-testid="fb-recheck">（复查确认）</span>}
         {err && <span className="small a-error" role="alert" data-testid="fb-error">{err}</span>}
       </FindingDetails>
-      {!cur && note.trim() && (
-        <div className="small muted rev-fb-proposal" data-testid="fb-note-guide">填好备注后请点“已解决 / 不认同”保存</div>
+      {!noteOpen && savedNote && (
+        <div className="small muted rev-note-preview" data-testid="fb-note-preview">备注：{savedNote}</div>
       )}
       {fbPropStatus === 'understood' && fbProp && (
         <div className="small rev-fb-proposal is-ok" role="status" data-testid="fb-proposal-hint">

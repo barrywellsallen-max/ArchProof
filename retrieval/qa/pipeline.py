@@ -351,8 +351,20 @@ def _run(question, res, trace, deadline, project_context=None, allow_outline=Tru
     if personal_eids:
         e2c = parsed["judge"].get("evidence_id_to_citation_id") or {}
         pcids = {cid for eid, cid in e2c.items() if eid in personal_eids}
+        has_shared = bool(personal is not None and personal.shared_uploaders)
+        cid_doc = {}
+        if has_shared:
+            for eid, cid in e2c.items():
+                if eid in personal_eids and cid not in cid_doc:
+                    entry = catalog["entries"].get(eid) or {}
+                    for s in entry.get("sources") or []:
+                        if s.get("dataset_id") == "personal" and s.get("document_id"):
+                            cid_doc[cid] = s["document_id"]
+                            break
         for c in parsed["citations"]:
             c["tier"] = "personal" if c["citation_id"] in pcids else "official"
+            if has_shared and c["tier"] == "personal" and c["citation_id"] in cid_doc:
+                c["doc_id"] = cid_doc[c["citation_id"]]
     stages["judge"] = jt["ms"]
     trace["llm_calls"] += jt.get("llm_calls", [])
     trace["tokens"] += jt["tokens"]

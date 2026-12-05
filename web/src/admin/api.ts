@@ -55,7 +55,7 @@ export interface Overview {
   /** 图纸自查统计（范围同 range）：上传、完成（含整图问题）、整图问题、失败与超时、完成任务的平均耗时、图纸对话轮数及其好评 */
   /** 个人规范库（范围同 range）：引用了个人库的回答（会话中任一轮引用了个人库，该会话计入 personal）与其余回答分开统计 */
   by_source?: { personal: SourceStats; official: SourceStats }
-  drawing?: { uploads: number; done: number; whole_problems: number; failed: number; avg_seconds: number | null; chat_turns: number; chat_up: number; chat_down: number; chat_good_rate: Ratio; item_feedback?: { resolved: number; unresolved: number; disagree: number; resolved_by_recheck?: number; resolved_manual?: number }
+  drawing?: { uploads: number; done: number; whole_problems: number; failed: number; avg_seconds: number | null; chat_turns: number; chat_up: number; chat_down: number; chat_good_rate: Ratio; item_feedback?: { resolved: number; unresolved: number; disagree: number; noted?: number; resolved_by_recheck?: number; resolved_manual?: number }
     /** V0.5：复查上传次数、因与上一版差异过大转为新检查的次数 */
     revisions?: number; revise_converted?: number }
 }

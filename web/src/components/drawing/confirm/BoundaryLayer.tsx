@@ -1,3 +1,4 @@
+import { useVisibleEffect } from '../Retained'
 // 边界编辑层（阶段 3 任务 ⑤b，画板 Ⓒ）：放在画布里、高于房间多边形，只负责"拖顶点 / 拖边 / 画切线"这类需要指针交互的部分，
 // 状态（草稿、待确认的切分与合并、面板）由确认页管理。拖动时实时吸附墙线与门点（阈值 250 mm，画出吸附提示线），
 // 面积随拖动显示；吸附只用于显示，提交后的校正与校验以后端为准。
@@ -56,7 +57,7 @@ export function BoundaryLayer({ api, tool, rooms, selId, mergeIds, walls, split,
     const a = base[i], b = base[(i + 1) % base.length]
     const targets: Pt[] = kind === 'v' ? [a] : [a, b]
     // 共用边：相邻房间里与被拖顶点（或被拖边两端）重合的顶点一起动
-    const nb = rooms.filter(o => o.object_id !== room.object_id && o.view_id === room.view_id && !o.outlines && o.boundary_edit?.kind !== 'split' && o.boundary_edit?.kind !== 'merge')
+    const nb = room.boundary_edit?.kind === 'add' ? [] : rooms.filter(o => o.object_id !== room.object_id && o.view_id === room.view_id && !o.outlines && o.boundary_edit?.kind !== 'add' && o.boundary_edit?.kind !== 'split' && o.boundary_edit?.kind !== 'merge')
       .map(o => {
         const idx: number[] = [], which: number[] = []
         o.outline.forEach((q, j) => { const w = targets.findIndex(t => dist(q as Pt, t) <= NEIGHBOR_MM); if (w >= 0) { idx.push(j); which.push(w) } })
@@ -143,7 +144,7 @@ export function BoundaryLayer({ api, tool, rooms, selId, mergeIds, walls, split,
     setMenu(null); onInvalid('')
     if (!room || !editable) return
     const target = room.outline[i]
-    const affected = rooms.filter(r => r.object_id === room.object_id || (r.view_id === room.view_id && !r.outlines && r.boundary_edit?.kind !== 'split' && r.boundary_edit?.kind !== 'merge' && r.outline.some(p => dist(p, target) <= NEIGHBOR_MM)))
+    const affected = room.boundary_edit?.kind === 'add' ? [room] : rooms.filter(r => r.object_id === room.object_id || (r.view_id === room.view_id && !r.outlines && r.boundary_edit?.kind !== 'add' && r.boundary_edit?.kind !== 'split' && r.boundary_edit?.kind !== 'merge' && r.outline.some(p => dist(p, target) <= NEIGHBOR_MM)))
     const edits = affected.map(r => ({ oid: r.object_id, outline: r.outline.filter((p, j) => r === room ? j !== i : dist(p, target) > NEIGHBOR_MM) }))
     if (edits.some(r => r.outline.length < 3)) { onInvalid('房间至少要有 3 个端点'); return }
     if (edits.some(r => selfIntersects(r.outline))) { onInvalid('删除这个端点后边界会自相交，没有删除'); return }
@@ -153,7 +154,7 @@ export function BoundaryLayer({ api, tool, rooms, selId, mergeIds, walls, split,
     if (!menu || !room || menu.edge < 0) return
     const a = room.outline[menu.edge], b = room.outline[(menu.edge + 1) % room.outline.length]
     const insert = (r: Ring, i: number): Ring => [...r.slice(0, i + 1), menu.pt, ...r.slice(i + 1)]
-    const neighbors = rooms.filter(r => r.object_id !== room.object_id && r.view_id === room.view_id && !r.outlines && r.boundary_edit?.kind !== 'split' && r.boundary_edit?.kind !== 'merge').flatMap(r => {
+    const neighbors = room.boundary_edit?.kind === 'add' ? [] : rooms.filter(r => r.object_id !== room.object_id && r.view_id === room.view_id && !r.outlines && r.boundary_edit?.kind !== 'add' && r.boundary_edit?.kind !== 'split' && r.boundary_edit?.kind !== 'merge').flatMap(r => {
       const i = r.outline.findIndex((p, j) => { const q = r.outline[(j + 1) % r.outline.length]; return (dist(p, a) <= NEIGHBOR_MM && dist(q, b) <= NEIGHBOR_MM) || (dist(p, b) <= NEIGHBOR_MM && dist(q, a) <= NEIGHBOR_MM) })
       return i < 0 ? [] : [{ oid: r.object_id, outline: insert(r.outline, i) }]
     })
@@ -163,7 +164,7 @@ export function BoundaryLayer({ api, tool, rooms, selId, mergeIds, walls, split,
     onAdjust(room.object_id, outline, neighbors)
   }
   // 监听画布容器而非透明覆盖层，空白右键也能命中且不妨碍原画布选择与拖动。
-  useEffect(() => {
+  useVisibleEffect(() => {
     const canvas = root.current?.parentElement
     if (!canvas || !editable || !room) return
     const context = (e: MouseEvent) => {
@@ -178,7 +179,7 @@ export function BoundaryLayer({ api, tool, rooms, selId, mergeIds, walls, split,
     canvas.addEventListener('contextmenu', context)
     return () => canvas.removeEventListener('contextmenu', context)
   })
-  useEffect(() => {
+  useVisibleEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMenu(null)
       if (e.key === 'Shift' && lastPointer.current) {

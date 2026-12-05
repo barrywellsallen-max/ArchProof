@@ -4,6 +4,8 @@
 // 现有 e2e 因此不受影响。/__mock/config { stage3: true } 让所有任务都带五步。
 // 世界坐标 mm，Y 向上；分块与 drawing/figures.py 的 tile_grid / tile_box 同一套算法（x 自左向右、y 自上向下）。
 
+import polygonClipping from 'polygon-clipping'
+
 const CATEGORIES = ['卧室', '起居室/客厅', '餐厅', '厨房', '卫生间', '阳台', '楼梯间', '电梯井', '电梯前室', '公共走道', '套内过道', '储物间', '衣帽间', '设备/管井', '庭院/室外', '其他']
 const NE = '疏散相关的房间与门稍后开放修改'
 const sq = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
@@ -35,7 +37,20 @@ const byId = (arr, id) => arr.find(x => x.object_id === id)
 const WALLS = [[4000, 4000, 9500, 4000], [4000, 4200, 9500, 4200], [4500, -200, 4500, 4000]]
 const shoelace = r => Math.round(Math.abs(r.reduce((a, p, i) => { const q = r[(i + 1) % r.length]; return a + p[0] * q[1] - q[0] * p[1] }, 0)) / 2 / 1e4) / 100
 const shortCat = c => String(c).split('/')[0]
-/** 已提交的边界修改（与后端 apply_edits 同结构的简化版：不做吸附、不查墙线，调整直接用用户画的轮廓） */
+function* numberedAdds(pg) {
+  const counts = new Map()
+  for (const add of pg?.add ?? []) {
+    const n = (counts.get(add.view_id) ?? 0) + 1
+    counts.set(add.view_id, n)
+    yield [`${add.view_id}-a${n}`, add]
+  }
+}
+const remainingParts = (outline, added) => polygonClipping.difference([outline], [added]).map(polygon => ({
+  outline: polygon[0].slice(0, -1),
+  area: polygon.reduce((sum, ring, i) => sum + (i ? -1 : 1) * shoelace(ring), 0),
+})).filter(x => x.area >= 1)
+
+ /** 已提交的边界修改（与后端 apply_edits 同结构的简化版：不做吸附、不查墙线，调整直接用用户画的轮廓） */
 function applyPolygons(rooms, pg) {
   let out = rooms.slice()
   const origin = []
@@ -64,7 +79,35 @@ function applyPolygons(rooms, pg) {
     out = out.filter(r => !it.object_ids.includes(r.object_id))
     out.push(merged)
   }
-  return { rooms: out, origin }
+  const deleted = []
+  const remember = (r, reason, by) => {
+    if (!origin.some(x => x.object_id === r.object_id)) origin.push(r)
+    deleted.push({ object_id: r.object_id, view_id: r.view_id, label: r.recognized_name ?? r.name, category: r.recognized_category ?? r.category,
+      area_m2: r.area_m2, reason, ...(by ? { by } : {}) })
+  }
+  for (const it of pg?.delete ?? []) {
+    const r = byId(out, it.object_id)
+    if (!r) continue
+    remember(r, 'deleted')
+    out = out.filter(x => x !== r)
+  }
+  for (const [id, it] of numberedAdds(pg)) {
+    out = out.flatMap(r => {
+      if (r.view_id !== it.view_id || (r.boundary_edit && r.boundary_edit.kind !== 'clipped')) return [r]
+      if (!polygonClipping.intersection([r.outline], [it.outline]).length) return [r]
+      const [part] = remainingParts(r.outline, it.outline)
+      const original = byId(origin, r.object_id) ?? r
+      const by = [...(r.boundary_edit?.by ?? []), id]
+      if (!part) { remember(original, 'covered', by); return [] }
+      if (!byId(origin, r.object_id)) origin.push(original)
+      return [{ ...r, outline: part.outline, area_m2: part.area, recognized_outline: original.outline,
+        boundary_edit: { kind: 'clipped', orig_area_m2: original.area_m2, area_m2: part.area, by } }]
+    })
+    out.push({ object_id: id, view_id: it.view_id, name: it.name ?? shortCat(it.category), category: it.category,
+      outline: it.outline, area_m2: shoelace(it.outline), editable: true, state: '你已确认', why: '依据你新增的房间',
+      boundary_edit: { kind: 'add', area_m2: shoelace(it.outline), ...(it.carried_from ? { carried_from: it.carried_from } : {}) } })
+  }
+  return { rooms: out, origin, deleted }
 }
 // /__mock/config { layoutTitles: true }：视图图名换成虚构演示图名（结果页的功能分区按图名与 overview.views / egress 对上，疏散概况与户型小表才显示）
 const D2_TITLES = ['虚构演示平面甲', '虚构演示平面乙']
@@ -156,10 +199,36 @@ export function createStage3({ state, send, readBody, addVersion, dstate, taskPa
       return d
     })
     const prefill = version == null && t.s3 === 'pending' && carriedBoundaryOn(t) && !t.polygons
-    const pg = prefill ? carriedPolygons() : (useSaved ? t.polygons : null)
+    const roomPrefill = version == null && t.s3 === 'pending' && /沿用增删/.test(t.name) && !t.polygons
+    const sharedClip = version == null && t.s3 === 'pending' && /共同扣除/.test(t.name) && !t.polygons
+    const pg = sharedClip ? {
+      add: [
+        { view_id: 'view-0', outline: sq(4500, 0, 5000, 4000), category: '储物间', name: '左侧储物' },
+        { view_id: 'view-0', outline: sq(8500, 0, 9000, 4000), category: '储物间', name: '右侧储物' },
+        { view_id: 'view-0', outline: sq(0, 0, 1000, 2000), category: '储物间', name: '西侧储物' },
+        { view_id: 'view-0', outline: sq(1000, 0, 2000, 2000), category: '储物间', name: '东侧储物' },
+      ],
+    } : roomPrefill ? {
+      add: [{ view_id: 'view-0', outline: sq(500, 5000, 2300, 6200), category: '储物间', name: '沿用储物间', carried: true, carried_from: 1 }],
+      delete: [{ object_id: 'room-kit', carried: true, carried_from: 1 }],
+    } : prefill ? carriedPolygons() : (useSaved ? t.polygons : null)
     const ap = applyPolygons(rooms, pg)
+    const removed = new Set(ap.deleted.map(r => r.object_id))
+    if (removed.size) for (const d of doors) {
+      if (d.confirmed || !d.sides.some(s => removed.has(s.room))) continue
+      d.recognized_sides ??= d.sides.map(s => s.room)
+      d.recognized_uncertain ??= d.uncertain
+      d.sides = d.sides.map(s => removed.has(s.room) ? side(null, null) : s)
+      d.side_candidates = d.side_candidates.filter(id => !removed.has(id))
+      d.uncertain = true
+    }
     const lay = { task_id: t.id, confirm_status: t.s3, extent: [0, 0, 30000, 9000], views: V(), rooms: ap.rooms, doors, categories: CATEGORIES, zones: zonesOf(ap.rooms) }
     if (pg) Object.assign(lay, { boundary_edits: pg, origin_rooms: ap.origin })
+    if (ap.deleted.length) lay.deleted_rooms = ap.deleted
+    if (roomPrefill) lay.polygons_dropped = [
+      { kind: 'add', object_ids: [], label: '书房', reason: '这一版已识别出这里的房间「书房」' },
+      { kind: 'delete', object_ids: ['old-room'], label: '卧室', reason: '这一版找不到对应的房间' },
+    ]
     if (prefill) lay.polygons_dropped = DROPPED
     return lay
   }
@@ -220,6 +289,8 @@ export function createStage3({ state, send, readBody, addVersion, dstate, taskPa
 
   /** 校验提交体（与 drawing/rules/corrections.py validate_confirm 的规则一致，只做确认页会碰到的几类） */
   function validate(body) {
+    const added = new Set([...numberedAdds(body.polygons)].map(([id]) => id))
+    const removed = new Set((body.polygons?.delete ?? []).map(r => r.object_id))
     const errors = []
     for (const e of body.rooms || []) {
       const r = byId(ROOMS, e.object_id)
@@ -234,7 +305,9 @@ export function createStage3({ state, send, readBody, addVersion, dstate, taskPa
       if (!d) { errors.push(`没有编号为 ${e.object_id} 的门`); continue }
       if (!d.editable) { errors.push(`门 ${e.object_id}：${NE}`); continue }
       if (!Array.isArray(e.sides) || e.sides.length !== 2) { errors.push(`门 ${e.object_id} 的 sides 必须包含两个相邻房间`); continue }
-      for (const s of e.sides) if (!d.side_candidates.includes(s) && !/^room-kit-s\d+$/.test(s)) errors.push(`门 ${e.object_id} 与房间“${s}”不相邻`)      // 切分出的新房间（原编号-s序号）按相邻处理
+      const affected = d.sides.some(s => removed.has(s.room))
+      for (const s of e.sides) if (removed.has(s) || (!d.side_candidates.includes(s) && !/^room-kit-s\d+$/.test(s) && !added.has(s)
+        && !(affected && (['室外', '阳台/平台', '柜体'].includes(s) || byId(ROOMS, s)?.view_id === d.view_id)))) errors.push(`门 ${e.object_id} 与房间“${s}”不相邻`)      // 切分出的新房间（原编号-s序号）按相邻处理
       if (e.sides[0] === e.sides[1] && e.sides[0] !== '阳台/平台') errors.push(`门 ${e.object_id} 两侧不能是同一个房间`)
       if (e.opens_to && !e.sides.includes(e.opens_to)) errors.push(`门 ${e.object_id} 的开向 opens_to（${e.opens_to}）必须是两侧房间之一`)
     }
@@ -252,6 +325,29 @@ export function createStage3({ state, send, readBody, addVersion, dstate, taskPa
       else if (!Array.isArray(it.split) || it.split.length < 2 || !Array.isArray(it.categories) || it.categories.length !== it.split.length || !it.categories.every(Boolean)) E(it.object_id, 'split_category', '切分要给出至少两块轮廓，并且每个新房间都要选类别')
     }
     for (const it of pg?.merge || []) if (!it.category) E(it.object_ids?.[0] ?? null, 'merge_category', '合并后的房间要重新选类别')
+    const used = new Set([...(pg?.adjust ?? []).map(r => r.object_id), ...(pg?.split ?? []).map(r => r.object_id),
+      ...(pg?.merge ?? []).flatMap(r => r.object_ids)])
+    for (const { object_id } of pg?.delete ?? []) {
+      if (!byId(ROOMS, object_id)) E(object_id, 'unknown_room', '找不到要删除的房间')
+      if (used.has(object_id)) E(object_id, 'duplicate', '一个房间一次只能做一项修改')
+      used.add(object_id)
+    }
+    for (const [id, add] of numberedAdds(pg)) {
+      const box = V().find(v => v.view_id === add.view_id)?.box
+      const point = add.outline?.[0]
+      if (!CATEGORIES.includes(add.category)) E(id, 'add_category', '请选择类别', { point })
+      if (!box || !add.outline?.every(([x, y]) => x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3])) {
+        E(id, 'outside_view', '房间超出平面范围', { point })
+        continue
+      }
+      if (!Array.isArray(add.outline) || add.outline.length < 3 || shoelace(add.outline) < 1) {
+        E(id, 'too_small', '房间面积至少 1 m²', { point })
+        continue
+      }
+      for (const r of ROOMS.filter(r => r.view_id === add.view_id && !used.has(r.object_id))) {
+        if (remainingParts(r.outline, add.outline).length > 1) E(id, 'clip_split', `新增的房间把「${r.name}」切成了几块，请先切分或删除它`, { other: r.object_id, point })
+      }
+    }
     for (const x of state.config.boundary422 || []) errs.push(x)
     return errs
   }
@@ -284,6 +380,8 @@ export function createStage3({ state, send, readBody, addVersion, dstate, taskPa
       st3.confirms.push({ task: t.id, body })
       t.saved = { rooms: (body.rooms || []).filter(r => r.confirm !== false), doors: body.doors || [] }
       t.polygons = body.polygons || null
+      if (t.polygons?.add?.length || t.polygons?.delete?.length) t.deletedRooms = applyPolygons(ROOMS, t.polygons).deleted
+      else delete t.deletedRooms
       const stt = addVersion(t, {})
       stt.kind = `依据你的确认（第 ${(t.confirmN = (t.confirmN || 0) + 1)} 次）`
       t.confirmAt = stt.version

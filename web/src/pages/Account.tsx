@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { ApiError, changePassword, getProject, setSecq } from '../api'
 import { IconBack } from '../components/Icons'
 import { MemoryManagement } from '../components/MemoryManagement'
+import { RefreshButton } from '../components/RefreshButton'
+import { getPanelCache, getPanelToken, panelKeys, putPanelCache, setPanelCache } from '../panelCache'
 import type { Me, ProjectDetail, SidebarProject, SidebarWindow } from '../types'
 import { AppearanceSettings } from '../components/AppearanceSettings'
 import { Settings } from './Settings'
@@ -51,22 +53,74 @@ export function ProjectManagement({ projects, onNew, onEdit, onDelete, onUnautho
   onDelete: (p: { id: string; name: string }) => void
   onUnauthorized: () => void
 }) {
-  const [details, setDetails] = useState<Record<string, ProjectDetail>>({})
+  const readCached = useCallback((list: SidebarProject[]) => {
+    const map: Record<string, ProjectDetail> = {}
+    for (const p of list) {
+      const d = getPanelCache<ProjectDetail>(panelKeys.project(p.id))
+      if (d) map[p.id] = d
+    }
+    return map
+  }, [])
+  const [details, setDetails] = useState<Record<string, ProjectDetail>>(() => readCached(projects))
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshErr, setRefreshErr] = useState('')
   const key = projects.map(p => `${p.id}:${p.updated_at}:${p.windows.length}`).join('|')
   useEffect(() => {
     let alive = true
-    Promise.all(projects.map(p => getProject(p.id).catch(e => { if (e instanceof ApiError && e.status === 401) onUnauthorized(); return null })))
-      .then(list => { if (alive) setDetails(Object.fromEntries(list.filter((d): d is ProjectDetail => !!d).map(d => [d.id, d]))) })
+    const cached = readCached(projects)
+    if (Object.keys(cached).length > 0) setDetails(prev => ({ ...prev, ...cached }))
+    Promise.all(projects.map(p => {
+      const pk = panelKeys.project(p.id)
+      const tok = getPanelToken(pk)
+      return getProject(p.id).then(d => ({ d, ch: putPanelCache(pk, d, tok) }))
+        .catch(e => { if (e instanceof ApiError && e.status === 401) onUnauthorized(); return null })
+    }))
+      .then(list => {
+        if (!alive) return
+        const fresh = list.filter((x): x is { d: ProjectDetail; ch: boolean | null } => !!x && x.ch !== null)
+        if (!fresh.length) return
+        setDetails(prev => {
+          let changed = false
+          const next = { ...prev }
+          for (const { d, ch } of fresh) {
+            if (ch || !prev[d.id]) { next[d.id] = d; changed = true }
+          }
+          return changed ? next : prev
+        })
+      })
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, onUnauthorized])
 
+  const doRefresh = async () => {
+    if (refreshing) return
+    setRefreshing(true); setRefreshErr('')
+    try {
+      const list = await Promise.all(projects.map(p => getProject(p.id)))
+      const next: Record<string, ProjectDetail> = {}
+      for (const d of list) {
+        setPanelCache(panelKeys.project(d.id), d)
+        next[d.id] = d
+      }
+      setDetails(next)
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) { onUnauthorized(); return }
+      setRefreshErr(e instanceof Error ? e.message : '刷新失败，请重试')
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
   return (
     <section className="acc-sec" data-testid="acc-projects">
       <div className="acc-sec-head">
-        <h2>项目管理 <span className="small muted num" style={{ fontWeight: 400 }} data-testid="acc-project-count">{projects.length} 个项目</span></h2>
+        <div className="panel-head-row">
+          <h2>项目管理 <span className="small muted num" style={{ fontWeight: 400 }} data-testid="acc-project-count">{projects.length} 个项目</span></h2>
+          <RefreshButton testId="acc-projects-refresh" spinning={refreshing} onClick={() => void doRefresh()} />
+        </div>
         <button className="btn btn-primary" data-testid="acc-new-project" onClick={onNew}>＋ 新建项目</button>
       </div>
+      {refreshErr && <div className="pd-err" role="alert" data-testid="acc-projects-error">{refreshErr}</div>}
       {projects.length === 0 ? <div className="muted" data-testid="acc-projects-empty">还没有项目。点右上角“新建项目”，或在左栏新建。</div> : (
         <div className="acc-table-wrap">
           <table className="acc-table">

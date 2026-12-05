@@ -529,6 +529,7 @@ function taskPayload(t, version, peek = false) {      // peek：批注接口取�
   own.header_info = headerInfo(own, t.premise)
   guessFields(own)
   // 阶段 3 任务 ③：确认之后的版本——一项检查结论注明"依据你确认的功能分区"（浮窗显示）；确认的那一版带与 version 0 的逐条对比（因你的确认而变化）
+  if (t.deletedRooms?.length && t.confirmAt != null && v >= t.confirmAt) own.deleted_rooms = t.deletedRooms
   if (t.confirmAt != null && v >= t.confirmAt) {
     const it = (own.rules.find(r => r.id === 'R4')?.items ?? []).find(i => i.object_id === 'door-b6d93e54')
     if (it) it.finding += '（依据你确认的功能分区）'
@@ -754,10 +755,11 @@ async function drawingRoutes(req, res, p, url) {
         }
       }
     }
-    const entry = { value: b.value, note, at: 1800000000, ...propFields }
+    const val = b.value === 'noted' && !note ? 'unresolved' : b.value
+    const entry = { value: val, note, at: 1800000000, ...propFields }
     t.feedback = { ...(t.feedback || {}), [key]: entry }
-    const counts = { resolved: 0, unresolved: 0, disagree: 0 }
-    Object.values(t.feedback).forEach(f => { counts[f.value] += 1 })
+    const counts = { resolved: 0, unresolved: 0, disagree: 0, noted: 0 }
+    Object.values(t.feedback).forEach(f => { if (f.value in counts) counts[f.value] += 1 })
     return send(res, 200, { key, ...entry, counts })
   }
   if (p === '/api/drawing/rules') {
@@ -983,8 +985,8 @@ function annotationsOf(t, version) {
     return { page_id: ms[0].row.page_id, title, floors, width: W, height: H, box: pbox, scale: pscale, base_url: `/api/drawing/check/${t.id}/annotations/${ms[0].row.page_id}.svg?w=${W}&h=${H}`, marks: merged }
   })
   const fb = t.feedback || {}
-  const counts = { resolved: 0, unresolved: 0, disagree: 0 }
-  Object.values(fb).forEach(f => { counts[f.value] += 1 })
+  const counts = { resolved: 0, unresolved: 0, disagree: 0, noted: 0 }
+  Object.values(fb).forEach(f => { if (f.value in counts) counts[f.value] += 1 })
   const base = `/api/drawing/check/${t.id}`
   return { task_id: t.id, version: v, disclaimer: 'AI 可能会犯错，结果仅供参考。', unplaced: rows.filter(r => !r.page_id).length, explain: own.explain || {},
     plan_ai: { used: true, note: '本次使用了 AI 辅助识别（共 3 间房间）' }, feedback_counts: counts,
@@ -1066,8 +1068,6 @@ const cookieOf = req => Object.fromEntries((req.headers.cookie || '').split(';')
 const sse = (event, data) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
-// 个人规范库（docs/个人规范库接口示例/）
-const library = createLibrary({ root, figDir: FIG_DIR, state, send, readBody, readRaw, parseMultipart, clone })
 // 阶段 2：左栏、项目与窗口
 const pjm = createProjects({ state, send, readBody, readRaw, clone })
 const s3 = createStage3({ state, send, readBody, addVersion, dstate, taskPayload })
@@ -1075,6 +1075,13 @@ const s3 = createStage3({ state, send, readBody, addVersion, dstate, taskPayload
 const s4 = createStage4({ state, send, readBody, dstate, addVersion, taskPayload })
 const s5 = createStage5({ state, send, readBody, pjm, dstate, addVersion, viewer: () => state.curViewer || { uid: 'U001', username: 'lin_arch' } })
 pjm.st.ext = s5.ext
+// 个人规范库（docs/个人规范库接口示例/）
+const library = createLibrary({
+  root, figDir: FIG_DIR, state, send, readBody, readRaw, parseMultipart, clone,
+  getProjects: () => [...pjm.st.map.values()],
+  getProjectRole: pid => s5.st5.projects.get(pid)?.viewerRole || 'owner',
+  isAliveProject: pid => !!pjm.alive(pid),
+})
 // 阶段 6：规范时效（后台抓取状态与公告、/api/standards 的 notice、回答的 reg_notices）
 const s6 = createStage6({ state, send, readBody, cookieOf })
 // 阶段 7：我的规则（默认空，不改变任何既有接口）
@@ -1202,6 +1209,7 @@ const server = http.createServer(async (req, res) => {
     if (!HAS_DRAWING_RESULT && (/^\/api\/drawing\/(?:check\/|window\/)/.test(p) || p === '/api/drawing/open')) return send(res, 404, { code: 'example_unavailable', detail: '公开副本没有图纸检查结果示例数据' })
     // 控制接口
     if (p === '/__mock/library' && req.method === 'POST') return send(res, 200, library.seed(await readBody(req)))
+    if (p === '/__mock/library-share' && req.method === 'POST') return send(res, 200, library.seedShare(await readBody(req)))
     if (p === '/__mock/project' && req.method === 'POST') return send(res, 200, pjm.seed(await readBody(req)))
     if (p === '/__mock/stage5' && req.method === 'POST') return send(res, 200, s5.seed(await readBody(req)))      // 阶段 5：成员、操作记录、确认人、给出人的播种
     if (p === '/__mock/stage6' && req.method === 'POST') return send(res, 200, s6.seed(await readBody(req)))      // 阶段 6：播种抓取状态、公告、最近核对时间、回答里的提示
@@ -1226,7 +1234,7 @@ const server = http.createServer(async (req, res) => {
       t.finished = t.created + 20
       return send(res, 200, { task_id: t.id })
     }
-    if (p === '/__mock/state') return send(res, 200, { chats: state.chats || [], cancels: state.cancels || [], library: { uploads: library.state.uploads, patches: library.state.patches, confirms: library.state.confirms, retries: library.state.retries, reocrs: library.state.reocrs, deletes: library.state.deletes, figs: library.state.figs, docs: [...library.state.docs.values()].map(d => ({ id: d.id, name: d.name, template: d.template, confirmed: d.confirmed, info: d.info })) }, feedback: state.feedback, used: state.used, projects: state.projects, resolutions: state.resolutionLog, rechecks: state.rechecks || [], opens: dstate.opens, figs: dstate.figs, plans: dstate.plans, s3: s3.st3, s4: s4.st4, drawing: [...dstate.tasks.values()].map(t => ({ id: t.id, name: t.name, status: t.status, scenario: t.scenario, premise: t.premise, uploaded: t.uploaded, latest: t.latest })), sessions: [...state.sessions.entries()].map(([id, v]) => ({ id, drawingTask: v.drawingTask || null, projectId: v.projectId || null, kind: v.kind || 'qa', deleted: !!v.deleted })), s5: s5.st5.log, s6: s6.st.log, pj: { moves: pjm.st.moves, deletes: pjm.st.deletes, memOps: pjm.st.memOps, exports: pjm.st.exports } })
+    if (p === '/__mock/state') return send(res, 200, { chats: state.chats || [], cancels: state.cancels || [], library: { uploads: library.state.uploads, patches: library.state.patches, confirms: library.state.confirms, retries: library.state.retries, reocrs: library.state.reocrs, deletes: library.state.deletes, figs: library.state.figs, shareSaves: library.state.shareSaves, docs: [...library.state.docs.values()].map(d => ({ id: d.id, name: d.name, template: d.template, confirmed: d.confirmed, info: d.info })) }, feedback: state.feedback, used: state.used, projects: state.projects, resolutions: state.resolutionLog, rechecks: state.rechecks || [], opens: dstate.opens, figs: dstate.figs, plans: dstate.plans, s3: s3.st3, s4: s4.st4, drawing: [...dstate.tasks.values()].map(t => ({ id: t.id, name: t.name, status: t.status, scenario: t.scenario, premise: t.premise, uploaded: t.uploaded, latest: t.latest })), sessions: [...state.sessions.entries()].map(([id, v]) => ({ id, drawingTask: v.drawingTask || null, projectId: v.projectId || null, kind: v.kind || 'qa', deleted: !!v.deleted })), s5: s5.st5.log, s6: s6.st.log, pj: { moves: pjm.st.moves, deletes: pjm.st.deletes, memOps: pjm.st.memOps, exports: pjm.st.exports } })
 
     const local = !!state.config.local
     const providers = { qwen: 'QWEN', deepseek: 'DEEPSEEK', glm: 'GLM' }

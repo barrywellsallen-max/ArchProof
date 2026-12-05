@@ -1,3 +1,4 @@
+import { useVisibleEffect } from '../Retained'
 // 评论标注与画笔标注的画布层与评论卡片（阶段 3 任务 ④，画板 Ⓓ 的"评论标注 / 画笔标注"；取代图纸助手对话框）。
 // - 评论标注：选中工具后在画布上点一处 → 出现可拖动的输入气泡 → 发送后变成带序号的图钉；点图钉展开评论串（用户的话、Agent 的回答、进度与停止 / 重新生成、串内回复）。
 // - 画笔标注：按住拖动画出一条线（屏幕上平滑，存世界坐标，超过 500 点抽稀），松开后在线的末端出现输入气泡；线条随评论保存，图钉放在线的末端。
@@ -379,7 +380,7 @@ export function CommentLayer({ api, tool, views, threads, openKey, onOpen, draft
   const capturing = tool === 'comment' || tool === 'pen'
 
   // Esc：先关输入气泡（没发送的内容与线条丢弃），再关评论卡片
-  useEffect(() => {
+  useVisibleEffect(() => {
     if (!draft && !openKey) return
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (draft) onDraft(null); else onOpen(null) } }
     document.addEventListener('keydown', key)

@@ -1,6 +1,16 @@
+import { activateWindow, holdWindow, windowBusy, windowExpired } from '../keepAlive'
+import { WindowLoading } from '../components/WindowLoading'
 import { RetainedDrawing } from '../components/drawing/Retained'
 import { clearDrawingCache, drawingAccount } from '../components/drawing/cache'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { clearPanelCache, panelAccount } from '../panelCache'
+import {
+  bumpSessionEpoch, chatAccount, clearChatCache, getCachedChatSession, getChatCacheGeneration,
+  getSessionDrawingTask, getSessionEpoch, getSessionScroll, invalidateChatSession, putCachedChatSession,
+  removeChatSession, setSessionDrawingTask, setSessionScroll, updateChatSessionAfterSend,
+  updateChatSessionFeedback, updateChatSessionProjectInfo, updateChatSessionResolution,
+  type CachedChatSession,
+} from '../chatCache'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, cancelChat, deleteSession, getDrawingWindow, getProject, getSessionDrawing, getSessionProject, getSidebar, getTurns, libInfo as fetchLibInfo, listSessions, mismatchDiffs, moveSession, patchProject, patchSessionProject, setResolution, staleOf, streamChat } from '../api'
 import { StaleDialog, ViewerContext } from '../collab'
 import { AnswerView } from '../components/AnswerView'
@@ -17,7 +27,7 @@ import { ResolutionLine } from '../components/ResolutionLine'
 import { Shell } from '../components/Shell'
 import { Sidebar, SidebarRail, type NavKey } from '../components/Sidebar'
 import { StandardsDialog } from '../components/StandardsDialog'
-import { changeLines, copyTextOf, idleStages, mid, newRequestId, newSid, restoreMsgs, type AsstMsg, type Msg, type PendMsg } from '../chatMsgs'
+import { changeLines, copyTextOf, idleStages, mid, newRequestId, newSid, type AsstMsg, type Msg, type PendMsg } from '../chatMsgs'
 import { ACCOUNT_HASH, CHAT_HASH, DRAWING_HASH, LIBRARY_HASH, RULES_HASH, SETTINGS_HASH, drawingHash, eventsHash, go, libraryHash, projectHash, rulesHash, type Route } from '../route'
 import { LibTextsContext } from '../library/context'
 import { fieldValue } from '../format'
@@ -86,6 +96,7 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   const [sid, setSid] = useState(() => newSid())
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [loading, setLoading] = useState(false)
+  const [showLoading, setShowLoading] = useState(false)
   const [sidebar, setSidebar] = useState<SidebarData | null>(null)
   const [sbOpen, setSbOpenState] = useState(readSbOpen)
   const setSbOpen = (f: (o: boolean) => boolean) => setSbOpenState(o => { const n = f(o); try { localStorage.setItem(SB_KEY, n ? '1' : '0') } catch { /* 忽略 */ } return n })
@@ -110,14 +121,19 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   const [keptDrawings, setKeptDrawings] = useState<{ id: string; win: string | null; project: string | null }[]>([])
   const taskWindows = useRef(new Map<string, string>())
   const knownWindows = useRef(new Set<string>())
+  const knownWinMeta = useRef(new Map<string, { projectId: string | null; shared: boolean }>())
   const drawingHost = useRef<HTMLDivElement>(null)
-  useEffect(() => { drawingAccount(me.uid); return () => clearDrawingCache() }, [me.uid])
+  useEffect(() => {
+    drawingAccount(me.uid)
+    chatAccount(me.uid)
+    panelAccount(me.uid)
+    return () => { clearDrawingCache(); clearChatCache(); clearPanelCache() }
+  }, [me.uid])
   const [dlg, setDlg] = useState<Dlg>(null)
   const [notice, setNotice] = useState('')
-  // 阶段 2 任务 ⑤：记忆弹窗、窗口顶部的记忆条数、项目信息冲突的处理结果、规范检索窗口里选的图纸
+  // 记忆弹窗、项目首页记忆刷新、项目信息冲突的处理结果、规范检索窗口里选的图纸
   const [memDlg, setMemDlg] = useState<MemoryScope | null>(null)
   const [memRev, setMemRev] = useState(0)
-  const [memCount, setMemCount] = useState<number | null>(null)
   const [conflictDone, setConflictDone] = useState<Record<string, { kind: 'updated' | 'once'; text: string }>>({})
   const [conflictBusy, setConflictBusy] = useState(false)
   const [conflictErr, setConflictErr] = useState('')
@@ -133,11 +149,27 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   const [libInfo, setLibInfo] = useState<LibInfo | null>(null)
   const [scope, setScopeState] = useState<Scope>(() => readScope())
   const mobile = useIsMobile()
-  const ctrl = useRef<AbortController | null>(null)
+  const requests = useRef(new Map<string, { controller: AbortController; requestId: string; sid: string; text: string; pid: string; msgs: Msg[]; project: ProjectInfo; resolution: Resolution | null }>())
+  const expiredChat = useRef<string | null>(null)
+  const loadCtrlsRef = useRef(new Set<AbortController>())
+  const openSeqRef = useRef(0)
+  const loadingTimerRef = useRef<number | null>(null)
   const activeReqRef = useRef<{ requestId: string; sid: string; text: string; pid: string } | null>(null)
   const area = useRef<HTMLTextAreaElement>(null)
+  const messagesRef = useRef<HTMLDivElement>(null)
+  const scrollIntentRef = useRef<'live' | 'restore' | 'silent' | null>(null)
   const sidRef = useRef(sid)
   sidRef.current = sid
+  const msgsRef = useRef(msgs)
+  msgsRef.current = msgs
+  const resolutionRef = useRef(resolution)
+  resolutionRef.current = resolution
+  const loadingRef = useRef(loading)
+  loadingRef.current = loading
+  const awayFromChatRef = useRef(awayFromChat)
+  awayFromChatRef.current = awayFromChat
+  const sidebarRef = useRef(sidebar)
+  sidebarRef.current = sidebar
 
   const pending = msgs.find((m): m is PendMsg => m.role === 'pending')
   const busy = !!pending
@@ -156,7 +188,15 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   const refreshSidebar = useCallback(() => {
     // 图纸助手里的对话（关联了图纸任务的规范检索会话）归在对应的图纸窗口下，不在左栏单独列出（沿用原历史栏的做法）。
     // 只过滤 kind === 'qa' 且关联了图纸的窗口：后端把这类窗口标为 kind='drawing' 之后，它们是图纸窗口，正常显示
-    Promise.all([getSidebar(), listSessions().then(d => { for (const w of d.sessions) if (w.drawing_task_id) taskWindows.current.set(w.drawing_task_id, w.id); return new Set(d.sessions.filter(x => x.drawing_task_id).map(x => x.id)) }).catch(() => new Set<string>())])
+    Promise.all([getSidebar(), listSessions().then(d => {
+      for (const w of d.sessions) {
+        if (w.drawing_task_id) {
+          taskWindows.current.set(w.drawing_task_id, w.id)
+          setSessionDrawingTask(w.id, w.drawing_task_id)
+        }
+      }
+      return new Set(d.sessions.filter(x => x.drawing_task_id).map(x => x.id))
+    }).catch(() => new Set<string>())])
       .then(([d, linked]) => {
         const keep = (w: SidebarWindow) => !(w.kind === 'qa' && linked.has(w.id))
         setSidebar({ projects: d.projects.map(p => ({ ...p, windows: p.windows.filter(keep) })), windows: d.windows.filter(keep) })
@@ -178,13 +218,48 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   const libraryBlocked = libraryMissing && !(showScope && scope !== 'official')
   const setScope = (s: Scope) => { setScopeState(s); try { sessionStorage.setItem(SCOPE_KEY, s) } catch { /* 忽略 */ } }
 
+  const clearLoadingState = useCallback(() => {
+    if (loadingTimerRef.current != null) { window.clearTimeout(loadingTimerRef.current); loadingTimerRef.current = null }
+    setLoading(false)
+    setShowLoading(false)
+  }, [])
+
+  const abortPendingLoads = useCallback(() => {
+    for (const c of loadCtrlsRef.current) c.abort()
+    loadCtrlsRef.current.clear()
+  }, [])
+
+  useEffect(() => () => {
+    abortPendingLoads()
+    for (const r of requests.current.values()) r.controller.abort()
+    if (loadingTimerRef.current != null) { window.clearTimeout(loadingTimerRef.current); loadingTimerRef.current = null }
+  }, [abortPendingLoads])
+
+  const saveCurrentScroll = useCallback(() => {
+    const box = messagesRef.current
+    if (!box || awayFromChatRef.current || loadingRef.current || msgsRef.current.length === 0) return
+    setSessionScroll(sidRef.current, box.scrollTop)
+  }, [])
+
+  const invalidateProjectChatCaches = useCallback((projectId: string | null | undefined, skipSid?: string) => {
+    if (!projectId || !sidebarRef.current) return
+    const proj = sidebarRef.current.projects.find(p => p.id === projectId)
+    if (!proj) return
+    for (const w of proj.windows) {
+      if (w.kind !== 'drawing' && w.id !== skipSid) invalidateChatSession(w.id)
+    }
+  }, [])
+
   const startFresh = useCallback(() => {
+    expiredChat.current = null
     const s = newSid()
     setSid(s); sidRef.current = s
+    msgsRef.current = []
+    resolutionRef.current = null
     setMsgs([]); setProject({}); setChanged({}); setActiveCite(null); setActiveMsg(null); setSheet(false); setInput(''); setProjDrop(false)
     setResolutionState(null); setResError('')
     setPickedProject(null); setDrawingSeed(null); setDrawingWin(null)
-    setChatFile(null); setChatFileErr(''); setConflictErr(''); setMemCount(null)
+    setChatFile(null); setChatFileErr(''); setConflictErr('')
   }, [])
 
   // 打开页面：不论地址是 / 还是 #/，都是空白的新窗口，不自动恢复上次的对话；上次的内容在左栏里，由用户自己点进去
@@ -201,28 +276,41 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
     return () => clearTimeout(t)
   }, [notice])
 
-  // 新消息：用户消息 / 等待状态滚到底部，回答滚到该回答的顶部
+  // 滚动位置管理：新消息按原逻辑平滑滚动；切回历史窗口或从其他页面返回时恢复该窗口记录的滚动位置（无记录则滚到底）；后台静默更新不跳动。
   const threadRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
+  const prevAwayRef = useRef(awayFromChat)
+  if (prevAwayRef.current && !awayFromChat && !scrollIntentRef.current) {
+    scrollIntentRef.current = 'restore'
+  }
+  prevAwayRef.current = awayFromChat
+
+  useLayoutEffect(() => {
+    if (awayFromChat || loading || msgs.length === 0) return
+    const intent = scrollIntentRef.current
+    if (!intent) return
+    scrollIntentRef.current = null
+    const box = messagesRef.current
+    if (!box) return
+    if (intent === 'silent') return
+    if (intent === 'restore') {
+      const saved = getSessionScroll(sid)
+      box.scrollTop = saved !== undefined ? saved : box.scrollHeight
+      return
+    }
     const last = msgs[msgs.length - 1]
     if (!last || !threadRef.current) return
-    const box = threadRef.current.parentElement!
     if (last.role === 'assistant' || last.role === 'note') {
       const el = threadRef.current.querySelector<HTMLElement>(`[data-msg-id="${last.id}"]`)
       if (el) { box.scrollTo({ top: Math.max(0, el.offsetTop - 24), behavior: 'smooth' }); return }
     }
     box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' })
-  }, [msgs.length, msgs[msgs.length - 1]?.role])
-
-  // 从图纸自查 / 我的规范库回到对话：对话区重新挂载，滚到最后
-  useEffect(() => {
-    if (awayFromChat) return
-    const box = threadRef.current?.parentElement
-    box?.scrollTo({ top: box.scrollHeight })
-  }, [awayFromChat])
+  }, [awayFromChat, loading, sid, msgs])
 
   const handleErr = useCallback((e: unknown, text: string, pid: string) => {
-    const replace = (m: Msg) => setMsgs(ms => ms.map(x => (x.id === pid ? m : x)))
+    const replace = (m: Msg) => {
+      scrollIntentRef.current = 'live'
+      setMsgs(ms => ms.map(x => (x.id === pid ? m : x)))
+    }
     if (e instanceof DOMException && e.name === 'AbortError') {
       const req = activeReqRef.current
       replace({
@@ -256,24 +344,36 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   /** opts.fresh：从项目首页"在本项目中新开窗口"发出的第一条消息（调用前已 startFresh，不受上一个窗口的忙闲与回答数影响），项目固定为 opts.projectId */
   const send = useCallback(async (raw: string, opts?: { projectId?: string; fresh?: boolean; regenerateOf?: string }) => {
     const text = raw.trim().slice(0, 500)
-    if (!text || libraryBlocked || (busy && !opts?.fresh) || keysMissing || (!opts?.regenerateOf && me.remaining !== null && me.remaining <= 0)) return
+    if (requests.current.has(sidRef.current) || !text || libraryBlocked || (busy && !opts?.fresh) || keysMissing || (!opts?.regenerateOf && me.remaining !== null && me.remaining <= 0)) return
     const pid = mid()
     const requestId = newRequestId()
     const reqSid = sidRef.current
     const c = new AbortController()
-    ctrl.current = c
-    activeReqRef.current = { requestId, sid: reqSid, text, pid }
+    const req = { controller: c, requestId, sid: reqSid, text, pid, msgs: [] as Msg[], project: opts?.fresh ? {} : project, resolution: resolutionRef.current }
+    requests.current.set(reqSid, req)
+    const release = holdWindow('chat:' + reqSid)
+    const generation = getChatCacheGeneration()
+    activeReqRef.current = req
+    bumpSessionEpoch(reqSid)
     setInput(''); setConflictErr('')
     setChanged({})
     // 新窗口选了项目：第一条消息带 project_id（后端只在会话首次创建时生效；第一轮出错重试时仍带上）
     const projectId = opts?.fresh ? opts.projectId : !hasAnswers && pickedProject ? pickedProject : undefined
+    scrollIntentRef.current = 'live'
     setMsgs(ms => {
-      const base = ms.filter(m => !(m.role === 'note' && m.kind === 'info'))
+      const base = (opts?.fresh ? [] : ms).filter(m => !(m.role === 'note' && m.kind === 'info'))
       const last = base[base.length - 1]
       const cleaned = opts?.regenerateOf && last?.role === 'user' && last.text === text ? base.slice(0, -1) : base
-      return [...cleaned, { id: mid(), role: 'user', text }, { id: pid, role: 'pending', stages: idleStages(), queued: false, startedAt: Date.now() }]
+      const next: Msg[] = [...cleaned, { id: mid(), role: 'user', text }, { id: pid, role: 'pending', stages: idleStages(), queued: false, startedAt: Date.now() }]
+      req.msgs = next
+      msgsRef.current = next
+      return next
     })
-    const patchPending = (f: (p: PendMsg) => PendMsg) => setMsgs(ms => ms.map(m => (m.id === pid && m.role === 'pending' ? f(m) : m)))
+    const patchPending = (f: (p: PendMsg) => PendMsg) => {
+      if (generation !== getChatCacheGeneration()) return
+      req.msgs = req.msgs.map(m => m.id === pid && m.role === 'pending' ? f(m) : m)
+      if (sidRef.current === reqSid) { msgsRef.current = req.msgs; setMsgs(req.msgs) }
+    }
     try {
       const res = await streamChat(reqSid, text, {
         onAccepted: q => onQuota(q),
@@ -283,35 +383,58 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
           ...p, stages: { ...p.stages, [ev.stage]: ev.status === 'start' ? 'now' : ev.status === 'done' ? 'done' : 'skipped' },
         })),
       }, c.signal, undefined, showScope ? scope : undefined, projectId, { requestId, regenerateOf: opts?.regenerateOf })
-      setMsgs(ms => ms.map(m => (m.id === pid ? { id: pid, role: 'assistant', res, live: true } : m)))
-      setProject(res.project_info || {})
-      const ch: Changed = {}
-      for (const u of res.project_updates || []) ch[u.字段] = u
-      setChanged(ch)
-      setActiveMsg(null); setActiveCite(null)
-      setTimeout(() => setChanged({}), 9000)
+      if (generation !== getChatCacheGeneration()) return
+      if (sidRef.current === reqSid) req.msgs = msgsRef.current
+      const nextMsgs: Msg[] = req.msgs.map(m => (m.id === pid ? ({ id: pid, role: 'assistant', res, live: true } as AsstMsg) : m))
+      if (sidRef.current === reqSid) {
+        scrollIntentRef.current = 'live'
+        msgsRef.current = nextMsgs
+        setMsgs(nextMsgs)
+        setProject(res.project_info || {})
+        const ch: Changed = {}
+        for (const u of res.project_updates || []) ch[u.字段] = u
+        setChanged(ch)
+        setActiveMsg(null); setActiveCite(null)
+        setTimeout(() => setChanged({}), 9000)
+      }
+      updateChatSessionAfterSend(reqSid, text, res, nextMsgs, req.resolution)
+      if ((res.project_updates?.length ?? 0) > 0) {
+        const ownerProj = sidebarRef.current?.projects.find(p => p.windows.some(w => w.id === reqSid))?.id ?? projectId
+        invalidateProjectChatCaches(ownerProj, reqSid)
+      }
     } catch (e) {
-      handleErr(e, text, pid)
+      if (generation !== getChatCacheGeneration()) return
+      if (sidRef.current === reqSid) handleErr(e, text, pid)
+      else {
+        req.msgs = req.msgs.map(m => m.id === pid ? { id: pid, role: 'note', text: e instanceof Error ? e.message : '网络异常，没有收到结果，请重试。', kind: 'error', retry: text } : m)
+      }
     } finally {
       if (activeReqRef.current?.pid === pid) activeReqRef.current = null
-      ctrl.current = null
-      refreshSidebar(); setMemRev(x => x + 1)      // 左栏与窗口顶部的记忆条数
+      requests.current.delete(reqSid)
+      release()
+      refreshSidebar(); setMemRev(x => x + 1)
     }
-  }, [busy, keysMissing, libraryBlocked, me.remaining, onQuota, handleErr, refreshSidebar, showScope, scope, hasAnswers, pickedProject])
+  }, [busy, keysMissing, libraryBlocked, me.remaining, onQuota, handleErr, refreshSidebar, showScope, scope, hasAnswers, pickedProject, project, invalidateProjectChatCaches])
 
   const stop = () => {
-    const req = activeReqRef.current
-    ctrl.current?.abort()
+    const req = requests.current.get(sidRef.current)
+    if (req) { activeReqRef.current = req; req.controller.abort() }
     if (!req) return
+    invalidateChatSession(req.sid)
     void cancelChat(req.requestId).catch(async e => {
       if (e instanceof ApiError && e.status === 409 && e.code === 'already_done') {
         if (sidRef.current !== req.sid) return
         try {
           const d = await getTurns(req.sid)
+          const { entry } = putCachedChatSession(req.sid, d)
           if (sidRef.current !== req.sid) return
-          setMsgs([...restoreMsgs(d.turns), { id: mid(), role: 'note', text: '回答已生成', kind: 'info' }])
-          setProject(d.project_info || {})
-          setResolutionState(d.resolution ?? null)
+          scrollIntentRef.current = 'live'
+          const nextMsgs: Msg[] = [...entry.msgs, { id: mid(), role: 'note', text: '回答已生成', kind: 'info' }]
+          msgsRef.current = nextMsgs
+          resolutionRef.current = entry.data.resolution ?? null
+          setMsgs(nextMsgs)
+          setProject(entry.data.project_info || {})
+          setResolutionState(entry.data.resolution ?? null)
           refreshSidebar(); setMemRev(x => x + 1)
         } catch (err) {
           unauthorized(err)
@@ -322,9 +445,12 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
 
   const pickResolution = async (v: Resolution) => {
     setResError('')
+    const targetSid = sidRef.current
     try {
-      await setResolution(sidRef.current, v)
+      await setResolution(targetSid, v)
+      resolutionRef.current = v
       setResolutionState(v)
+      updateChatSessionResolution(targetSid, v)
       refreshSidebar()
     } catch (e) {
       if (unauthorized(e)) return
@@ -332,9 +458,58 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
     }
   }
 
-  /** 新建窗口：回到空白的"新窗口"页；project 非空时默认选中该项目 */
+  const applySessionView = useCallback((id: string, entry: CachedChatSession, intent: 'restore' | 'silent', resetUi: boolean) => {
+    setSid(id); sidRef.current = id
+    scrollIntentRef.current = intent
+    msgsRef.current = entry.msgs
+    resolutionRef.current = entry.data.resolution ?? null
+    setMsgs(entry.msgs)
+    setProject(entry.data.project_info || {})
+    setResolutionState(entry.data.resolution ?? null)
+    if (resetUi) {
+      setChanged({}); setActiveCite(null); setActiveMsg(null); setSheet(false); setProjDrop(false)
+      setResError('')
+      setPickedProject(null); setDrawingSeed(null); setDrawingWin(null); setChatFile(null); setChatFileErr(''); setConflictErr('')
+    }
+  }, [])
+
+  const revalidateSession = useCallback(async (id: string, seq: number, hadCache: boolean) => {
+    const c = new AbortController()
+    loadCtrlsRef.current.add(c)
+    const startGen = getChatCacheGeneration()
+    const startEpoch = getSessionEpoch(id)
+    try {
+      if (requests.current.has(id)) return
+      const d = await getTurns(id, c.signal)
+      if (requests.current.has(id)) return
+      if (startGen !== getChatCacheGeneration() || startEpoch !== getSessionEpoch(id)) return
+      const { changed, entry } = putCachedChatSession(id, d)
+      if (seq !== openSeqRef.current) return      // 已被切走：仅写回缓存，不改当前界面
+      clearLoadingState()
+      if (!hadCache) {
+        applySessionView(id, entry, 'restore', true)
+      } else if (changed) {
+        applySessionView(id, entry, 'silent', false)
+      }
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return
+      if (seq !== openSeqRef.current) return
+      clearLoadingState()
+      if (!unauthorized(e)) {
+        if (e instanceof ApiError && (e.status === 404 || e.status === 403)) removeChatSession(id)
+        refreshSidebar()      // 窗口已被删除等：刷新左栏
+      }
+    } finally {
+      loadCtrlsRef.current.delete(c)
+    }
+  }, [applySessionView, clearLoadingState, refreshSidebar, unauthorized])
+
+  /** 新建窗口：中止在途读取、清掉等待状态，直接回到空白"新窗口"页；project 非空时默认选中该项目 */
   const newWindow = (project: string | null = null) => {
-    ctrl.current?.abort()
+    saveCurrentScroll()
+    openSeqRef.current++
+    abortPendingLoads()
+    clearLoadingState()
     startFresh()
     if (project) setPickedProject(project)
     go(CHAT_HASH)
@@ -342,45 +517,99 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
     refreshSidebar()
   }
 
+  const doOpenSession = useCallback((id: string) => {
+    expiredChat.current = null
+    saveCurrentScroll()
+    const seq = ++openSeqRef.current
+    const running = requests.current.get(id)
+    if (running) {
+      clearLoadingState()
+      setSid(id); sidRef.current = id; msgsRef.current = running.msgs; setMsgs(running.msgs)
+      setProject(running.project); resolutionRef.current = running.resolution; setResolutionState(running.resolution)
+      setActiveCite(null); setActiveMsg(null); setSheet(false); setChanged({}); setInput(''); go(CHAT_HASH)
+      return
+    }
+    const cached = getCachedChatSession(id)
+    if (cached) {
+      clearLoadingState()
+      applySessionView(id, cached, 'restore', true)
+      go(CHAT_HASH)
+      void revalidateSession(id, seq, true)
+      return
+    }
+    clearLoadingState()
+    setSid(id); sidRef.current = id
+    msgsRef.current = []
+    resolutionRef.current = null
+    setMsgs([]); setProject({}); setChanged({}); setActiveCite(null); setActiveMsg(null); setSheet(false); setProjDrop(false)
+    setResolutionState(null); setResError('')
+    setPickedProject(null); setDrawingSeed(null); setDrawingWin(null); setChatFile(null); setChatFileErr(''); setConflictErr('')
+    setLoading(true)
+    loadingTimerRef.current = window.setTimeout(() => {
+      loadingTimerRef.current = null
+      if (openSeqRef.current === seq) setShowLoading(true)
+    }, 300)
+    go(CHAT_HASH)
+    void revalidateSession(id, seq, false)
+  }, [applySessionView, clearLoadingState, revalidateSession, saveCurrentScroll])
+
   const openSession = (id: string) => {
     setDrawer(false)
-    if (id === sidRef.current && msgs.length > 0) { go(CHAT_HASH); return }
-    void doOpenSession(id)
+    if (!requests.current.has(id) && windowExpired('chat:' + id)) { doOpenSession(id); return }
+    if (id === sidRef.current && msgsRef.current.length > 0 && !loadingRef.current) {
+      if (route.kind !== 'chat') {
+        const seq = ++openSeqRef.current
+        scrollIntentRef.current = 'restore'
+        go(CHAT_HASH)
+        void revalidateSession(id, seq, true)
+      }
+      return
+    }
+    if (id === sidRef.current && loadingRef.current) { go(CHAT_HASH); return }
+    doOpenSession(id)
   }
 
-  const doOpenSession = async (id: string) => {
-    ctrl.current?.abort()
-    setLoading(true)
-    go(CHAT_HASH)
-    try {
-      const d = await getTurns(id)
-      setSid(id); sidRef.current = id
-      setMsgs(restoreMsgs(d.turns)); setProject(d.project_info || {}); setChanged({}); setActiveCite(null); setActiveMsg(null); setSheet(false); setProjDrop(false)
-      setResolutionState(d.resolution ?? null); setResError('')
-      setPickedProject(null); setDrawingSeed(null); setDrawingWin(null); setChatFile(null); setChatFileErr(''); setConflictErr(''); setMemCount(null)
-    } catch (e) {
-      if (!unauthorized(e)) refreshSidebar()      // 窗口已被删除等：刷新左栏
-    } finally { setLoading(false) }
-  }
-
-  /** 点左栏的窗口：规范检索窗口按历史会话打开；图纸窗口先取关联任务，再进入图纸页 */
+  /** 点左栏的窗口：规范检索窗口按历史会话打开；图纸窗口优先用本地 session → task_id 缓存直达，缺缓存时再请求 */
   const openWindow = async (w: SidebarWindow) => {
     setDrawer(false)
     if (w.kind !== 'drawing') { openSession(w.id); return }
+    saveCurrentScroll()
+    const seq = ++openSeqRef.current
+    clearLoadingState()
+    const cachedTaskId = getSessionDrawingTask(w.id)
+    if (cachedTaskId) {
+      taskWindows.current.set(cachedTaskId, w.id)
+      setDrawingSeed(null); setDrawingWin(w.id); go(drawingHash(cachedTaskId))
+      return
+    }
+    const c = new AbortController()
+    loadCtrlsRef.current.add(c)
     try {
-      const d = await getSessionDrawing(w.id)
+      const d = await getSessionDrawing(w.id, c.signal)
+      if (d.drawing_task_id) {
+        setSessionDrawingTask(w.id, d.drawing_task_id)
+        taskWindows.current.set(d.drawing_task_id, w.id)
+      }
+      if (seq !== openSeqRef.current) return
       if (d.drawing_task_id) { setDrawingSeed(null); setDrawingWin(w.id); go(drawingHash(d.drawing_task_id)) }
       else setNotice('这个图纸窗口没有关联的检查结果。')
     } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return
+      if (seq !== openSeqRef.current) return
       if (!unauthorized(e)) { setNotice(e instanceof Error ? e.message : '没有打开图纸窗口，请重试'); refreshSidebar() }
+    } finally {
+      loadCtrlsRef.current.delete(c)
     }
   }
 
   /** 左栏点项目标题 / 新建项目后的入口：进入项目首页 */
-  const openProject = (id: string) => { setDrawer(false); setProjDrop(false); go(projectHash(id)) }
+  const openProject = (id: string) => { saveCurrentScroll(); openSeqRef.current++; clearLoadingState(); setDrawer(false); setProjDrop(false); go(projectHash(id)) }
   /** 项目首页"在本项目中新开窗口"：新建窗口并放入本项目，第一条消息带 project_id，进入规范检索窗口 */
   const sendInProject = (text: string, projectId: string) => {
-    ctrl.current?.abort()
+    saveCurrentScroll()
+    openSeqRef.current++
+    abortPendingLoads()
+    clearLoadingState()
     startFresh()
     setPickedProject(projectId)
     go(CHAT_HASH)
@@ -388,11 +617,11 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   }
 
   const fromProject = useRef<string | null>(null)        // 阶段 3：从项目首页打开的图纸，确认页的"返回项目"回到它
-  const openDrawing = (taskId: string) => { setDrawer(false); setDrawingWin(null); fromProject.current = route.kind === 'project' ? route.id : null; go(drawingHash(taskId)) }       // 回答里的图纸链接：同时恢复结果和图纸助手的对话
-  const openDrawingPage = () => { setDrawer(false); setProjDrop(false); setDrawingSeed(null); setDrawingWin(null); go(DRAWING_HASH) }
-  const openLibraryPage = () => { setDrawer(false); setProjDrop(false); go(LIBRARY_HASH) }
-  const openRulesPage = () => { setDrawer(false); setProjDrop(false); go(RULES_HASH) }
-  const locateOnDrawing = (target: DrawingFocusTarget) => { setFocusTarget(target); setDrawer(false); setDrawingWin(null); go(drawingHash(target.taskId)) }
+  const openDrawing = (taskId: string) => { saveCurrentScroll(); openSeqRef.current++; clearLoadingState(); setDrawer(false); setDrawingWin(taskWindows.current.get(taskId) ?? null); fromProject.current = route.kind === 'project' ? route.id : null; go(drawingHash(taskId)) }       // 回答里的图纸链接：同时恢复结果和图纸助手的对话
+  const openDrawingPage = () => { saveCurrentScroll(); openSeqRef.current++; clearLoadingState(); setDrawer(false); setProjDrop(false); setDrawingSeed(null); setDrawingWin(null); go(DRAWING_HASH) }
+  const openLibraryPage = () => { saveCurrentScroll(); openSeqRef.current++; clearLoadingState(); setDrawer(false); setProjDrop(false); go(LIBRARY_HASH) }
+  const openRulesPage = () => { saveCurrentScroll(); openSeqRef.current++; clearLoadingState(); setDrawer(false); setProjDrop(false); go(RULES_HASH) }
+  const locateOnDrawing = (target: DrawingFocusTarget) => { saveCurrentScroll(); openSeqRef.current++; clearLoadingState(); setFocusTarget(target); setDrawer(false); setDrawingWin(taskWindows.current.get(target.taskId) ?? null); go(drawingHash(target.taskId)) }
 
   /** 新窗口点"上传图纸"选好文件后按回车：带着文件与项目进入现有的上传页 */
   const startDrawing = (file: File, projectId: string | null) => {
@@ -417,6 +646,11 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
     try { await patchSessionProject(s, {}); return s } catch (e) { unauthorized(e); return undefined }
   }
   const drawingStarted = (taskId: string, sessionId?: string) => {
+    if (sessionId) {
+      taskWindows.current.set(taskId, sessionId)
+      setSessionDrawingTask(sessionId, taskId)
+      invalidateChatSession(sessionId)
+    }
     setDrawingSeed(null); setDrawingWin(sessionId ?? null)
     go(drawingHash(taskId)); refreshSidebar()
   }
@@ -425,9 +659,10 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   const doMove = async (w: SidebarWindow, p: { id: string; name: string }, choice?: 'use_project' | 'keep') => {
     try {
       await moveSession(w.id, p.id, choice)
+      invalidateChatSession(w.id)
       setDlg(null)
       refreshSidebar()
-      if (w.id === sidRef.current && msgs.length > 0) getSessionProject(w.id).then(r => setProject(r.project_info)).catch(() => {})
+      if (w.id === sidRef.current && msgs.length > 0) getSessionProject(w.id).then(r => { setProject(r.project_info); updateChatSessionProjectInfo(w.id, r.project_info) }).catch(() => {})
     } catch (e) {
       if (unauthorized(e)) return
       const msg = e instanceof Error ? e.message : '没有移入成功，请重试'
@@ -446,13 +681,14 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
     setDlg(null)
     refreshSidebar()
     if (d?.kind === 'project' && d.moveWin) void doMove(d.moveWin, { id: saved.id, name: saved.name })
-    else if (d?.kind === 'project' && d.edit) { /* 编辑：只刷新左栏 */ }
+    else if (d?.kind === 'project' && d.edit) { invalidateProjectChatCaches(d.edit.id) }
     else newWindow(saved.id)           // 新建项目后进入新窗口并默认选中它（沿用任务 ④ 的做法；项目首页从左栏标题进入）
   }
 
   const projectDeleted = (id: string) => {
     const owner = sidebar?.projects.find(p => p.id === id)
     const ids = new Set((owner?.windows ?? []).map(w => w.id))
+    for (const wid of ids) removeChatSession(wid)
     setKeptDrawings(old => old.filter(x => x.project !== id && !ids.has(x.win ?? taskWindows.current.get(x.id) ?? '')))
     const inside = (route.kind === 'chat' && msgs.length > 0 && ids.has(sidRef.current)) || (inDrawing && !!drawingWin && ids.has(drawingWin))
     setDlg(null)
@@ -467,6 +703,7 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
     setDlg({ ...dlg, busy: true, error: '' })
     try {
       await deleteSession(w.id)
+      removeChatSession(w.id)
       setKeptDrawings(old => old.filter(x => (x.win ?? taskWindows.current.get(x.id)) !== w.id))
       setDlg(null)
       if ((route.kind === 'chat' && w.id === sidRef.current) || (inDrawing && w.id === drawingWin)) newWindow()
@@ -500,6 +737,8 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
       const d = await getProject(winProjectId)
       projBase.current = { id: winProjectId, at: d.updated_at }
       setProject(d.info as ProjectInfo)
+      updateChatSessionProjectInfo(sidRef.current, d.info as ProjectInfo)
+      invalidateProjectChatCaches(winProjectId, sidRef.current)
       setInfoRevision(x => x + 1)
       setProjStale(null)
       refreshSidebar()
@@ -511,6 +750,8 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
     try {
       const r = await patchProjInfo({ [field]: value })
       setProject(r.project_info)
+      updateChatSessionProjectInfo(sidRef.current, r.project_info)
+      invalidateProjectChatCaches(winProjectId, sidRef.current)
       return r.project_info
     } catch (e) {
       unauthorized(e)
@@ -518,7 +759,12 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
     }
   }
   const clearAll = async () => {
-    try { setProject((await patchProjInfo({ clear: true })).project_info) } catch (e) { unauthorized(e) }
+    try {
+      const info = (await patchProjInfo({ clear: true })).project_info
+      setProject(info)
+      updateChatSessionProjectInfo(sidRef.current, info)
+      invalidateProjectChatCaches(winProjectId, sidRef.current)
+    } catch (e) { unauthorized(e) }
   }
   const undo = async (m: AsstMsg) => {
     const patch: Record<string, string | number | null> = {}
@@ -526,6 +772,8 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
     try {
       const r = await patchProjInfo(patch)
       setProject(r.project_info); setChanged({})
+      updateChatSessionProjectInfo(sidRef.current, r.project_info)
+      invalidateProjectChatCaches(winProjectId, sidRef.current)
       setMsgs(ms => ms.map(x => (x.id === m.id ? { ...m, undone: true } : x)))
     } catch (e) { unauthorized(e) }
   }
@@ -543,18 +791,15 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
     : { kind: 'window', id: sid, title: winTitle })
   const openMemory = () => setMemDlg(memScope())
 
-  // 窗口顶部的"项目记忆 N"：窗口里有回答之后读取；发送、弹窗里增删后刷新
+  // 项目信息编辑沿用进入窗口时的版本，供共享项目冲突检查。
   const chatReady = route.kind === 'chat' && !loading && hasAnswers
+  const winProjectVersion = sidebar?.projects.find(p => p.id === winProjectId)?.updated_at
   useEffect(() => {
-    if (!chatReady || !winProjectId) return
-    let alive = true
-    getProject(winProjectId).then(d => {
-      if (!alive) return
-      projBase.current = { id: winProjectId, at: d.updated_at }
-      setMemCount(d.memories_total ?? d.memories?.length ?? 0)
-    }).catch(e => { if (alive) { setMemCount(null); unauthorized(e) } })
-    return () => { alive = false }
-  }, [chatReady, winProjectId, sid, memRev, unauthorized])
+    if (!chatReady || !winProjectId || winProjectVersion == null) return
+    projBase.current = { id: winProjectId, at: winProjectVersion }
+    // 侧栏刷新时保留当前窗口的编辑基准。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatReady, winProjectId, sid, winProjectVersion != null])
 
   const conflictKey = (msgId: string, c: ProjectConflict) => `${msgId}:${c.field}`
   const keepProject = (m: AsstMsg, c: ProjectConflict) => setConflictDone(d => ({ ...d, [conflictKey(m.id, c)]: {
@@ -569,6 +814,8 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
       const saved = await patchProject(winProjectId, { info: { ...cur.info, [c.field]: c.turn_value as string | number }, base_updated_at: base })
       projBase.current = { id: winProjectId, at: saved.updated_at }
       setProject(saved.info as ProjectInfo)
+      updateChatSessionProjectInfo(sidRef.current, saved.info as ProjectInfo)
+      invalidateProjectChatCaches(winProjectId, sidRef.current)
       setConflictDone(d => ({ ...d, [conflictKey(m.id, c)]: { kind: 'updated',
         text: `已把项目信息的${c.field}改为 ${fieldValue(c.field, c.turn_value)}，项目里的其他窗口之后也按 ${fieldValue(c.field, c.turn_value)}。` } }))
       refreshSidebar()
@@ -620,14 +867,14 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   // ---------- 对话框（左栏、个人中心、本地版设置共用） ----------
   const dialogs = (
     <>
-      {dlg?.kind === 'project' && <ProjectFormDialog project={dlg.edit ?? null} onClose={() => setDlg(null)} onSaved={projectSaved} onUnauthorized={onUnauthorized} />}
+      {dlg?.kind === 'project' && <ProjectFormDialog project={dlg.edit ?? null} onClose={() => setDlg(null)} onSaved={projectSaved} onMemoryChanged={() => setMemRev(x => x + 1)} onUnauthorized={onUnauthorized} />}
       {dlg?.kind === 'delProject' && <DeleteProjectDialog project={dlg.p} onClose={() => setDlg(null)} onDeleted={projectDeleted} onUnauthorized={onUnauthorized} />}
       {dlg?.kind === 'delWindow' && <DeleteWindowDialog title={dlg.w.title || '（空）'} drawing={dlg.w.kind === 'drawing'} error={dlg.error} busy={dlg.busy} onCancel={() => setDlg(null)} onConfirm={confirmDeleteWindow} />}
       {dlg?.kind === 'mismatch' && (
         <MismatchDialog projectName={dlg.p.name} diffs={dlg.diffs} error={dlg.error} busy={dlg.busy} onCancel={() => setDlg(null)}
           onChoose={c => { setDlg({ ...dlg, busy: true, error: '' }); void doMove(dlg.w, dlg.p, c) }} />
       )}
-      {memDlg && <MemoryDialog scope={memDlg} onClose={() => { setMemDlg(null); setMemRev(x => x + 1) }} onCount={n => setMemCount(n)} onUnauthorized={onUnauthorized} />}
+      {memDlg && <MemoryDialog scope={memDlg} onClose={() => { setMemDlg(null); setMemRev(x => x + 1) }} onUnauthorized={onUnauthorized} />}
       {projStale && <StaleDialog kind="project" by={projStale.by} message={projStale.message} busy={projStaleBusy} onCancel={() => setProjStale(null)} onRefresh={() => void refreshProjStale()} />}
       {notice && <div className="toast" role="alert" data-testid="notice">{notice}<button className="btn btn-quiet" aria-label="关闭提示" onClick={() => setNotice('')}>×</button></div>}
     </>
@@ -649,21 +896,51 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   const activeDrawingId = route.kind === 'drawing' ? route.taskId : null
   useEffect(() => {
     if (!activeDrawingId) return
+    const known = drawingWin ?? taskWindows.current.get(activeDrawingId)
+    if (known) {
+      taskWindows.current.set(activeDrawingId, known)
+      setSessionDrawingTask(known, activeDrawingId)
+      setKeptDrawings(old => old.map(x => (x.id === activeDrawingId && x.win !== known ? { ...x, win: known } : x)))
+      return
+    }
     let alive = true
     void getDrawingWindow(activeDrawingId).then(w => {
       if (!alive || !w.session_id) return
       taskWindows.current.set(activeDrawingId, w.session_id)
+      setSessionDrawingTask(w.session_id, activeDrawingId)
       setKeptDrawings(old => old.map(x => x.id === activeDrawingId ? { ...x, win: w.session_id } : x))
     }).catch(unauthorized)
     return () => { alive = false }
-  }, [activeDrawingId, unauthorized])
+  }, [activeDrawingId, drawingWin, unauthorized])
   useEffect(() => {
     if (!activeDrawingId) return
-    setKeptDrawings(old => [...old.filter(x => x.id !== activeDrawingId), { id: activeDrawingId, win: drawingWin ?? taskWindows.current.get(activeDrawingId) ?? null, project: drawingProjectId }].slice(-3))
+    setKeptDrawings(old => {
+      const win = drawingWin ?? taskWindows.current.get(activeDrawingId) ?? old.find(x => x.id === activeDrawingId)?.win ?? null
+      const last = old[old.length - 1]
+      if (last && last.id === activeDrawingId && last.win === win && last.project === drawingProjectId) return old
+      const next = [...old.filter(x => x.id !== activeDrawingId), { id: activeDrawingId, win, project: drawingProjectId }]
+      while (next.length > 3) {
+        const victim = next.findIndex(x => x.id !== activeDrawingId && !windowBusy('drawing:' + x.id))
+        if (victim < 0) break
+        next.splice(victim, 1)
+      }
+      return next
+    })
   }, [activeDrawingId, drawingWin, drawingProjectId])
   useEffect(() => {
     if (!sidebar) return
-    const ids = new Set([...sidebar.windows, ...sidebar.projects.flatMap(p => p.windows)].map(w => w.id))
+    const curMeta = new Map<string, { projectId: string | null; shared: boolean }>()
+    for (const w of sidebar.windows) curMeta.set(w.id, { projectId: null, shared: false })
+    for (const p of sidebar.projects) {
+      for (const w of p.windows) curMeta.set(w.id, { projectId: p.id, shared: !!p.shared })
+    }
+    for (const [wid, prev] of knownWinMeta.current) {
+      const cur = curMeta.get(wid)
+      if (!cur) removeChatSession(wid)
+      else if (cur.projectId !== prev.projectId || cur.shared !== prev.shared) invalidateChatSession(wid)
+    }
+    knownWinMeta.current = curMeta
+    const ids = new Set(curMeta.keys())
     setKeptDrawings(old => old.filter(x => {
       const win = x.win ?? taskWindows.current.get(x.id)
       if (win && ids.has(win)) knownWindows.current.add(win)
@@ -738,17 +1015,12 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
               </>
             ) : null}
             <span className="win-title" data-testid="chat-title">{winTitle}</span>
-            <span className="grow" />
-            {winProjectId && (
-              <button type="button" className="btn btn-secondary win-mem" data-testid="open-memory" onClick={openMemory}>
-                项目记忆{memCount !== null && <span className="num" data-testid="memory-count"> {memCount}</span>}
-              </button>
-            )}
           </div>
 
-          <div className="messages" data-testid="messages">
+          <div className="messages" data-testid="messages" ref={messagesRef}
+            onScroll={e => { if (!awayFromChatRef.current && !loadingRef.current && msgsRef.current.length > 0) setSessionScroll(sidRef.current, e.currentTarget.scrollTop) }}>
             <div className="thread" ref={threadRef}>
-              {loading && <div className="muted small" role="status" data-testid="loading-history">正在读取对话……</div>}
+              {showLoading && <WindowLoading delay={0} />}
               {msgs.map((m, idx) => {
                 if (m.role === 'user') {
                   return <div className="user-wrap" key={m.id} data-msg-id={m.id}><span className="small muted">提问</span><div className="user-bubble" data-testid="user-msg">{m.text}</div></div>
@@ -839,7 +1111,10 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
                       </div>
                     )}
                     <FeedbackBar sessionId={res.session_id || sid} turnId={res.turn_id} answer={copyTextOf(res)} fb={m.fb}
-                      onChange={fb => setMsgs(ms => ms.map(x => (x.id === m.id ? { ...m, fb } : x)))} />
+                      onChange={fb => {
+                        setMsgs(ms => ms.map(x => (x.id === m.id ? { ...x, fb } : x)))
+                        updateChatSessionFeedback(res.session_id || sidRef.current, res.turn_id, fb)
+                      }} />
                   </div>
                 )
               })}
@@ -915,6 +1190,36 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   ) : null
 
   // 阶段 3 确认页顶栏的返回：图纸窗口在项目里（左栏可查到）或从项目首页打开 → "返回项目"，否则"返回首页"
+  useEffect(() => {
+    const chatKey = 'chat:' + sid
+    const drawingKey = activeDrawingId ? 'drawing:' + activeDrawingId : null
+    activateWindow(chatKey, !awayFromChat)
+    if (drawingKey) activateWindow(drawingKey, true)
+    return () => { activateWindow(chatKey, false); if (drawingKey) activateWindow(drawingKey, false) }
+  }, [sid, awayFromChat, activeDrawingId])
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (awayFromChatRef.current && expiredChat.current !== sidRef.current && windowExpired('chat:' + sidRef.current)) {
+        expiredChat.current = sidRef.current
+        msgsRef.current = []; resolutionRef.current = null
+        setMsgs([]); setProject({}); setResolutionState(null)
+      }
+      setKeptDrawings(old => {
+        const keep = old.filter(x => x.id === activeDrawingId || !windowExpired('drawing:' + x.id))
+        const idle = keep.filter(x => x.id !== activeDrawingId && !windowBusy('drawing:' + x.id))
+        while (keep.length > 3 && idle.length) {
+          const victim = idle.shift()!
+          keep.splice(keep.indexOf(victim), 1)
+        }
+        for (const x of old) if (windowExpired('drawing:' + x.id)) clearDrawingCache(x.id)
+        return keep.length === old.length ? old : keep
+      })
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [activeDrawingId])
+  useEffect(() => {
+    if (!awayFromChat && expiredChat.current === sid) doOpenSession(sid)
+  }, [awayFromChat, sid, doOpenSession])
   const retainedCols = keptDrawings.map(entry => {
     const win = entry.win ?? taskWindows.current.get(entry.id)
     const project = sidebar?.projects.find(p => p.windows.some(w => w.id === win))
@@ -922,12 +1227,21 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
     const active = entry.id === activeDrawingId
     return <RetainedDrawing key={entry.id} active={active} host={drawingHost}>
       <div className="chat-col" data-testid="drawing-col">
-        <DrawingPane taskId={entry.id} me={me} mobile={mobile}
+        <DrawingPane taskId={entry.id} sessionId={win ?? null} me={me} mobile={mobile}
           back={backProject ? { label: '‹ 返回项目', onBack: () => openProject(backProject.id) } : { label: '‹ 返回首页', onBack: () => newWindow() }}
           shared={!!project?.shared} projectOwner={!project?.shared || project.role === 'owner'}
           drawingProjectId={project?.id ?? backProject?.id ?? null}
           focusTarget={focusTarget?.taskId === entry.id ? focusTarget : null} onClearFocus={() => setFocusTarget(null)}
-          onStarted={drawingStarted} onUnauthorized={onUnauthorized} onNewCheck={openDrawingPage} onSeen={() => {}} onQuota={onQuota} onSessionsChanged={refreshSidebar} />
+          onStarted={drawingStarted} onUnauthorized={onUnauthorized} onNewCheck={openDrawingPage}
+          onSeen={t => {
+            const targetWin = win ?? taskWindows.current.get(entry.id)
+            if (targetWin) {
+              const latestId = t.latest_revision_task_id || t.task_id
+              setSessionDrawingTask(targetWin, latestId)
+              taskWindows.current.set(latestId, targetWin)
+            }
+          }}
+          onQuota={onQuota} onSessionsChanged={refreshSidebar} />
       </div>
     </RetainedDrawing>
   })
@@ -944,7 +1258,7 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   const libraryCol = (
     <div className="chat-col" data-testid="library-col">
       <LibraryPane docId={route.kind === 'library' ? route.docId : null} info={libInfo} refreshInfo={refreshLibInfo}
-        onOpenDoc={id => go(libraryHash(id))} onBackToList={() => go(LIBRARY_HASH)} onBackToChat={() => go(CHAT_HASH)} onUnauthorized={onUnauthorized} />
+        onOpenDoc={id => go(libraryHash(id))} onBackToList={() => go(LIBRARY_HASH)} onUnauthorized={onUnauthorized} />
     </div>
   )
 
@@ -958,7 +1272,9 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   // ---------- 左栏 ----------
   const navActive: NavKey = inLibrary ? 'library' : inRules ? 'rules' : isNewWindow ? 'new' : 'none'
   const currentProject = route.kind === 'project' || route.kind === 'events' ? route.id : null
-  const currentWin = inDrawing ? drawingWin : route.kind === 'chat' && msgs.length > 0 ? sid : null
+  const currentWin = inDrawing
+    ? (drawingWin ?? (activeDrawingId ? taskWindows.current.get(activeDrawingId) ?? null : null))
+    : route.kind === 'chat' && (msgs.length > 0 || loading) ? sid : null
   const sbProps = {
     data: sidebar, currentWin, currentProject, active: navActive, username: me.username, local, libraryCount: libInfo?.used,
     onNewWindow: () => newWindow(), onNewProject: newProjectDlg,

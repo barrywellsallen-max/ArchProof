@@ -1,15 +1,17 @@
 // 项目首页（阶段 2 任务 ⑤，画板 Project.dc.html，路由 #/project/{id}）：
 // 标题与说明 → "在本项目中新开窗口"输入框（项目固定为本项目，"上传图纸"同样可用）→ 窗口列表；右上角悬浮卡片"项目概览"（项目信息 / 项目记忆 / 图纸，可折叠、整卡可收起）。
 // 数据来自 GET /api/projects/{id}；图纸段的问题 / 建议 / 需核对数来自对应检查任务（取不到时只显示文件名与版本）。
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ApiError, getDrawingRules, getDrawingTask, getMembers, getProject, listProjectCheckRules, patchProject, staleOf } from '../api'
 import { Avatar, StaleDialog } from '../collab'
 import { FloatCard, FloatSection } from '../components/FloatCard'
 import { displayedIssueCounts } from '../components/drawing/common'
 import { IconWinDrawing, IconWinQa } from '../components/Icons'
 import { MembersDialog } from '../components/MembersDialog'
+import { RefreshButton } from '../components/RefreshButton'
 import { fmtMDHM } from '../format'
 import { useLocalMode } from '../localMode'
+import { getPanelCache, getPanelToken, panelKeys, putPanelCache, setPanelCache } from '../panelCache'
 import { PROJECT_FIELDS, type CheckRule, type DrawingRules, type IssueCounts, type Member, type ProjectDetail, type SidebarProject, type SidebarWindow } from '../types'
 import { ProjectGrid } from '../components/ProjectPanel'
 import { NwBox } from './NewWindow'
@@ -48,28 +50,45 @@ export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, 
 }) {
   const [stale, setStale] = useState<{ by: string; message: string } | null>(null)
   const [refreshBusy, setRefreshBusy] = useState(false)
+  const [pageRefreshing, setPageRefreshing] = useState(false)
+  const [memRefreshing, setMemRefreshing] = useState(false)
+  const [memErr, setMemErr] = useState('')
   const [infoRevision, setInfoRevision] = useState(0)
-  const [detail, setDetail] = useState<ProjectDetail | null>(null)
-  const [rules, setRules] = useState<CheckRule[]>([])
-  const [drawingRules, setDrawingRules] = useState<DrawingRules | null>(null)
+  const [detail, setDetail] = useState<ProjectDetail | null>(() => getPanelCache<ProjectDetail>(panelKeys.project(projectId)) ?? null)
+  const [rules, setRules] = useState<CheckRule[]>(() => getPanelCache<CheckRule[]>(panelKeys.projectCheckRules(projectId)) ?? [])
+  const [drawingRules, setDrawingRules] = useState<DrawingRules | null>(() => getPanelCache<DrawingRules>(panelKeys.drawingRules()) ?? null)
   const [error, setError] = useState('')
   const [open, setOpen] = useState(true)
   const [fold, setFold] = useState<Fold>({ info: true, mem: true, dwg: true, members: true })
   const { local } = useLocalMode()
-  const [members, setMembers] = useState<Member[] | null>(null)
+  const [members, setMembers] = useState<Member[] | null>(() => getPanelCache<Member[]>(panelKeys.members(projectId)) ?? null)
   const [memDlgOpen, setMemDlgOpen] = useState(false)
   const [rev, setRev] = useState(0)
-  const [counts, setCounts] = useState<Record<string, IssueCounts | null>>({})
+  const [counts, setCounts] = useState<Record<string, IssueCounts | null>>(() => getPanelCache<Record<string, IssueCounts | null>>(panelKeys.projectDrawingCounts(projectId)) ?? {})
+  const aliveRef = useRef(true)
+  useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false } }, [])
   const sbKey = sidebarProject ? `${sidebarProject.updated_at}:${sidebarProject.name}:${sidebarProject.windows.length}` : ''
 
   useEffect(() => {
     let alive = true
+    const pk = panelKeys.project(projectId)
+    const cached = getPanelCache<ProjectDetail>(pk)
+    const hadCache = !!cached
+    if (hadCache) setDetail(cached)
+    else setDetail(null)
     setError('')
-    getProject(projectId).then(d => { if (alive) setDetail(d) }).catch(e => {
+    setMemErr('')
+    const tok = getPanelToken(pk)
+    getProject(projectId).then(d => {
+      if (!alive) return
+      const ch = putPanelCache(pk, d, tok)
+      if (ch === null) return
+      if (ch || !hadCache) setDetail(d)
+    }).catch(e => {
       if (!alive) return
       if (e instanceof ApiError && e.status === 401) { onUnauthorized(); return }
       if (e instanceof ApiError && e.status === 404) { onGone(); return }
-      setError(e instanceof Error ? e.message : '没有读取到项目，请重试')
+      if (!hadCache) setError(e instanceof Error ? e.message : '没有读取到项目，请重试')
     })
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -77,8 +96,17 @@ export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, 
 
   useEffect(() => {
     let alive = true
-    setRules([])
-    listProjectCheckRules(projectId).then(d => { if (alive) setRules(d.rules) }).catch(e => {
+    const rk = panelKeys.projectCheckRules(projectId)
+    const cached = getPanelCache<CheckRule[]>(rk)
+    const hadCache = cached !== undefined
+    setRules(hadCache ? cached : [])
+    const tok = getPanelToken(rk)
+    listProjectCheckRules(projectId).then(d => {
+      if (!alive) return
+      const ch = putPanelCache(rk, d.rules, tok)
+      if (ch === null) return
+      if (ch || !hadCache) setRules(d.rules)
+    }).catch(e => {
       if (alive && e instanceof ApiError && e.status === 401) onUnauthorized()
     })
     return () => { alive = false }
@@ -89,7 +117,15 @@ export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, 
   // 删除开关关闭时不写对应半句，两段都关闭或取不到时不显示；本地版没有保留期功能，不显示。
   useEffect(() => {
     let alive = true
-    getDrawingRules().then(d => { if (alive) setDrawingRules(d) }).catch(() => { /* 取不到时不显示保留期 */ })
+    const dk = panelKeys.drawingRules()
+    const cached = getPanelCache<DrawingRules>(dk)
+    if (cached) setDrawingRules(cached)
+    const tok = getPanelToken(dk)
+    getDrawingRules().then(d => {
+      if (!alive) return
+      const ch = putPanelCache(dk, d, tok)
+      if (ch !== null && (ch || !cached)) setDrawingRules(d)
+    }).catch(() => { /* 取不到时不显示保留期 */ })
     return () => { alive = false }
   }, [])
 
@@ -98,7 +134,17 @@ export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, 
   useEffect(() => {
     if (local || !shared) { setMembers(null); return }
     let alive = true
-    getMembers(projectId).then(d => { if (alive) setMembers(d.members) }).catch(e => { if (alive && e instanceof ApiError && e.status === 401) onUnauthorized() })
+    const mk = panelKeys.members(projectId)
+    const cached = getPanelCache<Member[]>(mk)
+    const hadCache = cached !== undefined
+    if (hadCache) setMembers(cached)
+    const tok = getPanelToken(mk)
+    getMembers(projectId).then(d => {
+      if (!alive) return
+      const ch = putPanelCache(mk, d.members, tok)
+      if (ch === null) return
+      if (ch || !hadCache) setMembers(d.members)
+    }).catch(e => { if (alive && e instanceof ApiError && e.status === 401) onUnauthorized() })
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, shared, detail?.member_count, local])
@@ -107,13 +153,104 @@ export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, 
   const dkey = (detail?.drawings ?? []).map(d => `${d.task_id}:${d.status}`).join('|')
   useEffect(() => {
     let alive = true
+    const ck = panelKeys.projectDrawingCounts(projectId)
+    const cached = getPanelCache<Record<string, IssueCounts | null>>(ck)
+    if (cached) setCounts(cached)
     for (const d of (detail?.drawings ?? []).slice(0, 4)) {
       if (d.status !== 'done' || !d.task_id) continue
-      getDrawingTask(d.task_id).then(t => { if (alive) setCounts(c => ({ ...c, [d.task_id]: displayedIssueCounts(t.result) })) }).catch(() => {})
+      getDrawingTask(d.task_id).then(t => {
+        if (!alive) return
+        setCounts(c => {
+          const next = { ...c, [d.task_id]: displayedIssueCounts(t.result) }
+          putPanelCache(ck, next)
+          return next
+        })
+      }).catch(() => {})
     }
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dkey])
+  }, [dkey, projectId])
+
+  const refreshProjectPage = useCallback(async () => {
+    if (pageRefreshing) return
+    setPageRefreshing(true); setError(''); setMemErr('')
+    try {
+      const [d, rResp] = await Promise.all([
+        getProject(projectId),
+        listProjectCheckRules(projectId).catch(e => {
+          if (e instanceof ApiError && e.status === 401) throw e
+          return null
+        }),
+      ])
+      if (!aliveRef.current) return
+      setPanelCache(panelKeys.project(projectId), d)
+      setDetail(d)
+      if (rResp) {
+        setPanelCache(panelKeys.projectCheckRules(projectId), rResp.rules)
+        setRules(rResp.rules)
+      }
+      if (!local && d.shared) {
+        try {
+          const mResp = await getMembers(projectId)
+          if (aliveRef.current) {
+            setPanelCache(panelKeys.members(projectId), mResp.members)
+            setMembers(mResp.members)
+          }
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 401) { onUnauthorized(); return }
+        }
+      }
+      const nextCounts: Record<string, IssueCounts | null> = {}
+      await Promise.all((d.drawings ?? []).slice(0, 4).map(async dwg => {
+        if (dwg.status !== 'done' || !dwg.task_id) return
+        try {
+          const t = await getDrawingTask(dwg.task_id)
+          nextCounts[dwg.task_id] = displayedIssueCounts(t.result)
+        } catch { /* 保留旧数字 */ }
+      }))
+      if (aliveRef.current && Object.keys(nextCounts).length > 0) {
+        setCounts(prev => {
+          const merged = { ...prev, ...nextCounts }
+          setPanelCache(panelKeys.projectDrawingCounts(projectId), merged)
+          return merged
+        })
+      }
+    } catch (e) {
+      if (!aliveRef.current) return
+      if (e instanceof ApiError && e.status === 401) { onUnauthorized(); return }
+      if (e instanceof ApiError && e.status === 404) { onGone(); return }
+      setError(e instanceof Error ? e.message : '刷新项目失败，请重试')
+    } finally {
+      if (aliveRef.current) setPageRefreshing(false)
+    }
+  }, [local, onGone, onUnauthorized, pageRefreshing, projectId])
+
+  const refreshOverviewMemories = useCallback(async () => {
+    if (memRefreshing) return
+    setMemRefreshing(true); setMemErr('')
+    try {
+      const [d, rResp] = await Promise.all([
+        getProject(projectId),
+        listProjectCheckRules(projectId).catch(e => {
+          if (e instanceof ApiError && e.status === 401) throw e
+          return null
+        }),
+      ])
+      if (!aliveRef.current) return
+      setPanelCache(panelKeys.project(projectId), d)
+      setDetail(d)
+      if (rResp) {
+        setPanelCache(panelKeys.projectCheckRules(projectId), rResp.rules)
+        setRules(rResp.rules)
+      }
+    } catch (e) {
+      if (!aliveRef.current) return
+      if (e instanceof ApiError && e.status === 401) { onUnauthorized(); return }
+      setMemErr(e instanceof Error ? e.message : '刷新项目记忆失败，请重试')
+    } finally {
+      if (aliveRef.current) setMemRefreshing(false)
+    }
+  }, [memRefreshing, onUnauthorized, projectId])
 
   const windows: SidebarWindow[] = sidebarProject?.windows ?? detail?.windows ?? []
   const name = detail?.name ?? sidebarProject?.name ?? ''
@@ -141,7 +278,10 @@ export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, 
       <div className="ph-main">
         <div className="ph-head">
           <span className="small muted">项目{shared && !local && <> · <span className="ph-shared" data-testid="ph-shared">共享</span></>}</span>
-          <h1 data-testid="ph-name">{name || '　'}</h1>
+          <div className="ph-title-row">
+            <h1 data-testid="ph-name">{name || '　'}</h1>
+            <RefreshButton testId="project-refresh" spinning={pageRefreshing} onClick={() => void refreshProjectPage()} />
+          </div>
           {detail?.description ? <p className="muted" data-testid="ph-desc">{detail.description}</p> : null}
         </div>
         {error && <div className="pd-err" role="alert" data-testid="ph-error">{error}</div>}
@@ -192,12 +332,21 @@ export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, 
         <FloatSection title="项目信息" open={fold.info} onToggle={() => toggle('info')} testId="ov-info">
           {detail && <ProjectGrid prefix="ov" revision={infoRevision} project={detail.info} changed={{}} onPatch={async (field, value) => {
             const info = Object.fromEntries(PROJECT_FIELDS.map(f => [f, f === field ? value : detail.info[f] ?? null]))
-            try { const saved = await patchProject(projectId, { info, base_updated_at: detail.updated_at }); setDetail(d => d ? { ...d, ...saved } : d); onProjectChanged(); return saved.info }
+            try {
+              const saved = await patchProject(projectId, { info, base_updated_at: detail.updated_at })
+              setDetail(d => {
+                const next = d ? { ...d, ...saved } : d
+                if (next) setPanelCache(panelKeys.project(projectId), next)
+                return next
+              })
+              onProjectChanged(); return saved.info
+            }
             catch (e) { const st = staleOf(e); if (st) setStale(st); throw e }
           }} />}
         </FloatSection>
         <FloatSection title="项目记忆" open={fold.mem} onToggle={() => toggle('mem')} testId="ov-mem"
-          right={<button type="button" className="btn btn-ghost small" data-testid="ov-mem-manage" onClick={() => onOpenMemory({ id: projectId, name, windows: winCounts })}>管理</button>}>
+          right={<span className="panel-head-row"><RefreshButton testId="ov-mem-refresh" spinning={memRefreshing} onClick={() => void refreshOverviewMemories()} /><button type="button" className="btn btn-ghost small" data-testid="ov-mem-manage" onClick={() => onOpenMemory({ id: projectId, name, windows: winCounts })}>管理</button></span>}>
+          {memErr && <div className="pd-err" role="alert" data-testid="ov-mem-error">{memErr}</div>}
           {memTotal === 0
             ? <div className="muted small" data-testid="ov-mem-empty">还没有记忆。对话中提到的项目事实、检查范围与回答偏好会自动记入。</div>
             : (
@@ -238,7 +387,7 @@ export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, 
       </FloatCard>
       {stale && <StaleDialog kind="project" {...stale} busy={refreshBusy} onCancel={() => setStale(null)} onRefresh={async () => {
         setRefreshBusy(true)
-        try { setDetail(await getProject(projectId)); setInfoRevision(x => x + 1); setStale(null); onProjectChanged() }
+        try { const fresh = await getProject(projectId); setPanelCache(panelKeys.project(projectId), fresh); setDetail(fresh); setInfoRevision(x => x + 1); setStale(null); onProjectChanged() }
         catch (e) { setError(e instanceof Error ? e.message : '刷新失败') }
         finally { setRefreshBusy(false) }
       }} />}

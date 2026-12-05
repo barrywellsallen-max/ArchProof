@@ -1,10 +1,12 @@
 // 项目记忆 / 本窗口记忆弹窗（画板 Memory.dc.html）：类别筛选、＋ 添加、编辑、忘记（先确认）。
 // 窗口在项目里时打开的是项目记忆（各窗口共用），不在项目里时打开本窗口记忆。
 // 接口见 api.ts（docs/检索模块设计.md 第 7.10 节）；后端 400 / 409（重复、已满 50 / 20 条等）一律显示后端的 detail，前端不改写。
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, addMemory, editMemory, forgetMemory, listMemories, listProjectCheckRules } from '../api'
 import { fmtMD, fmtMDHM } from '../format'
+import { getPanelCache, getPanelToken, panelKeys, putPanelCache, setPanelCache } from '../panelCache'
 import { MEMORY_CATEGORIES, type CheckRule, type MemoryItem, type MemoryScope } from '../types'
+import { RefreshButton } from './RefreshButton'
 import { RULES_NOTE, RuleCards } from './drawing/rules/MemoryRules'
 
 const MAX_LEN = 60
@@ -28,14 +30,39 @@ function CategorySelect({ value, onChange, testId, label }: { value: string; onC
   )
 }
 
-export function MemoryDialog({ scope, onClose, onCount, onUnauthorized }: {
+type MemoryProps = {
   scope: MemoryScope
   onClose: () => void
-  /** 条数变化（添加、忘记、首次读取）时通知外层，用来刷新顶部的"项目记忆 N" */
-  onCount?: (n: number) => void
   onUnauthorized: () => void
+}
+
+export function MemoryDialog(props: MemoryProps) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') props.onClose() }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [props.onClose])
+
+  const title = props.scope.kind === 'project' ? '项目记忆' : '本窗口记忆'
+  return (
+    <div className="mem-backdrop" data-testid="memory-backdrop">
+      <section className="mem-panel" role="dialog" aria-label={title} data-testid="memory-dialog" data-scope={props.scope.kind}>
+        <MemoryPanel {...props} />
+      </section>
+    </div>
+  )
+}
+
+export function MemoryPanel({ scope, onClose, onCount, onChange, onUnauthorized, revision, transfer, refreshTestId = 'mem-refresh' }: MemoryProps & {
+  onCount?: (n: number) => void
+  onChange?: () => void
+  revision?: number
+  transfer?: React.ReactNode
+  refreshTestId?: string
 }) {
-  const [items, setItems] = useState<MemoryItem[] | null>(null)
+  const memKey = panelKeys.memories(scope)
+  const rulesKey = scope.kind === 'project' ? panelKeys.projectCheckRules(scope.id) : null
+  const [items, setItems] = useState<MemoryItem[] | null>(() => getPanelCache<MemoryItem[]>(memKey) ?? null)
   const [filter, setFilter] = useState<string>(ALL)
   const [adding, setAdding] = useState(false)
   const [newCat, setNewCat] = useState<string>(MEMORY_CATEGORIES[0])
@@ -45,9 +72,12 @@ export function MemoryDialog({ scope, onClose, onCount, onUnauthorized }: {
   const [confirming, setConfirming] = useState<string | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const [rules, setRules] = useState<CheckRule[]>([])
+  const [refreshing, setRefreshing] = useState(false)
+  const [rules, setRules] = useState<CheckRule[]>(() => (rulesKey ? getPanelCache<CheckRule[]>(rulesKey) ?? [] : []))
   const [ruleMsg, setRuleMsg] = useState('')
   const project = scope.kind === 'project'
+  const aliveRef = useRef(true)
+  useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false } }, [])
 
   const fail = useCallback((e: unknown, fallback: string) => {
     if (e instanceof ApiError && e.status === 401) { onUnauthorized(); return }
@@ -58,27 +88,74 @@ export function MemoryDialog({ scope, onClose, onCount, onUnauthorized }: {
 
   useEffect(() => {
     let alive = true
-    setItems(null); setErr('')
-    listMemories(scope).then(d => { if (alive) apply(d.memories) }).catch(e => { if (alive) { setItems([]); fail(e, '没有读取到记忆，请重试') } })
+    const cached = getPanelCache<MemoryItem[]>(memKey)
+    const hadCache = cached !== undefined
+    if (hadCache) {
+      apply(cached)
+    } else {
+      setItems(null)
+    }
+    setErr('')
+    const tok = getPanelToken(memKey)
+    listMemories(scope).then(d => {
+      if (!alive) return
+      const ch = putPanelCache(memKey, d.memories, tok)
+      if (ch === null) return
+      if (ch || !hadCache) apply(d.memories)
+    }).catch(e => {
+      if (!alive) return
+      if (e instanceof ApiError && e.status === 401) { onUnauthorized(); return }
+      if (!hadCache) { setItems([]); fail(e, '没有读取到记忆，请重试') }
+    })
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope.kind, scope.id])
+  }, [scope.kind, scope.id, revision])
 
   // 项目记忆里的核对口径：读不到（旧后端没有口径接口等）按没有口径处理，不打扰原来的记忆列表
   useEffect(() => {
-    setRules([]); setRuleMsg('')
-    if (scope.kind !== 'project') return
+    setRuleMsg('')
+    if (scope.kind !== 'project' || !rulesKey) { setRules([]); return }
+    const cached = getPanelCache<CheckRule[]>(rulesKey)
+    const hadCache = cached !== undefined
+    setRules(hadCache ? cached : [])
     let alive = true
-    listProjectCheckRules(scope.id).then(d => { if (alive) setRules(d.rules) }).catch(e => { if (alive && e instanceof ApiError && e.status === 401) onUnauthorized() })
+    const tok = getPanelToken(rulesKey)
+    listProjectCheckRules(scope.id).then(d => {
+      if (!alive) return
+      const ch = putPanelCache(rulesKey, d.rules, tok)
+      if (ch === null) return
+      if (ch || !hadCache) setRules(d.rules)
+    }).catch(e => { if (alive && e instanceof ApiError && e.status === 401) onUnauthorized() })
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope.kind, scope.id])
+  }, [scope.kind, scope.id, revision])
 
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [onClose])
+  const doRefresh = useCallback(async () => {
+    if (refreshing) return
+    setRefreshing(true)
+    setErr('')
+    try {
+      const [memRes, ruleRes] = await Promise.all([
+        listMemories(scope),
+        scope.kind === 'project' ? listProjectCheckRules(scope.id).catch(e => {
+          if (e instanceof ApiError && e.status === 401) throw e
+          return null
+        }) : Promise.resolve(null),
+      ])
+      if (!aliveRef.current) return
+      setPanelCache(memKey, memRes.memories)
+      apply(memRes.memories)
+      if (rulesKey && ruleRes) {
+        setPanelCache(rulesKey, ruleRes.rules)
+        setRules(ruleRes.rules)
+      }
+    } catch (e) {
+      if (!aliveRef.current) return
+      fail(e, '刷新失败，请重试')
+    } finally {
+      if (aliveRef.current) setRefreshing(false)
+    }
+  }, [apply, fail, memKey, refreshing, rulesKey, scope])
 
   const all = items ?? []
   const counts = useMemo(() => Object.fromEntries(MEMORY_CATEGORIES.map(c => [c, all.filter(m => m.category === c).length])), [all])
@@ -92,7 +169,9 @@ export function MemoryDialog({ scope, onClose, onCount, onUnauthorized }: {
     setBusy(true); setErr('')
     try {
       const m = await addMemory(scope, newCat, text)
-      apply([m, ...all]); setAdding(false); setNewText('')
+      const next = [m, ...all]
+      setPanelCache(memKey, next)
+      apply(next); onChange?.(); setAdding(false); setNewText('')
     } catch (e) { fail(e, '没有添加成功，请重试') } finally { setBusy(false) }
   }
   const saveEdit = async (m: MemoryItem) => {
@@ -101,12 +180,19 @@ export function MemoryDialog({ scope, onClose, onCount, onUnauthorized }: {
     setBusy(true); setErr('')
     try {
       const u = await editMemory(m.id, { category: draft.category, text })
-      apply(all.map(x => (x.id === m.id ? u : x))); setEditing(null)
+      const next = all.map(x => (x.id === m.id ? u : x))
+      setPanelCache(memKey, next)
+      apply(next); onChange?.(); setEditing(null)
     } catch (e) { fail(e, '没有保存成功，请重试') } finally { setBusy(false) }
   }
   const doForget = async (m: MemoryItem) => {
     setBusy(true); setErr('')
-    try { await forgetMemory(m.id); apply(all.filter(x => x.id !== m.id)); setConfirming(null) }
+    try {
+      await forgetMemory(m.id)
+      const next = all.filter(x => x.id !== m.id)
+      setPanelCache(memKey, next)
+      apply(next); onChange?.(); setConfirming(null)
+    }
     catch (e) { fail(e, '没有忘记成功，请重试') } finally { setBusy(false) }
   }
 
@@ -116,15 +202,18 @@ export function MemoryDialog({ scope, onClose, onCount, onUnauthorized }: {
     : `「${scope.title || '未命名窗口'}」`
 
   return (
-    <div className="mem-backdrop" data-testid="memory-backdrop">
-      <section className="mem-panel" role="dialog" aria-label={title} data-testid="memory-dialog" data-scope={scope.kind}>
+    <>
         <div className="mem-head">
           <div className="mem-head-t">
-            <h2 data-testid="mem-title">{title} <span className="muted num mem-count" data-testid="mem-count">{totalN} 条</span></h2>
+            <div className="panel-head-row">
+              <h2 data-testid="mem-title">{title} <span className="muted num mem-count" data-testid="mem-count">{totalN} 条</span></h2>
+              <RefreshButton testId={refreshTestId} spinning={refreshing} onClick={() => void doRefresh()} />
+            </div>
             <span className="small muted" data-testid="mem-sub">{sub}</span>
           </div>
           <button type="button" className="btn btn-secondary" data-testid="mem-close" onClick={onClose}>关闭</button>
         </div>
+        {transfer}
         {filter === RULES && <p className="mem-note" data-testid="mem-rules-note">{RULES_NOTE}</p>}
         {filter !== RULES && <p className="mem-note" data-testid="mem-note">
           {project
@@ -141,7 +230,7 @@ export function MemoryDialog({ scope, onClose, onCount, onUnauthorized }: {
           })}
           {project && <button type="button" className={'btn btn-secondary mem-f' + (filter === RULES ? ' on' : '')} aria-pressed={filter === RULES} data-testid="mem-filter-stage4" onClick={() => setFilter(RULES)}>{RULES} {rules.length}</button>}
           <span className="grow" />
-          {filter !== RULES && <button type="button" className="btn btn-primary" data-testid="mem-add" onClick={() => { setAdding(true); setEditing(null); setConfirming(null); setErr('') }}>＋ 添加</button>}
+          {filter !== RULES && <button type="button" className="btn btn-primary" data-testid="mem-add" disabled={items === null} onClick={() => { setAdding(true); setEditing(null); setConfirming(null); setErr('') }}>＋ 添加</button>}
         </div>
 
         {err && <div className="pd-err" role="alert" data-testid="mem-error">{err}</div>}
@@ -209,10 +298,9 @@ export function MemoryDialog({ scope, onClose, onCount, onUnauthorized }: {
               </li>
             )
           })}
-          {showRules && <RuleCards rules={rules} onChange={setRules} onMsg={setRuleMsg} onUnauthorized={onUnauthorized} onClose={onClose} />}
+          {showRules && <RuleCards rules={rules} onChange={next => { if (rulesKey) setPanelCache(rulesKey, next); setRules(next); onChange?.() }} onMsg={setRuleMsg} onUnauthorized={onUnauthorized} onClose={onClose} />}
         </ul>
         {ruleMsg && <div className="rl-msg" role="status" data-testid="mem-rule-msg">{ruleMsg}</div>}
-      </section>
-    </div>
+    </>
   )
 }

@@ -33,6 +33,29 @@ CLOSE_MM = 30.0              # 合并时两块之间的缝小于此视为贴在�
 NOTE_NO_WALL = "按你画的边界计算（附近没有墙线）"
 
 
+def view_specs(analysis):
+    """确认页视图编号与范围；总视图序号与平面 index 不可混用。"""
+    raw = [v for s in (analysis.get("layout") or {}).get("sheets", []) for v in s.get("views", [])]
+    raw += (analysis.get("layout") or {}).get("views_without_sheet") or []
+    specs, used = {}, set()
+    for pv in (analysis.get("plan") or {}).get("views", []):
+        match = next((i for i, v in enumerate(raw) if i not in used and v.get("type") in (None, "平面")
+                      and v.get("title") == pv.get("title") and (v.get("floors") or []) == (pv.get("floors") or [])), None)
+        if raw and match is None:
+            continue
+        if match is not None:
+            used.add(match)
+        vid = f"view-{match if raw else pv['index']}"
+        box = raw[match].get("box") if match is not None else pv.get("box")
+        if not box:
+            pts = [p for r in pv.get("rooms", []) for p in r.get("outline", [])]
+            pts += [[d["x"], d["y"]] for d in pv.get("doors", []) if d.get("x") is not None and d.get("y") is not None]
+            if pts:
+                box = [min(p[0] for p in pts) - 1000, min(p[1] for p in pts) - 1000, max(p[0] for p in pts) + 1000, max(p[1] for p in pts) + 1000]
+        specs[vid] = (pv, box)
+    return specs
+
+
 def split_part_oid(orig_oid, k):
     """切分出的第 k 块房间的稳定编号：原房间编号 + "-s" + 序号（前端据此在草稿里引用还没提交的新房间）。"""
     return f"{orig_oid}-s{k}"
@@ -498,6 +521,75 @@ def apply_edits(view, pg, ctx=None, label_of=None):
                 out.append(next(mr for rs, mr in merges if mr["id"] == merged_into[r["id"]]))
         else:
             out.append(r)
+    # V0.12：删除原识别房间，新增房间只扣未被本次修改的原房间。
+    deleted = []
+    def record_deleted(r, reason, by=None):
+        rec = {"object_id": r["object_id"], "view_id": pg.get("_view_id", f"view-{vi}"),
+               "label": r.get("name") or r.get("category") or r["id"],
+               "category": r.get("category"), "area_m2": r.get("area_m2"), "reason": reason}
+        if by:
+            rec["by"] = by
+        deleted.append(rec)
+        affected[r["id"]] = None
+
+    for it in pg.get("delete") or []:
+        r = take(it.get("object_id"), "删除")
+        if r is not None:
+            out = [x for x in out if x["id"] != r["id"]]
+            record_deleted(r, "deleted")
+    additions = []
+    for k, it in enumerate(pg.get("add") or [], 1):
+        oid = f"{it['view_id']}-a{k}"
+        poly, info = _snap_piece(it.get("outline"), oid, "新增的房间", walls, None, errors)
+        if poly is None:
+            continue
+        box = it.get("_view_box") or view.get("box")
+        if not box or not Polygon([(box[0], box[1]), (box[2], box[1]), (box[2], box[3]), (box[0], box[3])]).covers(poly):
+            errors.append(err(oid, "outside_view", "新增的房间必须落在一张平面图范围内"))
+            continue
+        cat = it["category"]
+        nr = {"id": oid, "object_id": oid, "name": it.get("name") or _short_name(cat),
+              "names": [], "name_status": "确定", "category": cat, "categories": [cat],
+              "confidence": "高", "confidence_basis": "你已确认", "kind": "房间",
+              "doors": [], "windows": 0, "blocks": [], "labels": [], "shapes": [], "unit": None}
+        _set_geometry(nr, [poly], ctx)
+        nr["boundary_edit"] = _edit_info("add", 0, nr["area_m2"], [info], {"category": cat}, it.get("carried_from"))
+        additions.append(nr)
+        edited_ids.append(oid)
+    for r in list(out):
+        if r["object_id"] in used:
+            continue
+        geom = unary_union(room_polys(r))
+        cutters = [n for n in additions if geom.intersection(unary_union(room_polys(n))).area > 0]
+        if not cutters:
+            continue
+        by = [n["object_id"] for n in cutters]
+        rest = geom.difference(unary_union([p for n in cutters for p in room_polys(n)]))
+        parts = [rest] if rest.geom_type == "Polygon" else list(getattr(rest, "geoms", []))
+        parts = [p for p in parts if p.geom_type == "Polygon" and p.area >= MIN_ROOM_M2 * 1e6]
+        if len(parts) > 1:
+            errors.append(err(r["object_id"], "clip_split", f"新增的房间把「{label(r)}」切成了几块，请先切分或删除它"))
+        elif not parts:
+            record_deleted(r, "covered", by)
+            out.remove(r)
+        elif parts[0].interiors:
+            # 当前模型只支持外环，不能静默填回被扣掉的孔洞。
+            errors.append(err(r["object_id"], "invalid_polygon", "扣除后房间含内洞，请先切分或删除它"))
+        else:
+            orig_area = r["area_m2"]
+            _set_geometry(r, parts, ctx)
+            r["boundary_edit"] = _edit_info("clipped", orig_area, r["area_m2"], [], {"by": by})
+            affected[r["id"]] = r["id"]
+            edited_ids.append(r["id"])
+    out += additions
+    if deleted:
+        view["deleted_rooms"] = deleted
+        gone = {rid for rid, target in affected.items() if target is None and any(d["object_id"] == orig_oid_of.get(rid) for d in deleted)}
+        for d in view.get("doors", []):
+            for i, side in enumerate(d.get("sides") or []):
+                if side.get("room") in gone:
+                    d["sides"][i] = {"room": None, "name": None, "category": None, "categories": [],
+                                     "confidence": "低", "deleted_room": True, "basis": "这扇门连着你删除的房间，请确认这一侧是什么"}
     view["rooms"] = out
     rooms = out
     edited = {r["id"]: r for r in rooms if r["id"] in set(edited_ids)}
@@ -526,6 +618,10 @@ def apply_edits(view, pg, ctx=None, label_of=None):
 
     # 校验二 + 重算门两侧：门口取样点落到房间外 → 丢门
     _reassign_doors(view, affected, edited, errors, orig_oid_of, err_oid)
+    if deleted:
+        for d in view.get("doors", []):
+            if any(s.get("deleted_room") for s in d.get("sides", [])):
+                d["deleted_room_side"] = True
     return errors, affected
 
 
@@ -533,11 +629,12 @@ def _reassign_doors(view, affected, edited, errors, orig_oid_of, err_oid):
     """用新边界重判被改房间相关的门的两侧；原来有房间的一侧现在落在所有改过的房间之外 → 丢门（errors）。"""
     from drawing.plan.integrate import _side_from_room
     from drawing.plan.model import NOT_ROOM
-    if not affected:
+    if not affected and not edited:
         return
     rooms = view["rooms"]
     edited_polys = {rid: unary_union(room_polys(r)) for rid, r in edited.items()}
     by_id = {r["id"]: r for r in rooms}
+    has_add = any(r.get("boundary_edit", {}).get("kind") == "add" for r in edited.values())
     for d in view.get("doors", []):
         pts = d.get("side_pts") or []
         sides = d.get("sides") or []
@@ -545,12 +642,12 @@ def _reassign_doors(view, affected, edited, errors, orig_oid_of, err_oid):
             continue
         for i, sd in enumerate(sides):
             old = sd.get("room")
-            if old in NOT_ROOM or (old is not None and old not in affected):
+            if (old in NOT_ROOM and not has_add) or (old is not None and old not in affected and not has_add):
                 continue
             q = Point(pts[i])
             hit = next((rid for rid, g in edited_polys.items() if g.contains(q) or g.distance(q) < 1.0), None)
             if hit is None:
-                if old is not None:                          # 原来在被改的房间里，现在在所有改过的房间之外
+                if old is not None and old in affected:      # 未改房间只是尝试被新增房间接管，不报丢门
                     owner = by_id.get(affected.get(old) or "")
                     oid = err_oid(owner) if owner else orig_oid_of.get(old, old)
                     errors.append(err(oid, "lost_door",

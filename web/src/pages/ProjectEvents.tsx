@@ -1,11 +1,15 @@
 // 项目操作记录（阶段 5，画板 S5Log Ⓓ，路由 #/project/{id}/events）：项目里的改动逐条记，所有成员都能看（单成员项目也记）。
 // 接口 GET /api/projects/{pid}/events（docs/检索模块设计.md 第 7.15 节）：按成员、按图纸筛选，"加载更多"用 next_before；
 // 一条记录的文字（summary）由后端写好，前端照原样显示；本地单用户模式没有这个页面。
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, getMembers, getProject, getProjectEvents } from '../api'
 import { Avatar } from '../collab'
+import { RefreshButton } from '../components/RefreshButton'
 import { fmtMDHM } from '../format'
+import { getPanelCache, getPanelToken, panelKeys, putPanelCache, setPanelCache } from '../panelCache'
 import type { Member, ProjectDetail, ProjectEvent } from '../types'
+
+interface CachedEvents { events: ProjectEvent[]; next: number | null }
 
 /** 事件种类 → 小标签文字（kind 的前缀决定） */
 export function kindLabel(kind: string): string {
@@ -28,14 +32,18 @@ export function ProjectEvents({ projectId, onBack, onOpenWindow, onGone, onUnaut
   onGone: () => void
   onUnauthorized: () => void
 }) {
-  const [detail, setDetail] = useState<ProjectDetail | null>(null)
-  const [members, setMembers] = useState<Member[]>([])
+  const initEvents = getPanelCache<CachedEvents>(panelKeys.events(projectId, '', ''))
+  const [detail, setDetail] = useState<ProjectDetail | null>(() => getPanelCache<ProjectDetail>(panelKeys.project(projectId)) ?? null)
+  const [members, setMembers] = useState<Member[]>(() => getPanelCache<Member[]>(panelKeys.members(projectId)) ?? [])
   const [uid, setUid] = useState('')
   const [seriesId, setSeriesId] = useState('')
-  const [events, setEvents] = useState<ProjectEvent[] | null>(null)
-  const [next, setNext] = useState<number | null>(null)
+  const [events, setEvents] = useState<ProjectEvent[] | null>(() => initEvents?.events ?? null)
+  const [next, setNext] = useState<number | null>(() => initEvents?.next ?? null)
   const [error, setError] = useState('')
   const [more, setMore] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const aliveRef = useRef(true)
+  useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false } }, [])
 
   const fail = useCallback((e: unknown, fallback: string) => {
     if (e instanceof ApiError && e.status === 401) { onUnauthorized(); return }
@@ -45,17 +53,80 @@ export function ProjectEvents({ projectId, onBack, onOpenWindow, onGone, onUnaut
 
   useEffect(() => {
     let alive = true
-    getProject(projectId).then(d => { if (alive) setDetail(d) }).catch(e => { if (alive) fail(e, '没有读取到项目，请重试') })
-    getMembers(projectId).then(d => { if (alive) setMembers(d.members) }).catch(() => { /* 筛选项取不到时只剩"全部成员" */ })
+    const pk = panelKeys.project(projectId)
+    const mk = panelKeys.members(projectId)
+    const cachedP = getPanelCache<ProjectDetail>(pk)
+    const cachedM = getPanelCache<Member[]>(mk)
+    if (cachedP) setDetail(cachedP)
+    if (cachedM) setMembers(cachedM)
+    const pTok = getPanelToken(pk)
+    const mTok = getPanelToken(mk)
+    getProject(projectId).then(d => {
+      if (!alive) return
+      const ch = putPanelCache(pk, d, pTok)
+      if (ch !== null && (ch || !cachedP)) setDetail(d)
+    }).catch(e => { if (alive && !cachedP) fail(e, '没有读取到项目，请重试') })
+    getMembers(projectId).then(d => {
+      if (!alive) return
+      const ch = putPanelCache(mk, d.members, mTok)
+      if (ch !== null && (ch || !cachedM)) setMembers(d.members)
+    }).catch(() => { /* 筛选项取不到时只剩"全部成员" */ })
     return () => { alive = false }
   }, [projectId, fail])
 
   useEffect(() => {
     let alive = true
-    setEvents(null); setError('')
-    getProjectEvents(projectId, { uid, seriesId }).then(d => { if (alive) { setEvents(d.events); setNext(d.next_before) } }).catch(e => { if (alive) { setEvents([]); fail(e, '没有读取到操作记录，请重试') } })
+    const ek = panelKeys.events(projectId, uid, seriesId)
+    const cached = getPanelCache<CachedEvents>(ek)
+    const hadCache = !!cached
+    if (hadCache) {
+      setEvents(cached.events)
+      setNext(cached.next)
+    } else {
+      setEvents(null)
+      setNext(null)
+    }
+    setError('')
+    const tok = getPanelToken(ek)
+    getProjectEvents(projectId, { uid, seriesId }).then(d => {
+      if (!alive) return
+      const payload: CachedEvents = { events: d.events, next: d.next_before }
+      const ch = putPanelCache(ek, payload, tok)
+      if (ch === null) return
+      if (ch || !hadCache) { setEvents(d.events); setNext(d.next_before) }
+    }).catch(e => {
+      if (!alive) return
+      if (e instanceof ApiError && e.status === 401) { onUnauthorized(); return }
+      if (e instanceof ApiError && e.status === 404 && e.code === 'project_not_found') { onGone(); return }
+      if (!hadCache) { setEvents([]); fail(e, '没有读取到操作记录，请重试') }
+    })
     return () => { alive = false }
-  }, [projectId, uid, seriesId, fail])
+  }, [projectId, uid, seriesId, fail, onGone, onUnauthorized])
+
+  const doRefresh = async () => {
+    if (refreshing) return
+    setRefreshing(true); setError('')
+    try {
+      const ek = panelKeys.events(projectId, uid, seriesId)
+      const [evResp, projResp, memResp] = await Promise.all([
+        getProjectEvents(projectId, { uid, seriesId }),
+        getProject(projectId).catch(() => null),
+        getMembers(projectId).catch(() => null),
+      ])
+      if (!aliveRef.current) return
+      const payload: CachedEvents = { events: evResp.events, next: evResp.next_before }
+      setPanelCache(ek, payload)
+      setEvents(evResp.events)
+      setNext(evResp.next_before)
+      if (projResp) { setPanelCache(panelKeys.project(projectId), projResp); setDetail(projResp) }
+      if (memResp) { setPanelCache(panelKeys.members(projectId), memResp.members); setMembers(memResp.members) }
+    } catch (e) {
+      if (!aliveRef.current) return
+      fail(e, '刷新操作记录失败，请重试')
+    } finally {
+      if (aliveRef.current) setRefreshing(false)
+    }
+  }
 
   const loadMore = async () => {
     if (next == null || more) return
@@ -69,7 +140,11 @@ export function ProjectEvents({ projectId, onBack, onOpenWindow, onGone, onUnaut
     <main className="pe" data-testid="events-page" data-pid={projectId}>
       <div className="pe-inner">
         <button type="button" className="btn btn-ghost pe-back" data-testid="events-back" onClick={onBack}>‹ {name || '返回项目'}</button>
-        <div className="pe-title"><h1>操作记录</h1><span className="small muted">所有成员可看 · 不记对话和评论内容</span></div>
+        <div className="pe-title">
+          <h1>操作记录</h1>
+          <RefreshButton testId="events-refresh" spinning={refreshing} onClick={() => void doRefresh()} />
+          <span className="small muted">所有成员可看 · 不记对话和评论内容</span>
+        </div>
 
         <div className="pe-filters" role="group" aria-label="按成员筛选">
           <button type="button" className={'chip' + (uid === '' ? ' on' : '')} aria-pressed={uid === ''} data-testid="events-who-all" onClick={() => setUid('')}>全部成员</button>

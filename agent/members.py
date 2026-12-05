@@ -278,7 +278,8 @@ def add_member(project_id, actor, username):
 
 
 def _detach_member_in_conn(c, project_id, uid, now):
-    """成员离开（被移除或退出）：他在项目里的规范检索窗口移出项目、仍归他自己；他上传的图纸窗口、写入的项目记忆、给出的口径都留在项目里。"""
+    """成员离开（被移除或退出）：他在项目里的规范检索窗口移出项目、仍归他自己；他共享到本项目的规范库文件立即失效；
+    他上传的图纸窗口、写入的项目记忆、给出的口径都留在项目里。"""
     c.execute("UPDATE project_members SET removed_at=? WHERE project_id=? AND uid=? AND role='member' AND removed_at IS NULL",
               (now, project_id, uid))
     c.execute(
@@ -286,6 +287,7 @@ def _detach_member_in_conn(c, project_id, uid, now):
         "AND COALESCE(kind, 'qa') != 'drawing'",
         (project_id, uid),
     )
+    c.execute("DELETE FROM personal_doc_shares WHERE project_id=? AND owner=?", (project_id, uid))
 
 
 def remove_member(project_id, actor, target_uid):

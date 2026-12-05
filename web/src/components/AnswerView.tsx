@@ -287,6 +287,12 @@ function FragmentRow({ no, children, personal }: { no: number; children: React.R
   )
 }
 
+function depPersonalTag(n: DeprecationNotice, texts: ReturnType<typeof useLibTexts>) {
+  const first = n.tier_labels?.[0] ?? ''
+  if (first && !first.startsWith('你上传的文件')) return first
+  return texts?.tier_labels.personal ?? first
+}
+
 /* ---------- 废止提示（状态 d：已废止且无替代的表格条文，附原表截图，标注仅供参考） ---------- */
 function DeprecationView({ notices }: { notices: DeprecationNotice[] }) {
   const texts = useLibTexts()
@@ -300,7 +306,7 @@ function DeprecationView({ notices }: { notices: DeprecationNotice[] }) {
       </div>
       {notices.map((n, i) => n.hidden ? <HiddenNote key={i} x={n} /> : (
         <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 12 }} data-testid="dep-notice" data-tier={isPersonal(n) ? 'personal' : 'official'} data-kind={n.kind}>
-          {isPersonal(n) && <div><span className="tier-tags"><span className="tier-tag main" data-testid="tier-tag">{texts?.tier_labels.personal ?? n.tier_labels?.[0] ?? ''}</span></span></div>}
+          {isPersonal(n) && <div><span className="tier-tags"><span className="tier-tag main" data-testid="tier-tag">{depPersonalTag(n, texts)}</span></span></div>}
           <div className="dep-line">{n.text}</div>
           {(n.replacement_figures ?? []).map(x => (
             <div key={x.standard_code + x.clause_id} data-testid="dep-replacement-figures">

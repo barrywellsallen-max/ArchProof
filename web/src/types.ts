@@ -559,6 +559,7 @@ export interface DrawingResult {
   issue_counts?: IssueCounts
   issue_counts_merged?: IssueCounts
   /** 阶段 3：确认后的判定版本带与 version 0 的逐条对比 */
+  deleted_rooms?: DeletedRoom[]
   confirm_diff?: ConfirmDiff
   issues: DrawingIssue[]
   rules: DrawingRule[]
@@ -624,7 +625,7 @@ export interface DrawingRevisionInfo {
 export interface ExplainInfo { status: '生成中' | '已完成' | '已退回模板' | '关闭' | string; detail?: string; pending?: number; ai?: number; template?: number }
 
 /* 审图批注与修订清单（V0.4） */
-export type FeedbackValue = 'resolved' | 'unresolved' | 'disagree'
+export type FeedbackValue = 'resolved' | 'unresolved' | 'disagree' | 'noted'
 export interface ItemFeedback {
   value: FeedbackValue
   note: string
@@ -783,14 +784,22 @@ export interface LayoutRoom {
 export interface LayoutCheckRule { name?: string; rule_id: string; category: string; text: string; source_loc: string; source_file: string; source_revision: number; source_date: string }
 /** 房间的边界修改信息（后端算出：面积、是否有墙线可贴、是否隔墙合并） */
 export interface BoundaryEditInfo {
-  kind: 'adjust' | 'split' | 'merge'; orig_area_m2: number; area_m2: number
+  kind: 'adjust' | 'split' | 'merge' | 'add' | 'clipped'; orig_area_m2: number; area_m2: number; by?: string[]
   no_wall?: boolean; across_wall?: boolean; from?: string | string[]; part?: number
   /** 沿用第 N 版你的修改（待确认页预填的边界修改带；用户改过或取消沿用后没有） */
   carried_from?: number
 }
 /** 边界修改（提交体 polygons 与 /layout.boundary_edits 同结构）：调整 / 切分 / 合并 */
 export type Ring = [number, number][]
+export interface DeletedRoom {
+  object_id: string; view_id: string; label: string; category: string | null; area_m2: number | null
+  reason: 'deleted' | 'covered'; by?: string[]
+}
+interface CarriedPolygon { carried?: boolean; carried_from?: number }
+export interface PolygonAdd extends CarriedPolygon { view_id: string; outline: Ring; category: string; name?: string }
 export interface PolygonOps {
+  add?: PolygonAdd[]
+  delete?: (CarriedPolygon & { object_id: string })[]
   adjust?: { object_id: string; outline: Ring }[]
   split?: { object_id: string; split: Ring[]; categories: string[] }[]
   merge?: { object_ids: string[]; category: string; outlines?: Ring[] }[]
@@ -824,11 +833,12 @@ export interface DrawingLayout {
   /** 任务 ⑤b：已提交的边界修改（相对原识别）与被切分 / 合并掉的原房间 */
   boundary_edits?: PolygonOps
   origin_rooms?: LayoutRoom[]
+  deleted_rooms?: DeletedRoom[]
   /** 第 N−1 版有几处边界修改在这一版对不上、没有沿用（只在待确认页出现） */
   polygons_dropped?: DroppedEdit[]
 }
 /** 没有沿用的边界修改：种类、原房间编号与名称、原因 */
-export interface DroppedEdit { kind: 'adjust' | 'split' | 'merge'; object_ids: string[]; label: string; reason: string }
+export interface DroppedEdit { kind: 'adjust' | 'split' | 'merge' | 'add' | 'delete'; object_ids: string[]; label: string; reason: string }
 export type ZoneSourceKey = '识别' | '你确认' | '推测' | 'AI推测' | '未识别'
 export interface LayoutZoneRow { category: string; count: number; area_m2: number; source: Record<ZoneSourceKey, number> }
 export interface LayoutZone { view_id: string; title: string; units: number; rooms: number; rows: LayoutZoneRow[] }
@@ -959,29 +969,41 @@ export interface LibTocCheck {
 }
 export interface LibReocrRecord { page: number; before: number; after: number; adopted: boolean; verdict: string; reasons: string[]; time: string }
 
+export interface LibSharedProjectRef { project_id: string; name: string }
+export interface LibShareCandidate { project_id: string; name: string; role: 'owner' | 'member' }
+export interface LibSharesResp { shares: LibSharedProjectRef[]; candidates: LibShareCandidate[] }
+export interface LibSharedDocItem { doc_id: string; title: string; code: string; uploader: Author; shared_at: number }
+export interface LibSharedProjectGroup { project_id: string; name: string; docs: LibSharedDocItem[] }
+export interface LibSharedResp { projects: LibSharedProjectGroup[] }
+
 export interface LibDoc {
   doc_id: string
-  file_name: string
-  size: number
-  pages: number
+  file_name?: string
+  size?: number
+  pages?: number
   status: LibStatus
   status_label: string
-  stage: string
-  progress: { done: number; total: number; percent: number }
-  created_at: number
-  finished_at: number | null
-  confirmed_at: number | null
-  error: string | null
+  stage?: string
+  progress?: { done: number; total: number; percent: number }
+  created_at?: number
+  finished_at?: number | null
+  confirmed_at?: number | null
+  error?: string | null
   info: LibSpecInfo
   info_guess?: LibSpecInfo | null
-  relation: LibRelation | null
-  notices: string[]
+  relation?: LibRelation | null
+  notices?: string[]
   clause_count: number
-  suspect_count: number
-  needs_code: boolean
-  actions: { confirm: boolean; edit: boolean; retry: boolean; view: boolean; reocr?: boolean }
+  suspect_count?: number
+  needs_code?: boolean
+  actions?: { confirm: boolean; edit: boolean; retry: boolean; view: boolean; reocr?: boolean }
   usage?: Record<string, unknown>
   review?: LibReview | null
+  /** 本人文件已共享到的项目列表（无共享时不返回） */
+  shared_projects?: LibSharedProjectRef[]
+  /** 他人共享给我的只读详情 */
+  readonly?: boolean
+  uploader?: Author
 }
 
 /* ---------- 阶段 2：左栏、项目与窗口（接口：docs/检索模块设计.md 第 7.9 节） ---------- */

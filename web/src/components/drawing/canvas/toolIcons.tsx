@@ -9,6 +9,7 @@ export const ToolPan = () => svg(<><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12" /><p
 export const ToolEdit = () => svg(<><path d="M5 5h10l4 6v8H5z" /><rect x="3.5" y="3.5" width="3" height="3" fill="currentColor" /><rect x="13.5" y="3.5" width="3" height="3" fill="currentColor" /><rect x="17.5" y="9.5" width="3" height="3" fill="currentColor" /><rect x="17.5" y="17.5" width="3" height="3" fill="currentColor" /><rect x="3.5" y="17.5" width="3" height="3" fill="currentColor" /></>)
 export const ToolSplit = () => svg(<><rect x="3" y="5" width="18" height="14" rx="1" /><path d="M12 2.5v19" strokeDasharray="2.5 2" /></>)
 export const ToolMerge = () => svg(<><rect x="3" y="6" width="8" height="12" rx="1" /><rect x="13" y="6" width="8" height="12" rx="1" /><path d="M8.5 12h7M13.5 10l2 2-2 2M10.5 10l-2 2 2 2" strokeWidth={1.3} /></>)
+export const ToolAddRoom = () => svg(<path d="M4 4h10l6 6v10H4zM9 12h6m-3-3v6" />)
 export const ToolDoor = () => svg(<><path d="M3 20h18" /><path d="M6 20V6" /><path d="M6 6a14 14 0 0 1 14 14" strokeDasharray="2.5 2" /><path d="M6 6l9.9 9.9" strokeWidth={2} /></>)
 export const ToolComment = () => svg(<><path d="M4 5h16v11H10l-4 4v-4H4z" /><path d="M8 9.5h8M8 12.5h5" /></>)
 export const ToolPen = () => svg(<><path d="M12 3l6 7-6 11-6-11z" /><circle cx="12" cy="12" r="1.6" /><path d="M12 3v7.4" /></>)

@@ -1,17 +1,36 @@
-// Activity 隐藏时清理整棵树的副作用（轮询、键盘监听、ResizeObserver），保留状态。
-// 隐藏实例的 portal 容器离开 document，避免 testid / 读屏匹配到多份结果。
-import { Activity, useLayoutEffect, useState, type ReactNode, type RefObject } from 'react'
+// 保留 DOM 与后台工作；仅暂停明确依赖可见性的交互副作用。
+import { createContext, useContext, useEffect, useLayoutEffect, useState, type DependencyList, type EffectCallback, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+
+export const RetainedActive = createContext(true)
+export function useVisibleEffect(effect: EffectCallback, deps?: DependencyList) {
+  const active = useContext(RetainedActive)
+  useEffect(() => { if (active) return effect() }, deps ? [active, ...deps] : undefined)
+}
 
 export function RetainedDrawing({ active, host, children }: { active: boolean; host: RefObject<HTMLDivElement | null>; children: ReactNode }) {
   const [container] = useState(() => document.createElement('div'))
   useLayoutEffect(() => {
-    container.style.display = 'contents'
+    const target = host.current ?? document.body
+    if (container.parentNode !== target) target.appendChild(container)
+  })
+  useLayoutEffect(() => () => container.remove(), [container])
+  useLayoutEffect(() => {
     container.inert = !active
     container.setAttribute('aria-hidden', String(!active))
-    if (active) host.current?.appendChild(container)
-    else container.remove()
-    return () => container.remove()
-  }, [active, container, host])
-  return createPortal(<Activity mode={active ? 'visible' : 'hidden'}>{children}</Activity>, container)
+    container.style.cssText = active ? 'display:contents' : 'position:absolute;inset:0;content-visibility:hidden;visibility:hidden;pointer-events:none;contain:strict'
+    const mark = () => {
+      container.querySelectorAll<HTMLElement>(active ? '[data-retained-testid]' : '[data-testid]').forEach(el => {
+        const from = active ? 'data-retained-testid' : 'data-testid'
+        const to = active ? 'data-testid' : 'data-retained-testid'
+        el.setAttribute(to, el.getAttribute(from)!); el.removeAttribute(from)
+      })
+    }
+    mark()
+    if (active) return
+    const observer = new MutationObserver(mark)
+    observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-testid'] })
+    return () => observer.disconnect()
+  }, [active, container])
+  return createPortal(<RetainedActive.Provider value={active}>{children}</RetainedActive.Provider>, container)
 }

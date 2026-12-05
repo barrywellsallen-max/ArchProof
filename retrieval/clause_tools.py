@@ -45,8 +45,10 @@ def get_clause(standard, clause_id, personal=None):
             if official:
                 return {**official, "tier": "official", "doc_id": "", "tier_labels": []}
             out = _empty_clause()
+            has_shared = bool(getattr(lib, "shared_uploaders", None))
+            msg = f"个人规范库中没有“{(standard or '').strip()}”" if has_shared else f"你上传的文件中没有“{(standard or '').strip()}”"
             out.update(status=STATUS_NO_STANDARD, clause_id=norm_clause(clause_id or ""),
-                       message=f"你上传的文件中没有“{(standard or '').strip()}”")
+                       message=msg)
             return {**out, "tier": "personal", "doc_id": "", "tier_labels": []}
         out = _get_clause(std["规范编号"], clause_id, lib)
         if out["status"] == STATUS_NO_CLAUSE and official and official["status"] in (STATUS_NO_CLAUSE, STATUS_MISSING):

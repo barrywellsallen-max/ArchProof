@@ -1,9 +1,13 @@
+import { useContext } from 'react'
+import { RetainedActive } from './Retained'
+import { useWindowWork, windowBusy, drawingHistory } from '../../keepAlive'
+import { WindowLoading } from '../WindowLoading'
 import { clearDrawingCache } from './cache'
 // 某次图纸检查（#/drawing/{task_id}）：轮询进度 → 完成后显示结果；失败、超时、已过期、任务不存在各给出接口提供的说明。
 // 刷新页面后按 task_id 重新读取，回到原处。
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ApiError, getDrawingTask, skipDrawingConfirm } from '../../api'
-import { CHAT_HASH, go } from '../../route'
+import { CHAT_HASH, drawingHash, go } from '../../route'
 import type { DrawingFocusTarget, DrawingTask, Me, Quota } from '../../types'
 import { StepTrack } from '../Progress'
 import { DrawingConfirmPage } from './confirm/ConfirmPage'
@@ -62,8 +66,9 @@ function Waiting({ task, startedAt, ready }: { task: DrawingTask; startedAt: num
   )
 }
 
-export function DrawingTaskView({ taskId, me, back, shared, projectOwner, drawingProjectId, focusTarget, onClearFocus, onUnauthorized, onNewCheck, onSeen, onQuota, onSessionsChanged }: {
+export function DrawingTaskView({ taskId, sessionId, me, back, shared, projectOwner, drawingProjectId, focusTarget, onClearFocus, onUnauthorized, onNewCheck, onSeen, onQuota, onSessionsChanged }: {
   taskId: string
+  sessionId?: string | null
   me: Me
   mobile?: boolean
   /** 确认页与结果页顶栏的返回：项目里的窗口"‹ 返回项目"，否则"‹ 返回首页"（阶段 3 任务 ②、③） */
@@ -83,12 +88,18 @@ export function DrawingTaskView({ taskId, me, back, shared, projectOwner, drawin
   onSessionsChanged: () => void
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' })
-  const [validated, setValidated] = useState(false)
+  const active = useContext(RetainedActive)
+  const root = useRef<HTMLDivElement>(null)
+  const [newer, setNewer] = useState<DrawingTask | null>(null)
+  const phaseRef = useRef(phase)
+  phaseRef.current = phase
   const sharedBefore = useRef(shared)
   useEffect(() => { if (sharedBefore.current !== shared) { clearDrawingCache(taskId); sharedBefore.current = shared } }, [shared, taskId])
   const [switching, setSwitching] = useState(false)
   const [confirming, setConfirming] = useState(false)       // 阶段 3：已进入确认页（再次打开待确认的任务回到等待页的"识别完成"卡片）
   const [editing, setEditing] = useState(false)               // 阶段 3 任务 ③：结果页"回到功能格局修改"（确认页的修改模式，返回时回到结果页）
+  const editingRef = useRef(false)
+  editingRef.current = confirming || editing
   const [readyBusy, setReadyBusy] = useState(false)
   const [readyErr, setReadyErr] = useState('')
   const startedAt = useRef(Date.now())
@@ -99,28 +110,37 @@ export function DrawingTaskView({ taskId, me, back, shared, projectOwner, drawin
   // 确认页沿用既有的离页保存草稿、再次点击“识别完成”进入流程。
   // 结果画布保留；编辑页切走后关闭，避免旧基准草稿因实例常驻而跳过恢复检查。
   useEffect(() => () => { setConfirming(false); setEditing(false) }, [])
+  useEffect(() => {
+    if (!active && !windowBusy('drawing:' + taskId)) { setConfirming(false); setEditing(false) }
+  }, [active, taskId])
 
   // 轮询：前 30 秒每 2 秒一次，之后每 5 秒一次；status 不是 queued / running 时停止
   useEffect(() => {
     let alive = true
-    setValidated(false)
     let timer: ReturnType<typeof setTimeout> | undefined
     const t0 = Date.now()
     startedAt.current = t0
     const tick = async () => {
       try {
-        const t = await getDrawingTask(taskId)
+        let t = await getDrawingTask(taskId)
+        const before = phaseRef.current
+        if (active && !drawingHistory(taskId) && before.kind === 'task' && t.latest_revision_task_id && t.latest_revision_task_id !== taskId && before.task.latest_revision_task_id !== t.latest_revision_task_id) t = await getDrawingTask(t.latest_revision_task_id)
         if (!alive) return
         if (t.files_expired || t.status === 'expired' || (latestSeen.current !== undefined && latestSeen.current !== t.latest_version)) clearDrawingCache(taskId)
         latestSeen.current = t.latest_version
-        setValidated(true)
-        setPhase({ kind: 'task', task: t })
+        const prev = phaseRef.current
+        const changed = prev.kind === 'task' && (prev.task.task_id !== t.task_id || prev.task.latest_version !== t.latest_version || prev.task.latest_revision_task_id !== t.latest_revision_task_id)
+        const editingNow = root.current?.querySelector('input:focus,textarea:focus,[role="dialog"],[data-testid="anno-popup"]')
+        if (changed && (editingNow || editingRef.current)) setNewer(t)
+        else if (t.task_id !== taskId) { go(drawingHash(t.task_id)); return }
+        else setPhase({ kind: 'task', task: t })
         if (lastStatus.current !== t.status) { lastStatus.current = t.status; seen.current(t) }      // 只在状态变化时通知外框
         if (isActive(t.status)) timer = setTimeout(tick, pollDelay(Date.now() - t0))
       } catch (e) {
         if (!alive) return
         if (e instanceof ApiError) {
           if (e.status === 401) { onUnauthorized(); return }
+          if (e.status === 404) onSessionsChanged()
           setPhase({ kind: 'error', message: e.message, notFound: e.status === 404 })
         } else {
           // 网络抖动：保持当前画面，继续轮询
@@ -128,14 +148,15 @@ export function DrawingTaskView({ taskId, me, back, shared, projectOwner, drawin
         }
       }
     }
-    tick()
+    if (active || (phaseRef.current.kind === 'task' && isActive(phaseRef.current.task.status))) tick()
     return () => { alive = false; if (timer) clearTimeout(timer) }
-  }, [taskId, onUnauthorized])
+  }, [taskId, onUnauthorized, active])
 
   // 通俗说明后台补出（V0.4.1）：结果已显示、说明仍在生成时，每 3 秒重读当前显示的版本，完成后第二行自动替换
   const shown = phase.kind === 'task' ? phase.task : null
   const explainPending = shown?.status === 'done' && shown.result?.explain?.status === EXPLAIN_GENERATING
   const shownVersion = shown?.version
+  useWindowWork('drawing:' + taskId, !!shown && (isActive(shown.status) || !!explainPending))
   useEffect(() => {
     if (!explainPending) return
     let alive = true
@@ -189,7 +210,7 @@ export function DrawingTaskView({ taskId, me, back, shared, projectOwner, drawin
   }
 
   if (phase.kind === 'loading') {
-    return <div className="page-body"><div className="page-inner"><div className="muted small" role="status" data-testid="drawing-loading">正在读取……</div></div></div>
+    return <div className="page-body" style={{ position: 'relative' }}><WindowLoading /></div>
   }
   if (phase.kind === 'error') {
     return <Notice testId="drawing-task-error" title="没有找到这份检查" tag={phase.notFound ? '任务不存在' : '读取失败'} text={phase.message} onNewCheck={onNewCheck} />
@@ -212,7 +233,7 @@ export function DrawingTaskView({ taskId, me, back, shared, projectOwner, drawin
         onSkipped={() => { setConfirming(false); void refreshLatest().then(onSessionsChanged) }}
         onSubmitted={nt => { setConfirming(false); rechecked(nt); onSessionsChanged() }} />
     }
-    return <Waiting task={t} startedAt={startedAt.current} ready={<ReadyCard confirm={t.confirm} busy={readyBusy || !validated} error={readyErr} onConfirm={() => setConfirming(true)} onSkip={() => void skipReady()} />} />
+    return <Waiting task={t} startedAt={startedAt.current} ready={<ReadyCard confirm={t.confirm} busy={readyBusy} error={readyErr} onConfirm={() => setConfirming(true)} onSkip={() => void skipReady()} />} />
   }
   const backBar = back ?? { label: '‹ 返回首页', onBack: () => go(CHAT_HASH) }
   // 阶段 3 任务 ③：结果页"回到功能格局修改"——带上这一版现有的确认进确认页，提交后回到结果页显示新版本（图纸助手对话框随方案第 1.4 节去掉；任务 ④：在图上评论标注 / 画笔标注，Agent 在评论下回复）
@@ -221,10 +242,11 @@ export function DrawingTaskView({ taskId, me, back, shared, projectOwner, drawin
       onTaskRefreshed={confirmRefreshed} onSkipped={() => setEditing(false)} onSubmitted={nt => { setEditing(false); rechecked(nt); onSessionsChanged() }} />
   }
   return (
-    <div className="drawing-split" data-testid="drawing-split" inert={!validated}>
+    <div ref={root} className="drawing-split" data-testid="drawing-split">
+      {newer && <button className="btn" style={{ position: 'absolute', top: 8, left: '40%', zIndex: 30 }} onClick={() => { if (newer.task_id !== taskId) go(drawingHash(newer.task_id)); else setPhase({ kind: 'task', task: newer }); setNewer(null) }}>已有新版本，点此更新</button>}
       <DrawingResultView task={t} switching={switching} onPickVersion={pickVersion} onRechecked={rechecked} onUnauthorized={onUnauthorized} back={backBar} onEditLayout={() => setEditing(true)} onRefresh={() => refreshLatest()}
         drawingProjectId={drawingProjectId} focusTarget={focusTarget} onClearFocus={onClearFocus}
-        comments={{ me, onQuota, onSessionsChanged, onRefresh: () => void refreshLatest(), shared, projectOwner }} />
+        comments={{ me, sessionId, onQuota, onSessionsChanged, onRefresh: () => void refreshLatest(), shared, projectOwner }} />
     </div>
   )
 }

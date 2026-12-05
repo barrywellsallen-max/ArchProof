@@ -21,11 +21,9 @@ test('入口放在左栏的三个入口之一：没有上传过文件也显示�
   await expect(page.getByTestId('lib-limits')).toContainText('50 MB')
   await expect(page.getByTestId('lib-limits')).toContainText('300 页')
   await expect(page.getByTestId('lib-limits')).toContainText('最多 10 本')
-  await expect(page.getByTestId('lib-agreement')).toHaveText(LIB_TEXTS.agreement)           // 说明文字取自接口
-  await page.getByTestId('lib-to-chat').click()
-  await expect(page.getByTestId('chat-page')).toBeVisible()
-  // 点左栏"新建窗口"也回到提问
-  await openLibrary(page)
+  await expect(page.getByTestId('lib-agreement')).toHaveText('文件仅供你本人及你共享的项目成员检索使用；请确认你有权使用该文件；系统自动识别，可能存在识别错误，引用前请核对原文。')
+  await expect(page.getByTestId('lib-to-chat')).toHaveCount(0)
+  // 点左栏"新建窗口"回到提问
   await page.getByTestId('new-chat').click()
   await expect(page.getByTestId('chat-page')).toBeVisible()
 })
@@ -150,7 +148,7 @@ test('待确认：规范信息、目录、条文数、疑似异常页、条文�
   expect((await mockState(request)).library.confirms).toEqual([id])
   await page.getByTestId('lib-back').click()
   await expect(rows(page).first()).toHaveAttribute('data-status', 'ready')
-  await page.getByTestId('lib-to-chat').click()
+  await page.getByTestId('new-chat').click()
   await expect(page.getByTestId('scope-switch')).toBeVisible()                // 确认后才有检索范围开关
 })
 

@@ -1,3 +1,4 @@
+import { useVisibleEffect } from './Retained'
 // 图纸审查规则入口（阶段 2 起无表头，入口放在图纸页自己的标题行）：按钮 + 规则弹层，规则列表来自 GET /api/drawing/rules。
 import { useEffect, useState } from 'react'
 import { getDrawingRules } from '../../api'
@@ -6,7 +7,7 @@ import type { DrawingRules } from '../../types'
 export function RulesEntry() {
   const [rules, setRules] = useState<DrawingRules | null>(null)
   const [open, setOpen] = useState(false)
-  useEffect(() => { getDrawingRules().then(setRules).catch(() => { /* 没读到就不显示入口 */ }) }, [])
+  useVisibleEffect(() => { getDrawingRules().then(setRules).catch(() => { /* 没读到就不显示入口 */ }) }, [])
   useEffect(() => {
     const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
     window.addEventListener('keydown', close)

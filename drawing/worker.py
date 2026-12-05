@@ -115,6 +115,8 @@ def compact(a, rules):
             "issues": rules.get("issues", []), "issue_counts": rules.get("issue_counts") or {},
             "issue_counts_merged": rules.get("issue_counts_merged") or {}, "rules": rules.get("rules", []), "building_info": building_info(a),
             "overview": ov, "plan_ai": plan_ai_note(a),
+            **({"deleted_rooms": [d for v in (a.get("plan") or {}).get("views", []) for d in v.get("deleted_rooms", [])]}
+               if any(v.get("deleted_rooms") for v in (a.get("plan") or {}).get("views", [])) else {}),
             "consistency": consistency(a) if (w.get("status") or "正常") != "格式不支持" else None,
             "read": {"dwg_version": (a.get("read") or {}).get("dwg_version"), "seconds": a.get("seconds"),
                      "read_seconds": (a.get("read") or {}).get("seconds_read")}}, a), a))

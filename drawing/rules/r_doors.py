@@ -500,6 +500,11 @@ def run_r4(a, premise):
     if ex:
         notes.append("大样、立面、屋顶等视图中的门不参与统计：" + "、".join(f"{k} {v} 樘" for k, v in ex.items()))
     for it in items:
+        pd = pdoors.get(it.get("object_id")) or {}
+        if pd.get("deleted_room_side") and not pd.get("user_sides_confirmed") and not uc_doors.get(it.get("object_id")):
+            it["status"] = UNKNOWN
+            it["finding"] += "（这扇门连着你删除的房间，请确认这一侧是什么）"
+            it["brief"] = "删除房间后的门侧待确认"
         cap_status = it.pop("_brief_cap", None)
         if cap_status and it.get("notes") is not None:
             it["notes"] = [f"原判 {cap_status}·推测封顶", *it["notes"]][:4]

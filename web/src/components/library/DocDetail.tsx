@@ -82,11 +82,12 @@ export function DocDetail({ docId, info, onBack, onChanged, onUnauthorized }: {
     )
   }
 
+  const isReadonly = !!doc.readonly
   const val = (k: keyof LibSpecInfo) => draft[k] ?? doc.info[k]
   const changed = (['name', 'code', 'implement_date'] as const).filter(k => draft[k] !== undefined && draft[k] !== doc.info[k])
-  const canEdit = doc.actions.edit && !saving
-  const review = doc.review
-  const showReview = !!review && (doc.status === 'pending_confirm' || doc.status === 'ready')
+  const canEdit = !isReadonly && !!doc.actions?.edit && !saving
+  const review = isReadonly ? null : doc.review
+  const showReview = !isReadonly && !!review && (doc.status === 'pending_confirm' || doc.status === 'ready')
 
   const save = async () => {
     if (!changed.length) return
@@ -125,7 +126,7 @@ export function DocDetail({ docId, info, onBack, onChanged, onUnauthorized }: {
     setReocrBusy(page); setReocrErr('')
     try { const d = await libReocr(doc.doc_id, page); setDoc(d); prevStatus.current = d.status; onChanged() } catch (e) { if (!fail(e)) setReocrErr(errText(e)) } finally { setReocrBusy(null) }
   }
-  const canReocr = !!doc.actions.reocr && !active
+  const canReocr = !isReadonly && !!doc.actions?.reocr && !active
   const reocrBtn = (page: number) => canReocr && (
     <button className="btn btn-ghost btn-sm lib-reocr" title={info.texts.reocr_hint} disabled={reocrBusy !== null}
       data-testid="lib-reocr" data-page={page} onClick={() => reocr(page)}>
@@ -139,35 +140,52 @@ export function DocDetail({ docId, info, onBack, onChanged, onUnauthorized }: {
   }
 
   const c = review?.counts
+  const notices = doc.notices ?? []
   return (
-    <div className="lib-detail" data-testid="lib-detail" data-status={doc.status}>
+    <div className="lib-detail" data-testid="lib-detail" data-status={doc.status} data-readonly={isReadonly ? '1' : undefined}>
       <button className="btn btn-ghost lib-back" data-testid="lib-back" onClick={onBack}>← 返回我的规范库</button>
 
       <div className="lib-detail-head">
-        <h2 className="lib-detail-title" data-testid="lib-detail-title">{doc.info.name || doc.file_name}</h2>
-        <StatusTag doc={doc} />
+        <h2 className="lib-detail-title" data-testid="lib-detail-title">{doc.info.name || doc.file_name || ''}</h2>
+        {isReadonly ? (
+          <span className="tag lib-shared-badge" data-testid="lib-shared-badge">
+            {doc.uploader?.username || '项目成员'} 上传 · 共享到本项目
+          </span>
+        ) : (
+          <StatusTag doc={doc} />
+        )}
       </div>
-      <div className="small muted num lib-doc-meta">
-        <span>{doc.file_name}</span><span>{doc.pages} 页</span><span>上传于 {formatClock(doc.created_at)}</span>
-        {doc.confirmed_at && <span>确认于 {formatClock(doc.confirmed_at)}</span>}
-      </div>
+      {isReadonly ? (
+        <div className="small muted num lib-doc-meta" data-testid="lib-readonly-meta">
+          <span data-testid="lib-detail-code">{doc.info.code || '编号未识别'}</span>
+          {doc.info.implement_date && <span>实施日期 {doc.info.implement_date}</span>}
+          {doc.clause_count > 0 && <span>{doc.clause_count} 条</span>}
+        </div>
+      ) : (
+        <div className="small muted num lib-doc-meta">
+          {doc.file_name && <span>{doc.file_name}</span>}
+          {doc.pages != null && <span>{doc.pages} 页</span>}
+          {doc.created_at != null && <span>上传于 {formatClock(doc.created_at)}</span>}
+          {doc.confirmed_at && <span>确认于 {formatClock(doc.confirmed_at)}</span>}
+        </div>
+      )}
 
-      {active && <ProgressLine doc={doc} />}
-      {doc.status === 'failed' && (
+      {!isReadonly && active && <ProgressLine doc={doc} />}
+      {!isReadonly && doc.status === 'failed' && (
         <div className="box" role="alert" data-testid="lib-failed">
           <div style={{ lineHeight: 1.85 }} data-testid="lib-doc-error">{doc.error}</div>
           {retryErr && <div className="a-error" role="alert">{retryErr}</div>}
-          {doc.actions.retry && <button className="btn btn-primary" style={{ alignSelf: 'flex-start' }} data-testid="lib-retry" onClick={retry}>重试</button>}
+          {doc.actions?.retry && <button className="btn btn-primary" style={{ alignSelf: 'flex-start' }} data-testid="lib-retry" onClick={retry}>重试</button>}
         </div>
       )}
 
-      {doc.notices.length > 0 && (
+      {notices.length > 0 && (
         <div className="lib-notices" data-testid="lib-notices">
-          {doc.notices.map((n, i) => <div key={i} className="warn" data-testid="lib-notice"><IconWarn /><span>{n}</span></div>)}
+          {notices.map((n, i) => <div key={i} className="warn" data-testid="lib-notice"><IconWarn /><span>{n}</span></div>)}
         </div>
       )}
 
-      {doc.status !== 'failed' && (
+      {!isReadonly && doc.status !== 'failed' && (
         <section className="lib-info" data-testid="lib-info">
           <div className="section-head"><h3 style={{ fontSize: 19 }}>规范信息</h3><span className="rule" />{doc.status === 'pending_confirm' && <span className="small muted">可修改</span>}</div>
           <label className="lib-field"><span>规范名称</span>
@@ -181,7 +199,7 @@ export function DocDetail({ docId, info, onBack, onChanged, onUnauthorized }: {
           <label className="lib-field"><span>实施日期</span>
             <input className="input" type="date" value={val('implement_date')} disabled={!canEdit} data-testid="lib-date" onChange={e => setDraft(d => ({ ...d, implement_date: e.target.value }))} /></label>
           {saveErr && <div className="a-error" role="alert" data-testid="lib-save-error">{saveErr}</div>}
-          {doc.actions.edit && (
+          {doc.actions?.edit && (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <button className="btn btn-secondary" disabled={!changed.length || saving} data-testid="lib-save" onClick={save}>{saving ? '正在保存……' : '保存修改'}</button>
               {changed.length > 0 && <button className="btn btn-ghost" onClick={() => setDraft({})}>放弃修改</button>}
@@ -272,12 +290,12 @@ export function DocDetail({ docId, info, onBack, onChanged, onUnauthorized }: {
         </section>
       )}
 
-      {doc.status === 'pending_confirm' && (
+      {!isReadonly && doc.status === 'pending_confirm' && (
         <div className="lib-confirm" data-testid="lib-confirm-box">
           {doc.needs_code && <div className="warn" role="alert" data-testid="lib-confirm-need-code"><IconWarn /><span>{info.texts.code_required}</span></div>}
           {confirmErr && <div className="a-error" role="alert" data-testid="lib-confirm-error">{confirmErr}</div>}
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            <button className="btn btn-primary" disabled={!doc.actions.confirm || confirming} data-testid="lib-confirm" onClick={confirm}>
+            <button className="btn btn-primary" disabled={!doc.actions?.confirm || confirming} data-testid="lib-confirm" onClick={confirm}>
               {confirming ? '正在确认……' : '确认可用'}
             </button>
             {!!review?.incomplete_text && <span className="small lib-incomplete-hint" data-testid="lib-confirm-incomplete">{info.texts.incomplete_confirm_hint || '缺失部分不会被检索到'}</span>}
@@ -285,20 +303,29 @@ export function DocDetail({ docId, info, onBack, onChanged, onUnauthorized }: {
         </div>
       )}
 
-      {doc.actions.view && (
-        <div>
-          <button className="btn btn-secondary" aria-expanded={browse} data-testid="lib-browse-toggle" onClick={() => setBrowse(b => !b)}>
-            {browse ? '收起条文' : `浏览全部条文${doc.clause_count ? `（${doc.clause_count} 条）` : ''}`}
-          </button>
-          {browse && <ClauseBrowser docId={doc.doc_id} onUnauthorized={onUnauthorized} />}
-        </div>
-      )}
+      {isReadonly ? (
+        <section className="lib-review" data-testid="lib-shared-clauses">
+          <div className="section-head"><h3 style={{ fontSize: 19 }}>已识别条文</h3><span className="rule" /></div>
+          <ClauseBrowser docId={doc.doc_id} onUnauthorized={onUnauthorized} readonly />
+        </section>
+      ) : (
+        <>
+          {doc.actions?.view && (
+            <div>
+              <button className="btn btn-secondary" aria-expanded={browse} data-testid="lib-browse-toggle" onClick={() => setBrowse(b => !b)}>
+                {browse ? '收起条文' : `浏览全部条文${doc.clause_count ? `（${doc.clause_count} 条）` : ''}`}
+              </button>
+              {browse && <ClauseBrowser docId={doc.doc_id} onUnauthorized={onUnauthorized} />}
+            </div>
+          )}
 
-      <div className="lib-danger">
-        {deleting
-          ? <DeleteConfirm text={info.texts.delete_confirm} busy={delBusy} error={delErr} onCancel={() => { setDeleting(false); setDelErr('') }} onConfirm={remove} />
-          : <button className="btn btn-ghost" data-testid="lib-delete" onClick={() => setDeleting(true)}>删除这个文件</button>}
-      </div>
+          <div className="lib-danger">
+            {deleting
+              ? <DeleteConfirm text={info.texts.delete_confirm} busy={delBusy} error={delErr} onCancel={() => { setDeleting(false); setDelErr('') }} onConfirm={remove} />
+              : <button className="btn btn-ghost" data-testid="lib-delete" onClick={() => setDeleting(true)}>删除这个文件</button>}
+          </div>
+        </>
+      )}
     </div>
   )
 }

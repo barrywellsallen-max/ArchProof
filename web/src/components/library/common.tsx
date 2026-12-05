@@ -19,7 +19,7 @@ export function StatusTag({ doc }: { doc: Pick<LibDoc, 'status' | 'status_label'
 
 /** 处理进度：已处理页数 / 总页数 + 阶段文字（取自 stage） */
 export function ProgressLine({ doc }: { doc: Pick<LibDoc, 'progress' | 'stage' | 'status'> }) {
-  const { done, total, percent } = doc.progress
+  const { done, total, percent } = doc.progress ?? { done: 0, total: 0, percent: 0 }
   return (
     <div className="lib-progress" data-testid="lib-progress">
       <div className="lib-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
@@ -36,7 +36,7 @@ export function ProgressLine({ doc }: { doc: Pick<LibDoc, 'progress' | 'stage' |
 export { codeLacksYear } from '../../format'
 
 /** 条文（预览与浏览共用）：章节标题只显示文字；条文显示编号、页码、原文与截图 */
-export function ClauseItem({ c }: { c: LibClause }) {
+export function ClauseItem({ c, hideFigures = false }: { c: LibClause; hideFigures?: boolean }) {
   const heading = c.type === '章节标题'
   const page = pageLabel(c.pages)
   if (heading) return <div className="lib-heading" data-testid="lib-clause" data-type={c.type}>{c.text}</div>
@@ -46,7 +46,7 @@ export function ClauseItem({ c }: { c: LibClause }) {
         {c.clause_id ? `第 ${c.clause_id} 条` : c.type}{page && `　${page}`}{c.layout === '需结合原页' && <span className="tag tag-neutral" style={{ marginLeft: 8 }}>{c.layout}</span>}
       </div>
       <Quote text={c.text} />
-      <Figures paths={c.figures} caption="原表截图" testId="lib-figures" />
+      {!hideFigures && <Figures paths={c.figures} caption="原表截图" testId="lib-figures" />}
     </div>
   )
 }

@@ -22,6 +22,7 @@
 import json
 import os
 import re
+import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeout
@@ -295,7 +296,15 @@ def chat(session_id, message, invite_code="", on_stage=None, drawing_task_id=Non
     request_id：可选请求编号（阶段 2 第 12 节），用于停止生成检查点；
     anchor：评论标注 / 画笔标注在图上的位置（阶段 3 任务 ④，调用方已校验并填好 object；只有图纸窗口有），为空时与改动前完全相同。
     范围与用户身份在这里按邀请码构造（personal_api.scope_for），注入三个检索工具，不经过调度模型。"""
-    personal = personal_api.scope_for(invite_code, scope)
+    existing = None
+    if session_id:
+        try:
+            existing = store.get_session(session_id, create=False)
+        except sqlite3.OperationalError:
+            existing = None
+    scope_pid = (existing.get("project_id") if existing is not None else project_id) or None
+    personal = (personal_api.scope_for(invite_code, scope, project_id=scope_pid)
+                if scope_pid else personal_api.scope_for(invite_code, scope))
     with psearch.use(personal), ExitStack() as turn_resources:  # 渲染引用与附图时也按同一范围解析个人库条文
         return _chat(session_id, message, invite_code, on_stage, drawing_task_id, personal, turn_resources,
                      project_id=project_id, request_id=request_id, anchor=anchor)
