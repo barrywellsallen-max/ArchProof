@@ -23,7 +23,7 @@
 
 | 角色 | 说明 |
 |---|---|
-| 产品与规则口径 | 规则限值、档位条件、“需核对”触发条件、提示词与评测标准以 `docs/图纸自查规则_V0.1.md`–`docs/图纸自查规则_V0.11.md`、`docs/检索模块设计.md` 与 `docs/评测口径.md` 为准，不随意更改 |
+| 产品与规则口径 | 规则限值、档位条件、“需核对”触发条件、提示词与评测标准以 `docs/图纸自查规则_V0.1.md`–`docs/图纸自查规则_V0.12.md`、`docs/检索模块设计.md` 与 `docs/评测口径.md` 为准，不随意更改 |
 | 贡献者 / AI 编程助手 | 按 `docs/开发约定.md` 与 `CONTRIBUTING.md` 在独立分支开发，确保单元测试、前端构建及相关规范检索评测通过，提交指向 `main` 的 Pull Request |
 | 维护者 | 审查 Pull Request、核对硬性规则与评测基线后合并入 `main` |
 
@@ -42,7 +42,7 @@
 | `tests/testset/` | **只有 `README.md` 与 `testset_template.json`；独立测试集不在仓库中** |
 | `scripts/` | 账号与后台管理、日志导出、备份、自检、规范检索评测、个人库维护、云端初始化与本地启动器 |
 | `deploy/`、`docker-compose.yml`、`docker-compose.local.yml`、`.env.example` | Docker 部署（`Dockerfile.app` / `Dockerfile.web` / `nginx.conf` / `backup.sh` / `vendor/` LibreDWG 0.13.3 源码包）；`docker-compose.yml` 为在线 / 局域网版，`docker-compose.local.yml` 为本地单用户版（不登录、只绑本机端口） |
-| `docs/` | 设计文档、接口说明与示例、规则文档（V0.1–V0.11）、功能说明、下载与安装、部署说明、评测口径、开发约定、路线图等 |
+| `docs/` | 设计文档、接口说明与示例、规则文档（V0.1–V0.12）、功能说明、下载与安装、部署说明、评测口径、开发约定、路线图等 |
 | `survey/` | 需求调研：`问卷结果汇总.md`（目标用户画像出处） |
 | 根目录 `LICENSE`、`THIRD_PARTY_NOTICES.md`、`CONTRIBUTING.md`、`CHANGELOG.md` | AGPL-3.0 许可证全文、第三方组件许可与数据声明、贡献指南、版本变更记录 |
 | 不入库 | `.env`（密钥）、`agent_data/`（会话与日志库、本地设置文件 `local_settings.json`）、`data/`、`tools/libredwg/`（本机 LibreDWG 二进制）、`*.db`、用户上传的图纸与个人规范库 PDF |
@@ -109,7 +109,7 @@ git push -u origin fix/简短英文描述
 13. 规范检索改动后，开发集四项指标不得下降。（开发约定第 13 条）
 14. 不改判定代码、提示词、配置默认值，除非任务明确要求；代码默认值与 `.env.example` 一律为上线值（开发期开关只写在本机 `.env`）。查：`git diff --stat origin/main... -- drawing/rules .env.example retrieval/config.py` 为空（任务要求的除外）。（开发约定第 14 条）
 15. 用户上传的图纸、个人规范库文件、本地生成的规范全文、`agent_data/`、`*.db` 不入库；公开仓库不分发 DWG。查：`git diff --stat origin/main...` 中没有 `.db`、`.dwg`、`agent_data/`。（开发约定第 15 条）
-16. 规则口径改动（规则限值、档位条件、“需核对”条件、评测标注）须有明确的规则文档依据（`docs/图纸自查规则_V0.1.md`–`docs/图纸自查规则_V0.11.md`）。（开发约定第 16 条）
+16. 规则口径改动（规则限值、档位条件、“需核对”条件、评测标注）须有明确的规则文档依据（`docs/图纸自查规则_V0.1.md`–`docs/图纸自查规则_V0.12.md`）。（开发约定第 16 条）
 17. 每个任务一个独立分支、PR 指向 `main`。查：`git branch --show-current` 不是 `main`。（开发约定第 2 节）
 
 ## 6. 按任务先读哪几份文档
@@ -119,7 +119,7 @@ git push -u origin fix/简短英文描述
 | 第一次参与贡献 / 提 PR | 本页 → `CONTRIBUTING.md` → `docs/开发约定.md` → `CLAUDE.md` |
 | 了解整体进展与规划 | 本页 → `CLAUDE.md` → `docs/路线图.md` → `CHANGELOG.md` |
 | 改规范检索与规范建库（`retrieval/`） | 本页 → `CLAUDE.md`（规范数据、评测） → `docs/检索模块设计.md` → `regulations/README.md` |
-| 改图纸自查（`drawing/`） | 本页 → `CLAUDE.md`（图纸自查） → `docs/图纸自查规则_V0.1.md` 至 `docs/图纸自查规则_V0.11.md`（口径以最新版末尾的修订为准） → `docs/图纸自查模块设计.md` → `docs/图纸自查接口说明.md` |
+| 改图纸自查（`drawing/`） | 本页 → `CLAUDE.md`（图纸自查） → `docs/图纸自查规则_V0.1.md` 至 `docs/图纸自查规则_V0.12.md`（口径以最新版末尾的修订为准） → `docs/图纸自查模块设计.md` → `docs/图纸自查接口说明.md` |
 | 改脚本（`scripts/`、`eval/`） | 本页 → `docs/开发约定.md` → `docs/模块速览.md` 第 6 节 → `docs/部署说明.md` 第 6、14.6 节与 `.env.example` |
 | 了解用户画像与产品定位 | `survey/问卷结果汇总.md`、`docs/路线图.md` |
 | 在线 / 局域网部署 | `docs/部署说明.md`（面向非开发者） → `.env.example` → `docs/云端开发环境.md` |
