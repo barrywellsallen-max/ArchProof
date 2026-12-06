@@ -173,12 +173,12 @@ def _load_window_titles(c, rows):
         return {}
     placeholders = ",".join("?" for _ in sids)
     trows = c.execute(
-        f"SELECT s.id, s.title, (SELECT user_message FROM turns t WHERE t.session_id=s.id ORDER BY idx LIMIT 1) AS first_msg "
+        f"SELECT s.id, s.title, s.custom_title, (SELECT user_message FROM turns t WHERE t.session_id=s.id ORDER BY idx LIMIT 1) AS first_msg "
         f"FROM sessions s WHERE s.id IN ({placeholders})",
         tuple(sids),
     ).fetchall()
     return {
-        tr["id"]: (tr["title"] if tr["title"] else (tr["first_msg"] or "")[:30])
+        tr["id"]: (tr["custom_title"] if tr["custom_title"] else (tr["title"] if tr["title"] else (tr["first_msg"] or "")[:30]))
         for tr in trows
     }
 
@@ -525,11 +525,11 @@ def add_session_memory(sid, owner, category, text):
             raise MemoryStoreError(409, "duplicate_memory", "已有相同或包含此内容的记忆")
         titles = _load_window_titles(c, [])
         trow = c.execute(
-            "SELECT s.title, (SELECT user_message FROM turns t WHERE t.session_id=s.id ORDER BY idx LIMIT 1) AS first_msg "
+            "SELECT s.title, s.custom_title, (SELECT user_message FROM turns t WHERE t.session_id=s.id ORDER BY idx LIMIT 1) AS first_msg "
             "FROM sessions s WHERE s.id=?",
             (sid,),
         ).fetchone()
-        wtitle = (trow["title"] if trow and trow["title"] else ((trow["first_msg"] or "")[:30] if trow else ""))
+        wtitle = (trow["custom_title"] if trow and trow["custom_title"] else (trow["title"] if trow and trow["title"] else ((trow["first_msg"] or "")[:30] if trow else "")))
         mid = uuid.uuid4().hex
         src_json = json.dumps({"session_id": sid, "window_title": wtitle}, ensure_ascii=False)
         c.execute(

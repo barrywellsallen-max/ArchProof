@@ -525,8 +525,8 @@ const noop = () => undefined
 const CARD_OPEN_KEY = 'jz.drawing.card'
 type Load<T> = { s: 'loading' } | { s: 'ok'; v: T } | { s: 'err'; msg: string }
 
-export function DrawingResultView({ task, onPickVersion, switching, onRechecked, onUnauthorized, readOnly = false, onPickRevision, back, onEditLayout, comments, onRefresh, drawingProjectId, focusTarget, onClearFocus }: {
-  task: DrawingTask; onPickVersion: (v: number) => void; switching: boolean
+export function DrawingResultView({ task, windowName, onPickVersion, switching, onRechecked, onUnauthorized, readOnly = false, onPickRevision, back, onEditLayout, comments, onRefresh, drawingProjectId, focusTarget, onClearFocus }: {
+  task: DrawingTask; windowName?: string; onPickVersion: (v: number) => void; switching: boolean
   onRechecked?: (t: DrawingTask) => void; onUnauthorized?: () => void
   /** 管理后台的只读结果页：没有返回、上传、反馈按钮、"回到功能格局修改"与"按新信息重新检查"，可看整套图画布、功能格局层与功能分区 */
   readOnly?: boolean
@@ -1186,7 +1186,9 @@ export function DrawingResultView({ task, onPickVersion, switching, onRechecked,
       <header className="rs-top" data-testid="result-top">
         {!readOnly && back && <button type="button" className="btn btn-secondary rs-back" data-testid="result-back" onClick={back.onBack}>{back.label}</button>}
         <span className="rs-title">
-          <h1 data-testid="result-file" title={task.file_name}><FileName name={task.file_name} /></h1>
+          <h1 data-testid="result-file" title={windowName ? `原文件：${task.file_name}` : task.file_name}>
+            {windowName ? windowName : <FileName name={task.file_name} />}
+          </h1>
         </span>
         <span className="grow" />
         {!readOnly && onEditLayout && (

@@ -42,3 +42,11 @@ tests/testset/*
 
 # 平面模型 AI 辅助识别实验：模型请求与响应缓存（可重放，不入库）
 eval/ai_cache/
+
+# 服务器部署包目录与产出 zip（含规范原文，默认在仓库外，以防误加）
+建筑Agent-部署包/
+archproof-server-*.zip
+
+# 示例数据包（含图纸与会话快照，不入库、不进公开导出）
+demo_pack/
+deploy/server/demo_pack/

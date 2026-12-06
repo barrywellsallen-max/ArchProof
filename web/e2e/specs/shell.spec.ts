@@ -80,7 +80,7 @@ test.describe('左栏', () => {
     await expect(win(page, 'wa1')).toHaveAttribute('aria-current', 'true')
   })
 
-  test('右键菜单：项目标题 = 项目编辑 / 删除项目；未放入项目的窗口 = 移入项目 / 删除窗口；项目里的窗口只有删除窗口', async ({ page, request }) => {
+  test('右键菜单：项目标题 = 项目编辑 / 删除项目；未放入项目的窗口 = 移入项目 / 重命名 / 删除窗口；项目里的窗口 = 重命名 / 删除窗口', async ({ page, request }) => {
     await seedBasic(request)
     await login(page)
     await proj(page, 'pa').getByTestId('sb-project-title').click({ button: 'right' })
@@ -91,8 +91,9 @@ test.describe('左栏', () => {
     await page.keyboard.press('Escape')
     await expect(menu).toHaveCount(0)
     await win(page, 'wl1').click({ button: 'right' })
-    await expect(menu.getByRole('menuitem')).toHaveCount(2)
+    await expect(menu.getByRole('menuitem')).toHaveCount(3)
     await expect(page.getByTestId('ctx-move')).toContainText('移入项目')
+    await expect(page.getByTestId('ctx-rename-window')).toContainText('重命名')
     await expect(page.getByTestId('ctx-delete-window')).toBeVisible()
     await page.getByTestId('ctx-move').click()
     const sub = page.getByTestId('ctx-submenu')
@@ -102,7 +103,8 @@ test.describe('左栏', () => {
     await page.getByTestId('menu-cover').click({ position: { x: 5, y: 5 } })
     await expect(menu).toHaveCount(0)
     await win(page, 'wa1').click({ button: 'right' })
-    await expect(menu.getByRole('menuitem')).toHaveCount(1)
+    await expect(menu.getByRole('menuitem')).toHaveCount(2)
+    await expect(page.getByTestId('ctx-rename-window')).toContainText('重命名')
     await expect(menu).toContainText('删除窗口')
     await expect(page.getByTestId('ctx-move')).toHaveCount(0)
   })

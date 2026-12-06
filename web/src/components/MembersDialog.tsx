@@ -11,10 +11,11 @@ import { IconX } from './Icons'
 const NOT_FOUND = '没有这个用户。请让对方先注册，再把用户名告诉你。'
 const LEAVE_TEXT = '退出后这个项目从你的左栏消失。你上传的图纸留在项目里，其他成员照常可用；你在项目里的规范检索窗口移出项目、仍归你自己。'
 
-export function MembersDialog({ projectId, projectName, role, meUid, onClose, onChanged, onLeft, onUnauthorized }: {
+export function MembersDialog({ projectId, projectName, role, demo, meUid, onClose, onChanged, onLeft, onUnauthorized }: {
   projectId: string; projectName: string
   /** 我在这个项目里的身份：所有者可管理，成员只能查看与退出 */
   role: 'owner' | 'member'
+  demo?: boolean
   meUid: string
   onClose: () => void
   /** 添加 / 移除成员成功后：刷新项目详情与左栏 */
@@ -52,7 +53,8 @@ export function MembersDialog({ projectId, projectName, role, meUid, onClose, on
       await load(); onChanged()
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) { onUnauthorized(); return }
-      if (e instanceof ApiError && e.code === 'user_not_found') setErr(NOT_FOUND)
+      if (e instanceof ApiError && e.status === 403 && e.code === 'demo_project') setErr('示例项目不能添加成员')
+      else if (e instanceof ApiError && e.code === 'user_not_found') setErr(NOT_FOUND)
       else setErr(e instanceof Error ? e.message : '没有添加成功，请重试')
     } finally { setBusy(false) }
   }
@@ -77,7 +79,7 @@ export function MembersDialog({ projectId, projectName, role, meUid, onClose, on
       </div>
       <p className="small muted" data-testid="members-project">{projectName} · {members ? `${members.length} / ${limit} 人` : '读取中……'}</p>
 
-      {owner && (
+      {owner && !demo && (
         <div className="mb-add">
           <form className="mb-add-row" onSubmit={e => { e.preventDefault(); void add() }}>
             <label className="grow"><span className="sr-only">对方的用户名</span>
@@ -118,7 +120,7 @@ export function MembersDialog({ projectId, projectName, role, meUid, onClose, on
         </div>
       )}
 
-      <p className="small muted mb-note" data-testid="members-note">成员可以上传图纸、确认功能格局、改边界、评论、改项目信息与项目记忆、给核对口径；只能撤销自己给的口径、删除自己上传的图纸。添加、移除成员和删除项目只有所有者能做。</p>
+      <p className="small muted mb-note" data-testid="members-note">{demo ? '示例项目仅自己试用，不能添加成员。' : '成员可以上传图纸、确认功能格局、改边界、评论、改项目信息与项目记忆、给核对口径；只能撤销自己给的口径、删除自己上传的图纸。添加、移除成员和删除项目只有所有者能做。'}</p>
 
       {!owner && !leaving && <div className="mb-leave"><button type="button" className="btn mb-danger-outline" data-testid="member-leave" onClick={() => setLeaving(true)}>退出项目</button></div>}
       {!owner && leaving && (

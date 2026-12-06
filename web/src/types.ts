@@ -1007,12 +1007,12 @@ export interface LibDoc {
 }
 
 /* ---------- 阶段 2：左栏、项目与窗口（接口：docs/检索模块设计.md 第 7.9 节） ---------- */
-export interface SidebarWindow { id: string; kind: 'qa' | 'drawing'; title: string; updated_at: number; info_mismatch: boolean; pending_confirm?: boolean
+export interface SidebarWindow { id: string; kind: 'qa' | 'drawing'; title: string; custom?: boolean; updated_at: number; info_mismatch: boolean; pending_confirm?: boolean
   /** 阶段 5：共享项目里图纸窗口第 1 版的上传人（接口只在项目有其他成员时返回；username 为空串表示查不到，不显示"X 上传"） */
   uploader?: Author }
 /** 阶段 5：只有项目有其他成员时才带 shared / role / member_count（单成员项目与阶段 5 之前逐字节相同） */
 export interface SharedFields { shared?: boolean; role?: 'owner' | 'member'; member_count?: number }
-export interface SidebarProject extends SharedFields { id: string; name: string; updated_at: number; windows: SidebarWindow[] }
+export interface SidebarProject extends SharedFields { id: string; name: string; updated_at: number; windows: SidebarWindow[]; demo?: boolean }
 export interface SidebarData { projects: SidebarProject[]; windows: SidebarWindow[] }
 
 /** 项目信息 6 项（键与会话项目信息一致：PROJECT_FIELDS） */
@@ -1022,6 +1022,7 @@ export interface ProjectDrawingInfo { series_id: string; title: string; revision
 export interface ProjectDetail extends SharedFields {
   id: string; name: string; description: string; info: ProjectInfoValues; created_at: number; updated_at: number
   windows: SidebarWindow[]; drawings: ProjectDrawingInfo[]
+  demo?: boolean
   /** 任务 ③：前 5 条生效项目记忆与生效总数（按最近更新倒序） */
   memories?: MemoryItem[]
   memories_total?: number

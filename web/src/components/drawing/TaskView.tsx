@@ -40,7 +40,7 @@ function Notice({ title, tag, text, onNewCheck, testId }: { title: string; tag: 
 /** 等待页（前端打磨 11/08）：与规范检索的等待样式统一——分步骤圆点 + 连线（读图 → 识别房间与疏散 → 规则判定 → 生成批注），
  *  当前步骤高亮、其余"等待"，下方一行"一次检查通常需要 N 秒"与已用时。步骤、状态与 N 都来自接口 progress 字段，前端不推算；
  *  通俗说明已改为后台补出，不作为等待步骤。旧后端没有 progress 时只显示阶段文字。 */
-function Waiting({ task, startedAt, ready }: { task: DrawingTask; startedAt: number; ready?: ReactNode }) {
+function Waiting({ task, startedAt, ready, windowName }: { task: DrawingTask; startedAt: number; ready?: ReactNode; windowName?: string }) {
   const pg = task.progress
   const queued = task.status === 'queued'
   // 阶段 3（画板 Ⓐ）：五步（读图 → 识别功能格局 → 等你确认 → 规则判定 → 生成说明）优先；旧后端没有时退回原四步。"等你确认"为当前步时状态文字写"等你确认"
@@ -50,7 +50,9 @@ function Waiting({ task, startedAt, ready }: { task: DrawingTask; startedAt: num
     <div className="page-body" data-testid="drawing-progress" data-status={task.status} data-confirm={ready ? 'pending' : undefined}>
       <div className="page-inner" style={{ maxWidth: 760 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <h1 className="page-title" style={{ fontSize: 28 }} data-testid="progress-file"><FileName name={task.file_name} /></h1><RulesEntry />
+          <h1 className="page-title" style={{ fontSize: 28 }} data-testid="progress-file" title={windowName ? `原文件：${task.file_name}` : undefined}>
+            {windowName ? windowName : <FileName name={task.file_name} />}
+          </h1><RulesEntry />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }} role="status" aria-live="polite">
           {queued && <div className="queue-note" data-testid="progress-queued">排队中：前面的图纸检查完成后开始，请稍候</div>}
@@ -66,9 +68,10 @@ function Waiting({ task, startedAt, ready }: { task: DrawingTask; startedAt: num
   )
 }
 
-export function DrawingTaskView({ taskId, sessionId, me, back, shared, projectOwner, drawingProjectId, focusTarget, onClearFocus, onUnauthorized, onNewCheck, onSeen, onQuota, onSessionsChanged }: {
+export function DrawingTaskView({ taskId, sessionId, windowName, me, back, shared, projectOwner, drawingProjectId, focusTarget, onClearFocus, onUnauthorized, onNewCheck, onSeen, onQuota, onSessionsChanged }: {
   taskId: string
   sessionId?: string | null
+  windowName?: string
   me: Me
   mobile?: boolean
   /** 确认页与结果页顶栏的返回：项目里的窗口"‹ 返回项目"，否则"‹ 返回首页"（阶段 3 任务 ②、③） */
@@ -216,7 +219,7 @@ export function DrawingTaskView({ taskId, sessionId, me, back, shared, projectOw
     return <Notice testId="drawing-task-error" title="没有找到这份检查" tag={phase.notFound ? '任务不存在' : '读取失败'} text={phase.message} onNewCheck={onNewCheck} />
   }
   const t = phase.task
-  if (isActive(t.status)) return <Waiting task={t} startedAt={startedAt.current} />
+  if (isActive(t.status)) return <Waiting task={t} startedAt={startedAt.current} windowName={windowName} />
   if (t.status === 'expired') {
     return <Notice testId="drawing-expired" title={t.file_name || '图纸检查'} tag="已过期" text={t.detail || ''} onNewCheck={onNewCheck} />
   }
@@ -228,23 +231,23 @@ export function DrawingTaskView({ taskId, sessionId, me, back, shared, projectOw
   }
   if (t.confirm?.status === 'pending' && !t.files_expired) {
     if (confirming) {
-      return <DrawingConfirmPage task={t} backLabel={back?.label ?? '‹ 返回首页'} onBack={back?.onBack ?? (() => go(CHAT_HASH))} onUnauthorized={onUnauthorized}
+      return <DrawingConfirmPage task={t} windowName={windowName} backLabel={back?.label ?? '‹ 返回首页'} onBack={back?.onBack ?? (() => go(CHAT_HASH))} onUnauthorized={onUnauthorized}
         onTaskRefreshed={confirmRefreshed}
         onSkipped={() => { setConfirming(false); void refreshLatest().then(onSessionsChanged) }}
         onSubmitted={nt => { setConfirming(false); rechecked(nt); onSessionsChanged() }} />
     }
-    return <Waiting task={t} startedAt={startedAt.current} ready={<ReadyCard confirm={t.confirm} busy={readyBusy} error={readyErr} onConfirm={() => setConfirming(true)} onSkip={() => void skipReady()} />} />
+    return <Waiting task={t} startedAt={startedAt.current} windowName={windowName} ready={<ReadyCard confirm={t.confirm} busy={readyBusy} error={readyErr} onConfirm={() => setConfirming(true)} onSkip={() => void skipReady()} />} />
   }
   const backBar = back ?? { label: '‹ 返回首页', onBack: () => go(CHAT_HASH) }
   // 阶段 3 任务 ③：结果页"回到功能格局修改"——带上这一版现有的确认进确认页，提交后回到结果页显示新版本（图纸助手对话框随方案第 1.4 节去掉；任务 ④：在图上评论标注 / 画笔标注，Agent 在评论下回复）
   if (editing && !t.files_expired) {
-    return <DrawingConfirmPage task={t} mode="again" backLabel="‹ 返回审查结果" onBack={() => setEditing(false)} onUnauthorized={onUnauthorized}
+    return <DrawingConfirmPage task={t} windowName={windowName} mode="again" backLabel="‹ 返回审查结果" onBack={() => setEditing(false)} onUnauthorized={onUnauthorized}
       onTaskRefreshed={confirmRefreshed} onSkipped={() => setEditing(false)} onSubmitted={nt => { setEditing(false); rechecked(nt); onSessionsChanged() }} />
   }
   return (
     <div ref={root} className="drawing-split" data-testid="drawing-split">
       {newer && <button className="btn" style={{ position: 'absolute', top: 8, left: '40%', zIndex: 30 }} onClick={() => { if (newer.task_id !== taskId) go(drawingHash(newer.task_id)); else setPhase({ kind: 'task', task: newer }); setNewer(null) }}>已有新版本，点此更新</button>}
-      <DrawingResultView task={t} switching={switching} onPickVersion={pickVersion} onRechecked={rechecked} onUnauthorized={onUnauthorized} back={backBar} onEditLayout={() => setEditing(true)} onRefresh={() => refreshLatest()}
+      <DrawingResultView task={t} windowName={windowName} switching={switching} onPickVersion={pickVersion} onRechecked={rechecked} onUnauthorized={onUnauthorized} back={backBar} onEditLayout={() => setEditing(true)} onRefresh={() => refreshLatest()}
         drawingProjectId={drawingProjectId} focusTarget={focusTarget} onClearFocus={onClearFocus}
         comments={{ me, sessionId, onQuota, onSessionsChanged, onRefresh: () => void refreshLatest(), shared, projectOwner }} />
     </div>

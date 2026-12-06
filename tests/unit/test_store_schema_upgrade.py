@@ -91,6 +91,11 @@ class StoreSchemaUpgradeTests(unittest.TestCase):
                 ('admin_users', 'role'): ('TEXT', 1, "'admin'", 0),
                 ('admin_users', 'must_change_password'): ('INTEGER', 1, '0', 0),
                 ('admin_users', 'owner_reset_at'): ('REAL', 0, None, 0),
+                ('sessions', 'custom_title'): ('TEXT', 0, None, 0),
+                ('projects', 'is_demo'): ('INTEGER', 0, '0', 0),
+                ('turns', 'is_demo'): ('INTEGER', 0, '0', 0),
+                ('users', 'demo_seeded'): ('INTEGER', 0, '0', 0),
+                ('drawing_tasks', 'is_demo'): ('INTEGER', 0, '0', 0),
             },
         )
         # 补列不改变任何已有列的类型、默认值、非空或主键约束。

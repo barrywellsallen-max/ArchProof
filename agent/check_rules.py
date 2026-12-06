@@ -9,12 +9,15 @@
 - 没有口径时对现有判定、返回体与写库内容逐字节无影响。
 """
 import copy
+import hashlib
 import json
 import math
 import re
+import sys
+import threading
 import time
 import uuid
-from collections import Counter, defaultdict
+from collections import Counter, OrderedDict, defaultdict
 from datetime import datetime
 
 from shapely.geometry import Polygon
@@ -144,29 +147,46 @@ def _record_rule_event(ru, code, kind, prefix, extra=None):
         events.record_series(sid, code, kind, summary, target)
 
 
-def _add_given_by(c, rules):
-    """共享项目（有其他成员）里，口径多一个 given_by（给出人 {uid, username}）；单成员项目、不在项目里不出现（返回体与原来相同）。"""
+def _snapshot_given_by_in_conn(c, rules):
+    """在 store._lock 内预取共享项目的给出人信息，供锁外拼接到口径列表（单成员项目与独立图纸返回空映射）。"""
     ids = [r["rule_id"] for r in rules if r.get("project_id")]
     if not ids:
-        return
+        return {}
     ph = ",".join("?" for _ in ids)
     codes = {r["rule_id"]: r["code"] for r in c.execute(f"SELECT rule_id, code FROM check_rules WHERE rule_id IN ({ph})", tuple(ids)).fetchall()}
     counts = {}
+    uid_by_rid = {}
     for r in rules:
         pid = r.get("project_id")
-        if not pid or r["rule_id"] not in codes:
+        rid = r["rule_id"]
+        if not pid or rid not in codes:
             continue
         if pid not in counts:
             counts[pid] = members.member_count_in_conn(c, pid)
         if counts[pid] > 1:
-            r["given_by"] = {"uid": codes[r["rule_id"]], "username": ""}
+            uid_by_rid[rid] = codes[rid]
+    if not uid_by_rid:
+        return {}
+    names = members._usernames_in_conn(c, list(uid_by_rid.values()))
+    return {rid: {"uid": uid, "username": names.get(uid, "")} for rid, uid in uid_by_rid.items()}
+
+
+def _apply_given_by(rules, given_by_map):
+    """在锁外为共享项目的口径附加 given_by 并改写 usage_text 中的“你排除”（与 _add_given_by 逐字节一致）。"""
+    if not given_by_map:
+        return
+    for r in rules:
+        gb = given_by_map.get(r["rule_id"])
+        if gb is not None:
+            r["given_by"] = dict(gb)
             st = r.get("stats")
             if isinstance(st, dict) and isinstance(st.get("usage_text"), str):      # "· 你排除 k 处"：排除的可能是别的成员，共享项目里不写"你"
                 st["usage_text"] = st["usage_text"].replace("你排除", "排除")
-    names = members._usernames_in_conn(c, [r["given_by"]["uid"] for r in rules if r.get("given_by")])
-    for r in rules:
-        if r.get("given_by"):
-            r["given_by"]["username"] = names.get(r["given_by"]["uid"], "")
+
+
+def _add_given_by(c, rules):
+    """共享项目（有其他成员）里，口径多一个 given_by（给出人 {uid, username}）；单成员项目、不在项目里不出现（返回体与原来相同）。"""
+    _apply_given_by(rules, _snapshot_given_by_in_conn(c, rules))
 
 
 def ensure_schema(c):
@@ -3034,12 +3054,17 @@ def build_result_check_rules_summary(ev, v0_res, new_res, active_rules, orig_ana
     need_project_stats = bool(code and any(ru["scope"] == "project" and ru.get("project_id") and by_rule.get(ru["rule_id"]) is not None for ru in active_rules))
     project_undo = {}
     if need_project_stats:
+        proj_targets = []
         with store._lock, store._conn() as c:
             for ru in active_rules:
                 if ru["scope"] == "project" and ru.get("project_id") and by_rule.get(ru["rule_id"]) is not None:
                     row = _rule_row_if_access(c, ru["rule_id"], code)
                     if row is not None:
-                        project_undo[ru["rule_id"]] = _compute_rule_places(c, code, ru)["stats"]["undo_text"]
+                        proj_targets.append(ru)
+            snap = _snapshot_rules_places_in_conn(c, code, proj_targets) if proj_targets else None
+        if proj_targets:
+            for ru in proj_targets:
+                project_undo[ru["rule_id"]] = _compute_rule_places_from_snapshot(snap, ru, need_items=False)["stats"]["undo_text"]
     for ru in active_rules:
         st = by_rule.get(ru["rule_id"])
         if st is None:
@@ -3711,37 +3736,286 @@ def apply_on_skip(task_id, code):
     return _rejudge_single_task(task_id, code, raise_on_rebuild_fail=True)
 
 
-def _compute_rule_places(c, code, rule):
-    """实时统计某条口径在范围内的套用位置、不符合条件未套用位置与排除位置。"""
-    from . import drawing_api
-    pid = rule["project_id"]
-    sid = rule["source_series_id"]
-    if rule["scope"] == "project" and pid:
-        tasks = _project_latest_series_tasks(c, code, pid)
-    else:
-        rows = c.execute(
-            "SELECT * FROM drawing_tasks WHERE COALESCE(series_id, task_id)=? "
-            "ORDER BY CASE WHEN status IN ('queued','running','done') THEN 0 ELSE 1 END, revision DESC, created_at DESC LIMIT 1",
-            (sid,),
-        ).fetchall()
-        tasks = list(rows)
+PLACES_STATS_CACHE_MAX_ENTRIES = 256
+PLACES_STATS_CACHE_MAX_BYTES = 4 * 1024 * 1024     # 仅统计摘要（计数 + 按平面分布），256 条常驻约 1–2 MB
+PLACES_ITEMS_CACHE_MAX_ENTRIES = 32
+PLACES_ITEMS_CACHE_MAX_BYTES = 16 * 1024 * 1024    # 完整位置清单（供 /places 使用），上限 16 MB；两级合计远低于 50 MB
 
-    all_rules = _load_rules_for_task_in_conn(c, code, pid, sid)
-    exc_all = _load_exclusions_in_conn(c, code, [r["rule_id"] for r in all_rules])
+_PLACES_CACHE_LOCK = threading.Lock()
+_PLACES_STATS_CACHE = OrderedDict()                # cache_key -> (stats_by_rule, est_bytes)
+_PLACES_STATS_BYTES = 0
+_PLACES_ITEMS_CACHE = OrderedDict()                # cache_key -> (slim_ev, est_bytes)
+_PLACES_ITEMS_BYTES = 0
+_PLACES_INFLIGHT = {}                              # cache_key -> threading.Event
+_PLACES_CACHE_STATS = {"hits": 0, "misses": 0, "evictions": 0}
 
-    applied, not_applied, excluded, conflicts = [], [], [], []
-    for ot in tasks:
-        if ot["status"] != "done" or ot["purged"] or drawing_api.expired(ot):
+_TASK_SNAP_COLS = (
+    "task_id", "series_id", "status", "purged", "files_purged",
+    "file_name", "revision", "confirm_status", "carried_json", "premise_json",
+)
+
+
+def clear_places_cache():
+    """清空套用位置统计缓存（测试或手工重置用）。"""
+    global _PLACES_STATS_BYTES, _PLACES_ITEMS_BYTES
+    with _PLACES_CACHE_LOCK:
+        _PLACES_STATS_CACHE.clear()
+        _PLACES_STATS_BYTES = 0
+        _PLACES_ITEMS_CACHE.clear()
+        _PLACES_ITEMS_BYTES = 0
+        _PLACES_CACHE_STATS["hits"] = 0
+        _PLACES_CACHE_STATS["misses"] = 0
+        _PLACES_CACHE_STATS["evictions"] = 0
+
+
+def places_cache_stats():
+    """返回套用位置统计缓存的当前状态快照。"""
+    with _PLACES_CACHE_LOCK:
+        return {
+            "entries": len(_PLACES_STATS_CACHE),
+            "items_entries": len(_PLACES_ITEMS_CACHE),
+            "stats_est_bytes": _PLACES_STATS_BYTES,
+            "items_est_bytes": _PLACES_ITEMS_BYTES,
+            "est_bytes": _PLACES_STATS_BYTES + _PLACES_ITEMS_BYTES,
+            "max_entries": PLACES_STATS_CACHE_MAX_ENTRIES,
+            "max_items_entries": PLACES_ITEMS_CACHE_MAX_ENTRIES,
+            "max_bytes": PLACES_STATS_CACHE_MAX_BYTES + PLACES_ITEMS_CACHE_MAX_BYTES,
+            "hits": _PLACES_CACHE_STATS["hits"],
+            "misses": _PLACES_CACHE_STATS["misses"],
+            "evictions": _PLACES_CACHE_STATS["evictions"],
+        }
+
+
+def _estimate_obj_bytes(obj):
+    """估算缓存条目的 Python 内存占用（字节），用于限制常驻内存上限。"""
+    seen = set()
+    stack = [obj]
+    total = 0
+    while stack:
+        cur = stack.pop()
+        oid = id(cur)
+        if oid in seen:
             continue
+        seen.add(oid)
+        total += sys.getsizeof(cur)
+        if isinstance(cur, dict):
+            for k, v in cur.items():
+                stack.append(k)
+                stack.append(v)
+        elif isinstance(cur, (list, tuple, set, frozenset)):
+            stack.extend(cur)
+    return total
+
+
+def _lru_put_locked(cache, cur_bytes, cache_key, value, est_bytes, max_entries, max_bytes):
+    if est_bytes > max_bytes or max_entries <= 0:
+        return cur_bytes
+    old = cache.pop(cache_key, None)
+    if old is not None:
+        cur_bytes -= old[1]
+    while cache and (len(cache) >= max_entries or cur_bytes + est_bytes > max_bytes):
+        _, (_, evicted_bytes) = cache.popitem(last=False)
+        cur_bytes -= evicted_bytes
+        _PLACES_CACHE_STATS["evictions"] += 1
+    cache[cache_key] = (value, est_bytes)
+    cur_bytes += est_bytes
+    return cur_bytes
+
+
+def _places_cache_put(cache_key, stats_by_rule, stats_bytes, slim_ev=None, items_bytes=0):
+    """写入两级 LRU 缓存（统计摘要 + 位置明细），按条目数与估算字节数双上限淘汰最久未用条目。"""
+    global _PLACES_STATS_BYTES, _PLACES_ITEMS_BYTES
+    with _PLACES_CACHE_LOCK:
+        _PLACES_STATS_BYTES = _lru_put_locked(
+            _PLACES_STATS_CACHE, _PLACES_STATS_BYTES, cache_key, stats_by_rule, stats_bytes,
+            PLACES_STATS_CACHE_MAX_ENTRIES, PLACES_STATS_CACHE_MAX_BYTES,
+        )
+        if slim_ev is not None:
+            _PLACES_ITEMS_BYTES = _lru_put_locked(
+                _PLACES_ITEMS_CACHE, _PLACES_ITEMS_BYTES, cache_key, slim_ev, items_bytes,
+                PLACES_ITEMS_CACHE_MAX_ENTRIES, PLACES_ITEMS_CACHE_MAX_BYTES,
+            )
+
+
+def _summarize_task_eval_stats(ev):
+    """从单份图纸的评估结果提取每条口径的紧凑统计（计数 + 保序平面分布），供统计类接口以极低内存复用。"""
+    conflict_counts = defaultdict(int)
+    for cf in ev["conflicts"]:
+        for crid in {x["rule_id"] for x in cf["rules"]}:
+            conflict_counts[crid] += 1
+    out = {}
+    for rid, st in ev["by_rule"].items():
+        bv = {}
+        for it in st["applied"]:
+            vt = it["view_title"]
+            bv[vt] = bv.get(vt, 0) + 1
+        out[rid] = (
+            len(st["applied"]),
+            len(st["not_applied"]),
+            len(st["excluded"]),
+            conflict_counts.get(rid, 0),
+            tuple(bv.items()),
+        )
+    for rid, ccnt in conflict_counts.items():
+        if rid not in out:
+            out[rid] = (0, 0, 0, ccnt, ())
+    return out
+
+
+def _task_row_to_snap_dict(row):
+    keys = set(row.keys())
+    return {k: (row[k] if k in keys else None) for k in _TASK_SNAP_COLS}
+
+
+def _file_stat_sig(path):
+    try:
+        st = path.stat()
+        return (str(path), st.st_mtime_ns, st.st_size)
+    except OSError:
+        return (str(path), None, None)
+
+
+def _build_task_eval_cache_key(ot, lver, lv_corr_json, ap, orig_ap, active_rules, exc_for_series):
+    """按库路径、任务元数据、最新版本/确认/修正、磁盘读图明细指纹、全部生效口径内容及单处排除构造确定性缓存键。"""
+    payload = {
+        "osid": ot["series_id"] or ot["task_id"],
+        "file_name": ot["file_name"] or "",
+        "revision": int(ot["revision"] or 1),
+        "confirm_status": ot["confirm_status"] or "skipped",
+        "carried_json": ot["carried_json"] or "",
+        "premise_json": ot["premise_json"] or "",
+        "lver": lver,
+        "corr_json": lv_corr_json or "",
+        "ap": _file_stat_sig(ap),
+        "orig_ap": _file_stat_sig(orig_ap),
+        "rules": [
+            [
+                ru["rule_id"],
+                ru.get("project_id") or "",
+                ru.get("source_series_id") or "",
+                ru.get("kind") or "room",
+                ru.get("category") or "",
+                ru.get("name") or "",
+                ru.get("text") or "",
+                ru.get("conditions") or {},
+                ru.get("scope") or "",
+                ru.get("source") or {},
+                ru.get("status") or "",
+                ru.get("created_at"),
+                ru.get("updated_at"),
+                sorted(exc_for_series.get(ru["rule_id"], ())),
+            ]
+            for ru in active_rules
+        ],
+    }
+    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return (str(store.DB_PATH), ot["task_id"], lver, hashlib.sha256(raw).hexdigest())
+
+
+def _snapshot_rules_places_in_conn(c, code, rules):
+    """在 store._lock 内一次性读取统计所需数据库行并转为纯 Python 结构，不读盘、不跑判定。"""
+    proj_task_ids = {}
+    series_task_ids = {}
+    tasks = {}
+    rules_by_ctx = {}
+
+    def _register_task(ot):
         otid = ot["task_id"]
-        osid = ot["series_id"] or otid
-        lv = _latest_version_of_task(c, otid)
-        lver = lv["version"] if lv else 0
-        ocorr = json.loads(lv["corrections_json"] or "{}") if lv else {}
-        oa, _ = drawing_api._analysis_for(otid, lver)
-        oorig, _ = drawing_api._analysis_for(otid, None)
-        if oa is None:
+        if otid not in tasks:
+            lv = _latest_version_of_task(c, otid)
+            lver = lv["version"] if lv else 0
+            lv_corr_json = (lv["corrections_json"] or "") if lv else ""
+            tasks[otid] = (_task_row_to_snap_dict(ot), lver, lv_corr_json)
+        return otid
+
+    for ru in rules:
+        pid = ru["project_id"]
+        sid = ru["source_series_id"]
+        ctx_key = (pid or "", sid)
+        if ctx_key not in rules_by_ctx:
+            all_rules = _load_rules_for_task_in_conn(c, code, pid, sid)
+            exc_all = _load_exclusions_in_conn(c, code, [r["rule_id"] for r in all_rules])
+            rules_by_ctx[ctx_key] = (all_rules, exc_all)
+        if ru["status"] != "active":
             continue
+        if ru["scope"] == "project" and pid:
+            if pid not in proj_task_ids:
+                trows = _project_latest_series_tasks(c, code, pid)
+                proj_task_ids[pid] = tuple(_register_task(ot) for ot in trows)
+        else:
+            if sid not in series_task_ids:
+                trows = c.execute(
+                    "SELECT * FROM drawing_tasks WHERE COALESCE(series_id, task_id)=? "
+                    "ORDER BY CASE WHEN status IN ('queued','running','done') THEN 0 ELSE 1 END, revision DESC, created_at DESC LIMIT 1",
+                    (sid,),
+                ).fetchall()
+                series_task_ids[sid] = tuple(_register_task(ot) for ot in trows)
+
+    return {
+        "proj_task_ids": proj_task_ids,
+        "series_task_ids": series_task_ids,
+        "tasks": tasks,
+        "rules_by_ctx": rules_by_ctx,
+    }
+
+
+def _eval_task_places_cached(ot, lver, lv_corr_json, all_rules, exc_for_series, *, need_items=True):
+    """在 store._lock 外按任务缓存口径套用评估结果；同一图纸的多条口径共用一次评估与并发去重。"""
+    from . import drawing_api
+    if ot["status"] != "done" or ot["purged"] or drawing_api.expired(ot):
+        return None
+    otid = ot["task_id"]
+    osid = ot["series_id"] or otid
+    active = [ru for ru in all_rules if ru["status"] == "active" and _rule_in_scope(ru, osid)]
+    if not active:
+        return {"by_rule": {}, "conflicts": []} if need_items else {}
+
+    ap = drawing_api._analysis_path_for(otid, lver)
+    if not ap.exists():
+        return None
+    orig_ap = drawing_api._analysis_path_for(otid, None)
+    cache_key = _build_task_eval_cache_key(ot, lver, lv_corr_json, ap, orig_ap, active, exc_for_series)
+
+    while True:
+        with _PLACES_CACHE_LOCK:
+            if need_items:
+                hit = _PLACES_ITEMS_CACHE.get(cache_key)
+                if hit is not None:
+                    _PLACES_ITEMS_CACHE.move_to_end(cache_key)
+                    if cache_key in _PLACES_STATS_CACHE:
+                        _PLACES_STATS_CACHE.move_to_end(cache_key)
+                    _PLACES_CACHE_STATS["hits"] += 1
+                    return hit[0]
+            else:
+                hit = _PLACES_STATS_CACHE.get(cache_key)
+                if hit is not None:
+                    _PLACES_STATS_CACHE.move_to_end(cache_key)
+                    _PLACES_CACHE_STATS["hits"] += 1
+                    return hit[0]
+            wait_ev = _PLACES_INFLIGHT.get(cache_key)
+            if wait_ev is None:
+                my_ev = threading.Event()
+                _PLACES_INFLIGHT[cache_key] = my_ev
+                _PLACES_CACHE_STATS["misses"] += 1
+                break
+        # 另一个并发请求正在算同一个键：在锁外等待其完成再复用结果
+        wait_ev.wait()
+
+    try:
+        try:
+            oa = json.loads(ap.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+        if orig_ap == ap:
+            oorig = oa
+        elif orig_ap.exists():
+            try:
+                oorig = json.loads(orig_ap.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                oorig = None
+        else:
+            oorig = None
+        ocorr = json.loads(lv_corr_json or "{}") if lv_corr_json else {}
         ouc = (ocorr.get("confirm") or {}).get("rooms") or {}
         ouc_d = (ocorr.get("confirm") or {}).get("doors") or {}
         ouobj = ocorr.get("objects") or {}
@@ -3753,32 +4027,99 @@ def _compute_rule_places(c, code, rule):
                 ocar_d = ocar_j.get("doors") or {}
             except ValueError:
                 ocar, ocar_d = {}, {}
-        exc_for_series = {rid: {oid for s_, oid in pairs if s_ == osid} for rid, pairs in exc_all.items()}
-        if rule["status"] == "active":
-            oprem = ocorr.get("premise") or json.loads(ot["premise_json"] or "{}")
-            obuild = ocorr.get("building") or {}
-            ev = evaluate_rules_for_analysis(
-                all_rules, exc_for_series, oa, oorig, osid,
-                file_name=ot["file_name"] or "", revision=int(ot["revision"] or 1), task_id=otid,
-                uc_rooms=ouc, uobj=ouobj, car_rooms=ocar, uc_doors=ouc_d, car_doors=ocar_d,
-                premise_dict=oprem, building_dict=obuild,
-            )
-        else:
-            # 已暂停的口径：单独按该条统计“若生效时”或仅统计已排除记录，套用数为 0
-            ev = {"by_rule": {}, "conflicts": []}
-        st = ev["by_rule"].get(rule["rule_id"], {"applied": [], "not_applied": [], "excluded": []})
-        applied.extend(st["applied"])
-        not_applied.extend(st["not_applied"])
-        excluded.extend(st["excluded"])
-        for cf in ev["conflicts"]:
-            if any(x["rule_id"] == rule["rule_id"] for x in cf["rules"]):
-                conflicts.append(cf)
+        oprem = ocorr.get("premise") or json.loads(ot["premise_json"] or "{}")
+        obuild = ocorr.get("building") or {}
+        ev = evaluate_rules_for_analysis(
+            active, exc_for_series, oa, oorig, osid,
+            file_name=ot["file_name"] or "", revision=int(ot["revision"] or 1), task_id=otid,
+            uc_rooms=ouc, uobj=ouobj, car_rooms=ocar, uc_doors=ouc_d, car_doors=ocar_d,
+            premise_dict=oprem, building_dict=obuild,
+        )
+        slim = {"by_rule": ev["by_rule"], "conflicts": ev["conflicts"]}
+        stats_by_rule = _summarize_task_eval_stats(slim)
+        stats_bytes = _estimate_obj_bytes(stats_by_rule)
+        items_bytes = _estimate_obj_bytes(slim)
+        _places_cache_put(cache_key, stats_by_rule, stats_bytes, slim, items_bytes)
+        return slim if need_items else stats_by_rule
+    finally:
+        with _PLACES_CACHE_LOCK:
+            ev_obj = _PLACES_INFLIGHT.pop(cache_key, None)
+        if ev_obj is not None:
+            ev_obj.set()
 
-    # 若口径已暂停，仍统计用户在该口径上记录的排除项
-    if rule["status"] != "active":
-        for s_id, oid in sorted(exc_all.get(rule["rule_id"], ())):
+
+def _compute_rule_places_from_snapshot(snap, rule, *, need_items=True):
+    """在 store._lock 外依据数据库快照与缓存汇总单条口径的套用/未套用/排除/冲突与统计文案。"""
+    rid = rule["rule_id"]
+    pid = rule["project_id"]
+    sid = rule["source_series_id"]
+    if rule["scope"] == "project" and pid:
+        task_ids = snap["proj_task_ids"].get(pid, ())
+    else:
+        task_ids = snap["series_task_ids"].get(sid, ())
+
+    all_rules, exc_all = snap["rules_by_ctx"].get((pid or "", sid), ([], {}))
+
+    if not need_items:
+        n = m = k = ccnt = 0
+        by_view = defaultdict(int)
+        if rule["status"] == "active":
+            for otid in task_ids:
+                ot, lver, lv_corr_json = snap["tasks"][otid]
+                osid = ot["series_id"] or otid
+                exc_for_series = {rk: {oid for s_, oid in pairs if s_ == osid} for rk, pairs in exc_all.items()}
+                stats_map = _eval_task_places_cached(ot, lver, lv_corr_json, all_rules, exc_for_series, need_items=False)
+                if stats_map is None:
+                    continue
+                tup = stats_map.get(rid)
+                if tup is not None:
+                    rn, rm, rk_n, rcc, bv_pairs = tup
+                    n += rn
+                    m += rm
+                    k += rk_n
+                    ccnt += rcc
+                    for vt, cnt in bv_pairs:
+                        by_view[vt] += cnt
+        else:
+            k = len(exc_all.get(rid, ()))
+        by_view_list = [{"view_title": vt, "count": cnt} for vt, cnt in by_view.items()]
+        view_part = "（" + "、".join(f"{x['view_title']} {x['count']}" for x in by_view_list) + "）" if by_view_list else ""
+        usage_text = f"套用 {n} 处{view_part} · 不符合条件未套用 {m} 处 · 你排除 {k} 处"
+        undo_text = undo_text_for(rule["scope"], n)
+        return {
+            "stats": {
+                "applied_count": n,
+                "not_applied_count": m,
+                "excluded_count": k,
+                "conflict_count": ccnt,
+                "by_view": by_view_list,
+                "usage_text": usage_text,
+                "undo_text": undo_text,
+            },
+        }
+
+    applied, not_applied, excluded, conflicts = [], [], [], []
+    if rule["status"] == "active":
+        for otid in task_ids:
+            ot, lver, lv_corr_json = snap["tasks"][otid]
+            osid = ot["series_id"] or otid
+            exc_for_series = {rk: {oid for s_, oid in pairs if s_ == osid} for rk, pairs in exc_all.items()}
+            ev = _eval_task_places_cached(ot, lver, lv_corr_json, all_rules, exc_for_series, need_items=True)
+            if ev is None:
+                continue
+            st = ev["by_rule"].get(rid)
+            if st is not None:
+                applied.extend(copy.deepcopy(st["applied"]))
+                not_applied.extend(copy.deepcopy(st["not_applied"]))
+                excluded.extend(copy.deepcopy(st["excluded"]))
+            for cf in ev["conflicts"]:
+                if any(x["rule_id"] == rid for x in cf["rules"]):
+                    conflicts.append(copy.deepcopy(cf))
+    else:
+        # 已暂停的口径：套用数为 0，仍统计用户在该口径上记录的排除项
+        for s_id, oid in sorted(exc_all.get(rid, ())):
             excluded.append({
-                "rule_id": rule["rule_id"],
+                "rule_id": rid,
                 "series_id": s_id,
                 "room_object_id": oid,
                 **({"kind": "door", "door_object_id": oid, "object_id": oid} if rule.get("kind") == "door" else {}),
@@ -3788,7 +4129,7 @@ def _compute_rule_places(c, code, rule):
     by_view = defaultdict(int)
     for it in applied:
         by_view[it["view_title"]] += 1
-    by_view_list = [{"view_title": k, "count": v} for k, v in by_view.items()]
+    by_view_list = [{"view_title": vt, "count": cnt} for vt, cnt in by_view.items()]
     view_part = "（" + "、".join(f"{x['view_title']} {x['count']}" for x in by_view_list) + "）" if by_view_list else ""
     n, m, k = len(applied), len(not_applied), len(excluded)
     usage_text = f"套用 {n} 处{view_part} · 不符合条件未套用 {m} 处 · 你排除 {k} 处"
@@ -3808,6 +4149,12 @@ def _compute_rule_places(c, code, rule):
             "undo_text": undo_text,
         },
     }
+
+
+def _compute_rule_places(c, code, rule):
+    """兼容入口：按数据库连接读取快照并统计单条口径的套用位置（生产接口已改为锁内快照 + 锁外计算）。"""
+    snap = _snapshot_rules_places_in_conn(c, code, [rule])
+    return _compute_rule_places_from_snapshot(snap, rule, need_items=True)
 
 
 def task_in_project_if_has_rules(task_id, code):
@@ -3832,6 +4179,8 @@ def refresh_result_undo_text(cr_summary, code):
     rules_meta = (cr_summary or {}).get("rules") or []
     if not rules_meta or not code:
         return
+    active_pairs = []
+    fallback_items = []
     with store._lock, store._conn() as c:
         for rm in rules_meta:
             rid = rm.get("rule_id")
@@ -3839,9 +4188,14 @@ def refresh_result_undo_text(cr_summary, code):
                 continue
             row = _rule_row_if_access(c, rid, code)
             if row is not None and row["status"] == "active":
-                rm["undo_text"] = _compute_rule_places(c, code, _row_to_rule(row))["stats"]["undo_text"]
+                active_pairs.append((rm, _row_to_rule(row)))
             elif "undo_text" not in rm:
-                rm["undo_text"] = undo_text_for(rm.get("scope") or "project", int(rm.get("applied_count") or 0))
+                fallback_items.append(rm)
+        snap = _snapshot_rules_places_in_conn(c, code, [ru for _, ru in active_pairs]) if active_pairs else None
+    for rm, ru in active_pairs:
+        rm["undo_text"] = _compute_rule_places_from_snapshot(snap, ru, need_items=False)["stats"]["undo_text"]
+    for rm in fallback_items:
+        rm["undo_text"] = undo_text_for(rm.get("scope") or "project", int(rm.get("applied_count") or 0))
 
 
 def can_propose_source_room(task_id, code, room_oid, category):
@@ -3882,9 +4236,11 @@ def rule_with_stats(rule_id, code):
     with store._lock, store._conn() as c:
         row = _rule_row(c, rule_id, code)
         ru = _row_to_rule(row)
-        places = _compute_rule_places(c, code, ru)
-        rule_out = {**ru, "stats": places["stats"]}
-        _add_given_by(c, [rule_out])
+        snap = _snapshot_rules_places_in_conn(c, code, [ru])
+        given_by_map = _snapshot_given_by_in_conn(c, [ru])
+    places = _compute_rule_places_from_snapshot(snap, ru, need_items=False)
+    rule_out = {**ru, "stats": places["stats"]}
+    _apply_given_by([rule_out], given_by_map)
     return rule_out
 
 
@@ -3896,12 +4252,14 @@ def list_project_rules(project_id, code):
             "SELECT * FROM check_rules WHERE project_id=? ORDER BY created_at DESC, rule_id DESC",
             (project_id,),
         ).fetchall()
-        out = []
-        for r in rows:
-            ru = _row_to_rule(r)
-            places = _compute_rule_places(c, code, ru)
-            out.append({**ru, "stats": places["stats"]})
-        _add_given_by(c, out)
+        rules_list = [_row_to_rule(r) for r in rows]
+        snap = _snapshot_rules_places_in_conn(c, code, rules_list) if rules_list else None
+        given_by_map = _snapshot_given_by_in_conn(c, rules_list) if rules_list else {}
+    out = []
+    for ru in rules_list:
+        places = _compute_rule_places_from_snapshot(snap, ru, need_items=False)
+        out.append({**ru, "stats": places["stats"]})
+    _apply_given_by(out, given_by_map)
     return {"project_id": project_id, "rules": out, "total": len(out)}
 
 
@@ -3909,12 +4267,17 @@ def list_task_rules(task_id, code):
     with store._lock, store._conn() as c:
         _, series_id, project_id = _drawing_context(c, task_id, code)
         rows = _load_rules_for_task_in_conn(c, code, project_id, series_id)
-        in_scope = [ru for ru in rows if _rule_in_scope(ru, series_id)]
-        out = []
-        for ru in sorted(in_scope, key=lambda x: (-(x.get("created_at") or 0), x["rule_id"])):
-            places = _compute_rule_places(c, code, ru)
-            out.append({**ru, "stats": places["stats"]})
-        _add_given_by(c, out)
+        in_scope = sorted(
+            (ru for ru in rows if _rule_in_scope(ru, series_id)),
+            key=lambda x: (-(x.get("created_at") or 0), x["rule_id"]),
+        )
+        snap = _snapshot_rules_places_in_conn(c, code, in_scope) if in_scope else None
+        given_by_map = _snapshot_given_by_in_conn(c, in_scope) if in_scope else {}
+    out = []
+    for ru in in_scope:
+        places = _compute_rule_places_from_snapshot(snap, ru, need_items=False)
+        out.append({**ru, "stats": places["stats"]})
+    _apply_given_by(out, given_by_map)
     return {"task_id": task_id, "series_id": series_id, "project_id": project_id, "rules": out, "total": len(out)}
 
 
@@ -3922,9 +4285,11 @@ def get_rule_places(rule_id, code):
     with store._lock, store._conn() as c:
         row = _rule_row(c, rule_id, code)
         ru = _row_to_rule(row)
-        places = _compute_rule_places(c, code, ru)
-        rule_out = {**ru, "stats": places["stats"]}
-        _add_given_by(c, [rule_out])
+        snap = _snapshot_rules_places_in_conn(c, code, [ru])
+        given_by_map = _snapshot_given_by_in_conn(c, [ru])
+    places = _compute_rule_places_from_snapshot(snap, ru, need_items=True)
+    rule_out = {**ru, "stats": places["stats"]}
+    _apply_given_by([rule_out], given_by_map)
     out = {
         "rule": rule_out,
         "applied": places["applied"],
@@ -4313,9 +4678,8 @@ def _dismissed_turn_ids_in_conn(c, turn_ids):
     return {int(r["turn_id"]) for r in rows}
 
 
-def _adopted_context_for_task(c, code, t_row, series_id, project_id):
-    """读取判定提议是否已采纳所需的数据：生效口径、当前版本确认与套用图。"""
-    from . import drawing_api
+def _adopted_db_snap_in_conn(c, code, t_row, series_id, project_id):
+    """在 store._lock 内读取判定提议是否已采纳所需的数据库行，不读盘、不跑判定。"""
     rules = _load_rules_for_task_in_conn(c, code, project_id, series_id)
     active_room_rules = [
         ru for ru in rules
@@ -4330,10 +4694,50 @@ def _adopted_context_for_task(c, code, t_row, series_id, project_id):
         if ru["status"] == "active" and ru.get("kind") == "waive" and _rule_in_scope(ru, series_id)
     ]
     if t_row is None:
-        return active_room_rules, {}, {}, {}, rules, 0, None, None, {}, active_waive_rules, {}, active_door_rules, {}, {}
+        return {
+            "t_snap": None, "series_id": series_id, "rules": rules,
+            "active_room_rules": active_room_rules, "active_door_rules": active_door_rules,
+            "active_waive_rules": active_waive_rules,
+            "latest_ver": 0, "corr": {}, "exc_map": {},
+        }
     lv = _latest_version_of_task(c, t_row["task_id"])
     latest_ver = lv["version"] if lv else 0
     corr = json.loads(lv["corrections_json"] or "{}") if lv else {}
+    applied_map = corr.get("check_rules") or {}
+    door_applied_map = corr.get("door_check_rules") or {}
+    waive_applied_map = corr.get("waive_check_rules") or {}
+    need_eval = (
+        t_row["status"] == "done" and not t_row["purged"] and (
+            (active_room_rules and not applied_map)
+            or (active_door_rules and not door_applied_map)
+            or (active_waive_rules and not waive_applied_map)
+        )
+    )
+    exc_map = (
+        _load_exclusions_in_conn(c, code, [r["rule_id"] for r in rules if r["status"] == "active"], series_id=series_id)
+        if need_eval else {}
+    )
+    return {
+        "t_snap": _task_row_to_snap_dict(t_row), "series_id": series_id, "rules": rules,
+        "active_room_rules": active_room_rules, "active_door_rules": active_door_rules,
+        "active_waive_rules": active_waive_rules,
+        "latest_ver": latest_ver, "corr": corr, "exc_map": exc_map,
+    }
+
+
+def _finish_adopted_context(snap):
+    """在 store._lock 外读取读图明细并按需评估生效口径，返回与 _adopted_context_for_task 相同的 14 元组。"""
+    from . import drawing_api
+    active_room_rules = snap["active_room_rules"]
+    active_door_rules = snap["active_door_rules"]
+    active_waive_rules = snap["active_waive_rules"]
+    rules = snap["rules"]
+    t_snap = snap["t_snap"]
+    if t_snap is None:
+        return active_room_rules, {}, {}, {}, rules, 0, None, None, {}, active_waive_rules, {}, active_door_rules, {}, {}
+    series_id = snap["series_id"]
+    latest_ver = snap["latest_ver"]
+    corr = snap["corr"]
     cfm = corr.get("confirm") or {}
     uc_rooms = cfm.get("rooms") or {}
     uc_doors = cfm.get("doors") or {}
@@ -4341,18 +4745,25 @@ def _adopted_context_for_task(c, code, t_row, series_id, project_id):
     applied_map = corr.get("check_rules") or {}
     door_applied_map = corr.get("door_check_rules") or {}
     waive_applied_map = corr.get("waive_check_rules") or {}
-    analysis, _ = drawing_api._analysis_for(t_row["task_id"], latest_ver) if t_row["status"] == "done" and not t_row["purged"] else (None, None)
-    orig_analysis, _ = drawing_api._analysis_for(t_row["task_id"], None) if t_row["status"] == "done" and not t_row["purged"] else (None, None)
+    if t_snap["status"] == "done" and not t_snap["purged"]:
+        ap = drawing_api._analysis_path_for(t_snap["task_id"], latest_ver)
+        orig_ap = drawing_api._analysis_path_for(t_snap["task_id"], None)
+        analysis = json.loads(ap.read_text(encoding="utf-8")) if ap.exists() else None
+        if orig_ap == ap:
+            orig_analysis = analysis
+        else:
+            orig_analysis = json.loads(orig_ap.read_text(encoding="utf-8")) if orig_ap.exists() else None
+    else:
+        analysis, orig_analysis = None, None
     if analysis is not None and (
         (active_room_rules and not applied_map)
         or (active_door_rules and not door_applied_map)
         or (active_waive_rules and not waive_applied_map)
     ):
-        exc_map = _load_exclusions_in_conn(c, code, [r["rule_id"] for r in rules if r["status"] == "active"], series_id=series_id)
-        prem = corr.get("premise") or json.loads(t_row["premise_json"] or "{}")
+        prem = corr.get("premise") or json.loads(t_snap["premise_json"] or "{}")
         ev = evaluate_rules_for_analysis(
-            rules, exc_map, analysis, orig_analysis or analysis, series_id,
-            file_name=t_row["file_name"] or "", revision=int(t_row["revision"] or 1), task_id=t_row["task_id"],
+            rules, snap["exc_map"], analysis, orig_analysis or analysis, series_id,
+            file_name=t_snap["file_name"] or "", revision=int(t_snap["revision"] or 1), task_id=t_snap["task_id"],
             uc_rooms=uc_rooms, uobj=uobj, uc_doors=uc_doors,
             premise_dict=prem, building_dict=corr.get("building") or {},
         )
@@ -4366,6 +4777,11 @@ def _adopted_context_for_task(c, code, t_row, series_id, project_id):
         active_room_rules, applied_map, uc_rooms, uobj, rules, latest_ver, analysis, orig_analysis, corr,
         active_waive_rules, waive_applied_map, active_door_rules, door_applied_map, uc_doors,
     )
+
+
+def _adopted_context_for_task(c, code, t_row, series_id, project_id):
+    """兼容入口：读取判定提议是否已采纳所需的数据（生产接口已改为锁内快照 + 锁外读图与评估）。"""
+    return _finish_adopted_context(_adopted_db_snap_in_conn(c, code, t_row, series_id, project_id))
 
 
 def _is_proposal_adopted(series_id, oid, cat, active_room_rules, applied_map, uc_rooms, uobj,
@@ -4494,10 +4910,11 @@ def annotate_comment_proposals(sid, threads, code):
             (series_id,),
         ).fetchone()
         pid = members.project_of_series_in_conn(c, series_id)
-        (
-            active_rules, applied_map, uc_rooms, uobj, _, _, _, _, _,
-            active_waive_rules, waive_applied_map, active_door_rules, door_applied_map, uc_doors,
-        ) = _adopted_context_for_task(c, code, t_row, series_id, pid)
+        adopted_snap = _adopted_db_snap_in_conn(c, code, t_row, series_id, pid)
+    (
+        active_rules, applied_map, uc_rooms, uobj, _, _, _, _, _,
+        active_waive_rules, waive_applied_map, active_door_rules, door_applied_map, uc_doors,
+    ) = _finish_adopted_context(adopted_snap)
     for th in threads:
         for t in th.get("turns") or []:
             res = t.get("result")
@@ -4528,10 +4945,8 @@ def list_pending_proposals(task_id, code):
         if not items:
             return {"task_id": task_id, "proposals": [], "total": 0}
         dismissed = _dismissed_turn_ids_in_conn(c, [it["turn_id"] for it in comment_items if it.get("turn_id") is not None])
-        (
-            active_rules, applied_map, uc_rooms, uobj, all_rules, latest_ver, analysis, orig_analysis, corr,
-            active_waive_rules, waive_applied_map, active_door_rules, door_applied_map, uc_doors,
-        ) = _adopted_context_for_task(c, code, t_row, series_id, project_id)
+        adopted_snap = _adopted_db_snap_in_conn(c, code, t_row, series_id, project_id)
+        all_rules = adopted_snap["rules"]
         existing_cnt = _rule_limit_count_in_conn(c, code, project_id, series_id)
         scope_def = normalize_scope("project" if project_id else "series", in_project=bool(project_id))
         tasks_in_scope = _scope_tasks(c, code, t_row, series_id, project_id, scope_def)
@@ -4540,6 +4955,10 @@ def list_pending_proposals(task_id, code):
         if t_row["code"]:
             uids.append(t_row["code"])
         names = members._usernames_in_conn(c, uids)
+    (
+        active_rules, applied_map, uc_rooms, uobj, all_rules, latest_ver, analysis, orig_analysis, corr,
+        active_waive_rules, waive_applied_map, active_door_rules, door_applied_map, uc_doors,
+    ) = _finish_adopted_context(adopted_snap)
 
     proposals = []
     for it in items:
@@ -4736,15 +5155,17 @@ def apply_pending_proposals(task_id, code, body):
         items = comment_items + fb_items
         by_id = {it["id"]: it for it in items}
         dismissed = _dismissed_turn_ids_in_conn(c, [it["turn_id"] for it in comment_items if it.get("turn_id") is not None])
-        (
-            active_rules, applied_map, uc_rooms, uobj, all_rules, latest_ver, analysis, orig_analysis, corr,
-            active_waive_rules, waive_applied_map, active_door_rules, door_applied_map, uc_doors,
-        ) = _adopted_context_for_task(c, code, t_row, series_id, project_id)
+        adopted_snap = _adopted_db_snap_in_conn(c, code, t_row, series_id, project_id)
+        all_rules = adopted_snap["rules"]
         existing_cnt = _rule_limit_count_in_conn(c, code, project_id, series_id)
         scope_def = normalize_scope("project" if project_id else "series", in_project=bool(project_id))
         tasks_in_scope = _scope_tasks(c, code, t_row, series_id, project_id, scope_def)
         exc_all = _load_exclusions_in_conn(c, code, [r["rule_id"] for r in all_rules])
 
+    (
+        active_rules, applied_map, uc_rooms, uobj, all_rules, latest_ver, analysis, orig_analysis, corr,
+        active_waive_rules, waive_applied_map, active_door_rules, door_applied_map, uc_doors,
+    ) = _finish_adopted_context(adopted_snap)
     seen_ids = set()
     req_ids = []
     for x in raw_ids:

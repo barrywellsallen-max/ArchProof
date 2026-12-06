@@ -1,7 +1,7 @@
 // 阶段 2 的对话框：新建 / 编辑项目（画板 Projects、ProjectEdit）、删除项目确认（Delete）、移入项目时的信息差异、删除窗口确认。
 // 接口见 api.ts；错误一律显示后端的 detail（ApiError.message），不在前端改写。
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ApiError, deleteProject, getProject, getProjectMyRules, mismatchDiffs, createProject, patchProject, putProjectMyRules, staleOf } from '../api'
+import { ApiError, deleteProject, getProject, getProjectMyRules, mismatchDiffs, createProject, patchProject, putProjectMyRules, resetDemoProject, staleOf } from '../api'
 import { MemoryPanel } from './MemoryDialog'
 import { RefreshButton } from './RefreshButton'
 import { useMemoryTransfer } from './useMemoryTransfer'
@@ -532,6 +532,49 @@ export function DeleteWindowDialog({ title, drawing, error, busy, onConfirm, onC
       <div className="pd-actions">
         <button className="btn btn-secondary pd-btn" data-testid="dw-cancel" disabled={busy} onClick={onCancel}>取消</button>
         <button className="btn pd-btn pd-danger" data-testid="dw-confirm" disabled={busy} onClick={onConfirm}>删除窗口</button>
+      </div>
+    </Dlg>
+  )
+}
+
+/** 重置示例项目确认：409 drawing_running 显示专门提示，其他错误显示后端 detail。 */
+export function ResetDemoDialog({ projectId, onClose, onReset, onUnauthorized }: {
+  projectId: string
+  onClose: () => void
+  onReset: (oldProjectId: string, newProjectId: string) => void
+  onUnauthorized: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const confirm = async () => {
+    if (busy) return
+    setBusy(true); setErr('')
+    try {
+      const r = await resetDemoProject(projectId)
+      onReset(projectId, r.project_id)
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) { onUnauthorized(); return }
+      if (e instanceof ApiError && e.status === 409 && e.code === 'drawing_running') {
+        setErr('示例里有图纸正在检查，请等检查结束后再重置')
+      } else {
+        setErr(e instanceof Error ? e.message : '没有重置成功，请重试')
+      }
+      setBusy(false)
+    }
+  }
+  return (
+    <Dlg label="重置示例项目" testId="reset-demo-dialog" role="alertdialog" onEsc={() => { if (!busy) onClose() }} danger width={500}>
+      <h2 style={{ fontSize: 20 }} data-testid="rd-title">重置示例项目？</h2>
+      <p style={{ fontSize: 14, lineHeight: 1.75 }} data-testid="rd-text">
+        重置后，示例项目会恢复到初始状态：你在示例里做的提问、评论、确认、口径和新建的窗口都会清空，无法撤销。
+      </p>
+      {err && <div className="pd-err" role="alert" data-testid="rd-error">{err}</div>}
+      <div className="pd-actions">
+        <button type="button" className="btn btn-secondary pd-btn" data-testid="rd-cancel" disabled={busy} onClick={onClose}>取消</button>
+        <button type="button" className="btn pd-btn pd-danger" data-testid="rd-confirm" disabled={busy} onClick={() => void confirm()}>
+          {busy && <span className="mr-find-spinner" aria-hidden="true" />}
+          {busy ? '重置中……' : '重置'}
+        </button>
       </div>
     </Dlg>
   )

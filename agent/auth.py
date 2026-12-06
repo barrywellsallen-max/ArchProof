@@ -53,7 +53,8 @@ CREATE TABLE IF NOT EXISTS users (
   disabled INTEGER DEFAULT 0,
   created_at REAL,
   last_login_at REAL,
-  appearance_json TEXT
+  appearance_json TEXT,
+  demo_seeded INTEGER DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS login_tokens (
   token TEXT PRIMARY KEY, code TEXT, created_at REAL, expires_at REAL
@@ -97,6 +98,8 @@ def init():
         for table in ("users", "invites"):
             if "appearance_json" not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN appearance_json TEXT")
+        if "demo_seeded" not in {r[1] for r in c.execute("PRAGMA table_info(users)")}:
+            c.execute("ALTER TABLE users ADD COLUMN demo_seeded INTEGER DEFAULT 0")
         cols = {r[1] for r in c.execute("PRAGMA table_info(invites)")}
         for col in ("uid", "major", "years", "org"):          # 5.1 步前建的库：补列
             if col not in cols:

@@ -249,6 +249,9 @@ def add_member(project_id, actor, username):
             raise MemberError(404, "project_not_found", "项目不存在")
         if acc != "owner":
             raise MemberError(403, "owner_only", "只有项目所有者可以添加成员")
+        prow = c.execute("SELECT COALESCE(is_demo, 0) AS is_demo FROM projects WHERE id=?", (project_id,)).fetchone()
+        if prow and prow["is_demo"]:
+            raise MemberError(403, "demo_project", "示例项目每人各自一份，不能添加成员")
     user = auth.get_user(username)
     if not user or user.get("disabled"):
         raise MemberError(404, "user_not_found", "没有这个用户")
@@ -259,6 +262,9 @@ def add_member(project_id, actor, username):
         if acc != "owner":
             raise MemberError(404 if acc is None else 403, "project_not_found" if acc is None else "owner_only",
                               "项目不存在" if acc is None else "只有项目所有者可以添加成员")
+        prow = c.execute("SELECT COALESCE(is_demo, 0) AS is_demo FROM projects WHERE id=?", (project_id,)).fetchone()
+        if prow and prow["is_demo"]:
+            raise MemberError(403, "demo_project", "示例项目每人各自一份，不能添加成员")
         if access_in_conn(c, uid, project_id) is not None:
             raise MemberError(409, "already_member", "这个用户已经是项目成员")
         if member_count_in_conn(c, project_id) >= MEMBER_LIMIT:

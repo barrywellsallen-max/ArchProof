@@ -79,9 +79,9 @@ function buildZip(files) {
 }
 
 export function createProjects({ state, send, readBody, readRaw, clone }) {
-  const st = { hidden: new Set(), ext: null, map: new Map(), seq: 0, moves: [], deletes: [], mem: new Map(), memSeq: 0, memLimit: { project: 50, window: 20 }, nextChat: null, imports: new Map(), exports: [], memOps: [] }
+  const st = { hidden: new Set(), ext: null, canRenameDrawing: null, isTaskRunning: null, createDemoTask: null, demoUnavailable: false, demoResetDelayMs: 0, demoTemplate: null, map: new Map(), seq: 0, moves: [], deletes: [], resets: [], mem: new Map(), memSeq: 0, memLimit: { project: 50, window: 20 }, nextChat: null, imports: new Map(), exports: [], memOps: [] }
   const nowS = () => Date.now() / 1000
-  const reset = () => { st.hidden.clear(); st.map.clear(); st.seq = 0; st.moves = []; st.deletes = []; st.mem.clear(); st.memSeq = 0; st.memLimit = { project: 50, window: 20 }; st.nextChat = null; st.imports.clear(); st.exports = []; st.memOps = [] }
+  const reset = () => { st.hidden.clear(); st.demoUnavailable = false; st.demoResetDelayMs = 0; st.demoTemplate = null; st.map.clear(); st.seq = 0; st.moves = []; st.deletes = []; st.resets = []; st.mem.clear(); st.memSeq = 0; st.memLimit = { project: 50, window: 20 }; st.nextChat = null; st.imports.clear(); st.exports = []; st.memOps = [] }
 
   const normInfo = raw => {
     const out = {}
@@ -93,16 +93,16 @@ export function createProjects({ state, send, readBody, readRaw, clone }) {
     return out
   }
   const alive = id => { const p = st.map.get(id); return p && !p.deleted && !st.hidden.has(id) ? p : null }       // hidden：阶段 5 退出项目后对本人不可见
-  const winTitle = s => s.title || (s.turns[0]?.user_message || '').slice(0, 30)
+  const winTitle = s => s.title || s.autoTitle || (s.turns[0]?.user_message || '').slice(0, 30)
   /** 左栏里的窗口：本人、未删除、至少有一轮对话或是图纸窗口 */
   const windows = projectId => [...state.sessions.entries()]
     .filter(([, s]) => s.owner === 'me' && !s.deleted && (s.turns.length || s.kind === 'drawing') && (projectId ? s.projectId === projectId : !s.projectId))
     .sort((a, b) => (b[1].updated || 0) - (a[1].updated || 0))
-    .map(([id, s]) => ({ id, kind: s.kind || 'qa', title: winTitle(s), updated_at: s.updated || 0, info_mismatch: !!s.mismatch, ...(s.kind === 'drawing' && state.isPendingConfirm?.(s.drawingTask) ? { pending_confirm: true } : {}), ...(s.kind === 'drawing' && s.uploader !== undefined && projectId && st.ext?.(projectId).shared ? { uploader: { uid: 'U-' + s.uploader, username: s.uploader } } : {}) }))
+    .map(([id, s]) => ({ id, kind: s.kind || 'qa', title: winTitle(s), ...(s.customTitle ? { custom: true } : {}), updated_at: s.updated || 0, info_mismatch: !!s.mismatch, ...(s.kind === 'drawing' && state.isPendingConfirm?.(s.drawingTask) ? { pending_confirm: true } : {}), ...(s.kind === 'drawing' && s.uploader !== undefined && projectId && st.ext?.(projectId).shared ? { uploader: { uid: 'U-' + s.uploader, username: s.uploader } } : {}) }))
   const detail = p => {
     const ws = windows(p.id)
     return {
-      id: p.id, name: p.name, description: p.description, info: p.info, created_at: p.created, updated_at: p.updated, windows: ws, ...(st.ext ? st.ext(p.id) : {}),
+      id: p.id, name: p.name, description: p.description, info: p.info, created_at: p.created, updated_at: p.updated, windows: ws, ...(p.demo && !state.config.local ? { demo: true } : {}), ...(st.ext ? st.ext(p.id) : {}),
       drawings: ws.filter(w => w.kind === 'drawing').map(w => ({ series_id: state.sessions.get(w.id).drawingTask || w.id, title: w.title, revision: 1, task_id: state.sessions.get(w.id).drawingTask || '', status: 'done', ...(w.pending_confirm ? { pending_confirm: true } : {}) })),
       memories: memList('p:' + p.id).slice(0, 5).map(memOut), memories_total: memList('p:' + p.id).length,
     }
@@ -165,21 +165,21 @@ export function createProjects({ state, send, readBody, readRaw, clone }) {
     for (const p of st.map.values()) if (!p.deleted && p.id !== selfId && p.name === n) return { code: 'duplicate_name', detail: '已有同名项目，请换一个名称' }
     return null
   }
-  const addProject = (name, description, info, id) => {
+  const addProject = (name, description, info, id, demo = false) => {
     const t = nowS()
-    const p = { id: id || 'p' + (++st.seq).toString(16).padStart(3, '0'), name, description: description || '', info: normInfo(info), created: t, updated: t, deleted: false }
+    const p = { id: id || 'p' + (++st.seq).toString(16).padStart(3, '0'), name, description: description || '', info: normInfo(info), created: t, updated: t, deleted: false, demo: !!demo }
     st.map.set(p.id, p)
     return p
   }
 
-  /** 播种：{ projects: [{id?, name, description?, info?}], windows: [{id, kind?, title?, message?, project_id?, info?, drawing_task_id?, running?, mismatch?, updated?}] } */
+  /** 播种：{ projects: [{id?, name, description?, info?, demo?}], windows: [{id, kind?, title?, auto_title?, message?, project_id?, info?, drawing_task_id?, running?, mismatch?, updated?}] } */
   const seed = b => {
     const ids = []
-    for (const [i, x] of (b.projects || []).entries()) { const p = addProject(x.name, x.description, x.info, x.id); p.updated = x.updated ?? nowS() - i; ids.push(p.id) }      // 先列出的项目更新更近，左栏里排在前面
+    for (const [i, x] of (b.projects || []).entries()) { const p = addProject(x.name, x.description, x.info, x.id, !!x.demo); p.updated = x.updated ?? nowS() - i; ids.push(p.id) }      // 先列出的项目更新更近，左栏里排在前面
     let n = 0
     for (const w of b.windows || []) {
       const turns = w.turns ? w.turns : w.kind === 'drawing' ? [] : [{ turn_id: ++state.turn, turn_index: 0, created_at: nowS(), user_message: w.message || w.title || '问题', answer: '', answer_mode: 'GET_CLAUSE', result: null, legacy: true, feedback: null }]
-      state.sessions.set(w.id, { owner: 'me', deleted: false, updated: w.updated ?? nowS() - (++n), turns, kind: w.kind || 'qa', title: w.title || '', projectId: w.project_id || null,
+      state.sessions.set(w.id, { owner: 'me', deleted: false, updated: w.updated ?? nowS() - (++n), turns, kind: w.kind || 'qa', title: w.title || '', autoTitle: w.kind === 'drawing' ? (w.auto_title ?? (w.title || '')) : '', customTitle: !!w.custom, projectId: w.project_id || null,
         mismatch: !!w.mismatch, running: !!w.running, drawingTask: w.drawing_task_id || null, ...(w.uploader !== undefined ? { uploader: w.uploader } : {}) })
       if (w.info) state.projects[w.id] = w.info
     }
@@ -222,14 +222,14 @@ export function createProjects({ state, send, readBody, readRaw, clone }) {
     if (fields.session_id) {
       const s = state.sessions.get(fields.session_id)
       if (!s || s.deleted) return { error: { status: 404, body: { code: 'session_not_found', detail: '窗口不存在' } } }
-      Object.assign(s, { kind: 'drawing', title, drawingTask: task.id, updated: nowS() })
+      Object.assign(s, { kind: 'drawing', ...(s.customTitle ? {} : { title }), autoTitle: title, drawingTask: task.id, updated: nowS() })
       return { session_id: fields.session_id }
     }
     if (fields.project_id) {
       const p = alive(fields.project_id)
       if (!p) return { error: { status: 404, body: { code: 'project_not_found', detail: '项目不存在' } } }
       const sid = 'dw' + (++st.seq).toString(16).padStart(3, '0')
-      state.sessions.set(sid, { owner: 'me', deleted: false, updated: nowS(), turns: [], kind: 'drawing', title, projectId: p.id, drawingTask: task.id })
+      state.sessions.set(sid, { owner: 'me', deleted: false, updated: nowS(), turns: [], kind: 'drawing', title, autoTitle: title, projectId: p.id, drawingTask: task.id })
       p.updated = nowS()
       return { session_id: sid }
     }
@@ -340,8 +340,65 @@ export function createProjects({ state, send, readBody, readRaw, clone }) {
     { const r = await memRoutes(req, res, p); if (r !== null) return r }
     if (p === '/api/sidebar' && req.method === 'GET') {
       const projects = [...st.map.values()].filter(x => !x.deleted && !st.hidden.has(x.id)).sort((a, b) => b.updated - a.updated)
-        .map(x => ({ id: x.id, name: x.name, updated_at: x.updated, windows: windows(x.id), ...(st.ext ? st.ext(x.id) : {}) }))
+        .map(x => ({ id: x.id, name: x.name, updated_at: x.updated, windows: windows(x.id), ...(x.demo && !state.config.local ? { demo: true } : {}), ...(st.ext ? st.ext(x.id) : {}) }))
       return send(res, 200, { projects, windows: windows(null) })
+    }
+    const dr = p.match(/^\/api\/projects\/([^/]+)\/demo\/reset$/)
+    if (dr && req.method === 'POST') {
+      if (state.config.local) return send(res, 404, { code: 'not_available', detail: '本地模式不支持示例项目' })
+      if (st.demoUnavailable) return send(res, 409, { code: 'demo_unavailable', detail: '当前环境没有示例数据包' })
+      const pr = alive(dr[1])
+      if (!pr || !pr.demo) return send(res, 404, { code: 'not_found', detail: '示例项目不存在' })
+      const b = await readBody(req)
+      if (b.confirm !== true) return send(res, 400, { code: 'confirm_required', detail: '请确认重置示例项目' })
+      const ws = windows(pr.id)
+      if (ws.some(w => {
+        const ses = state.sessions.get(w.id)
+        return ses?.running || (ses?.drawingTask && st.isTaskRunning?.(ses.drawingTask))
+      })) {
+        return send(res, 409, { code: 'drawing_running', detail: '示例里有图纸正在检查，请等检查结束后再重置' })
+      }
+      if (st.demoResetDelayMs) await new Promise(r => setTimeout(r, st.demoResetDelayMs))
+      pr.deleted = true
+      for (const w of ws) state.sessions.get(w.id).deleted = true
+      const newId = 'demo_' + (++st.seq).toString(16).padStart(3, '0')
+      const tmpl = st.demoTemplate || {
+        name: '示例项目',
+        description: '系统自动生成的示例，可随意试用；点「重置示例」可恢复初始状态。',
+        info: { 建筑类型: '住宅', 建筑高度: 54, 层数: 18, 用地性质: '居住用地', 所在地区: '杭州', 耐火等级: '二级' },
+        windows: [
+          { kind: 'drawing', title: '测试图纸', auto_title: '测试图纸 · 第 1 版' },
+          { kind: 'qa', title: '消防电梯前室面积要求', message: '消防电梯前室面积要求' },
+          { kind: 'qa', title: '剪刀楼梯间设置条件', message: '剪刀楼梯间设置条件' },
+        ],
+        memories: [
+          { category: '项目事实', text: '本示例项目为 18 层一类高层住宅' },
+        ],
+      }
+      const np = addProject(tmpl.name, tmpl.description, tmpl.info, newId, true)
+      let idx = 0
+      for (const w of tmpl.windows || []) {
+        idx++
+        const wid = `${newId}_w${idx}`
+        const taskId = w.kind === 'drawing' ? (st.createDemoTask?.() ?? null) : null
+        state.sessions.set(wid, {
+          owner: 'me', deleted: false, updated: nowS() - idx,
+          turns: w.kind === 'drawing' ? [] : [{ turn_id: ++state.turn, turn_index: 0, created_at: nowS(), user_message: w.message || w.title || '示例问题', answer: '', answer_mode: 'GET_CLAUSE', result: null, legacy: true, feedback: null }],
+          kind: w.kind || 'qa',
+          title: w.title || '',
+          autoTitle: w.auto_title || w.title || '',
+          customTitle: w.kind === 'drawing' && !!w.title,
+          projectId: np.id,
+          mismatch: false,
+          running: false,
+          drawingTask: taskId,
+        })
+      }
+      for (const m of tmpl.memories || []) {
+        addMem('p:' + np.id, { category: m.category || '项目事实', text: m.text, origin: 'auto' })
+      }
+      st.resets.push({ old_id: pr.id, new_id: np.id })
+      return send(res, 200, { ok: true, project_id: np.id })
     }
     if (p === '/api/projects' && req.method === 'POST') {
       const b = await readBody(req)
@@ -371,6 +428,26 @@ export function createProjects({ state, send, readBody, readRaw, clone }) {
         st.deletes.push({ project: pr.id, windows: ws.length })
         return send(res, 200, { ok: true, deleted_windows: ws.length, purged_drawings: ws.filter(w => w.kind === 'drawing').length })
       }
+    }
+    const mt = p.match(/^\/api\/session\/([^/]+)\/title$/)
+    if (mt && req.method === 'PATCH') {
+      const sid = mt[1]
+      const s = state.sessions.get(sid)
+      if (!s || s.owner !== 'me' || s.deleted) return send(res, 404, { code: 'not_found', detail: '窗口不存在' })
+      if (s.kind === 'drawing' && s.projectId && st.ext?.(s.projectId).shared && st.canRenameDrawing && !st.canRenameDrawing(s.projectId, s.uploader)) {
+        return send(res, 403, { code: 'owner_only', detail: '只有项目所有者或第 1 版上传人可以重命名这个图纸窗口' })
+      }
+      const b = await readBody(req)
+      const raw = String(b.title ?? '').trim()
+      if (raw.length > 40) return send(res, 400, { code: 'title_too_long', detail: '窗口名称不能超过 40 个字' })
+      if (!raw) {
+        s.customTitle = false
+        s.title = s.kind === 'drawing' ? (s.autoTitle || '') : ''
+        return send(res, 200, { id: sid, title: winTitle(s), custom: false })
+      }
+      s.customTitle = true
+      s.title = raw
+      return send(res, 200, { id: sid, title: raw, custom: true })
     }
     const mv = p.match(/^\/api\/session\/([^/]+)$/)
     if (mv && req.method === 'PATCH') {

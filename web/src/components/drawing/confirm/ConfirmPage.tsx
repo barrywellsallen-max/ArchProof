@@ -51,8 +51,9 @@ function Legend() {
 type Sel = { kind: 'room' | 'door'; id: string } | null
 type Load = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; canvas: CanvasInfo; layout: DrawingLayout }
 
-export function DrawingConfirmPage({ task, backLabel, mode = 'first', onBack, onSubmitted, onSkipped, onTaskRefreshed, onUnauthorized }: {
+export function DrawingConfirmPage({ task, windowName, backLabel, mode = 'first', onBack, onSubmitted, onSkipped, onTaskRefreshed, onUnauthorized }: {
   task: DrawingTask
+  windowName?: string
   /** first：识别完成后第一次确认（可"跳过确认"）；again：结果页"回到功能格局修改"（已有判定版本，没有"跳过确认"） */
   mode?: 'first' | 'again'
   /** "‹ 返回项目" / "‹ 返回首页" */
@@ -88,11 +89,11 @@ export function DrawingConfirmPage({ task, backLabel, mode = 'first', onBack, on
       </div></div>
     )
   }
-  return <ConfirmBody key={taskId} task={task} canvas={load.canvas} layout0={load.layout} backLabel={backLabel} mode={mode} onBack={onBack} onSubmitted={onSubmitted} onSkipped={onSkipped} onTaskRefreshed={onTaskRefreshed} onUnauthorized={onUnauthorized} />
+  return <ConfirmBody key={taskId} task={task} windowName={windowName} canvas={load.canvas} layout0={load.layout} backLabel={backLabel} mode={mode} onBack={onBack} onSubmitted={onSubmitted} onSkipped={onSkipped} onTaskRefreshed={onTaskRefreshed} onUnauthorized={onUnauthorized} />
 }
 
-function ConfirmBody({ task, canvas, layout0, backLabel, mode, onBack, onSubmitted, onSkipped, onTaskRefreshed, onUnauthorized }: {
-  task: DrawingTask; canvas: CanvasInfo; layout0: DrawingLayout; backLabel: string; mode: 'first' | 'again'
+function ConfirmBody({ task, windowName, canvas, layout0, backLabel, mode, onBack, onSubmitted, onSkipped, onTaskRefreshed, onUnauthorized }: {
+  task: DrawingTask; windowName?: string; canvas: CanvasInfo; layout0: DrawingLayout; backLabel: string; mode: 'first' | 'again'
   onBack: () => void; onSubmitted: (t: DrawingTask) => void; onSkipped: () => void; onTaskRefreshed?: (t: DrawingTask) => void; onUnauthorized: () => void
 }) {
   const taskId = task.task_id
@@ -585,7 +586,12 @@ function ConfirmBody({ task, canvas, layout0, backLabel, mode, onBack, onSubmitt
     <div className="cf-page" data-testid="confirm-page">
       <header className="cf-top">
         <button type="button" className="btn btn-secondary cf-back" data-testid="confirm-back" onClick={back}>{backLabel}</button>
-        <span className="cf-title"><strong data-testid="confirm-heading">{mode === 'again' ? '修改功能格局' : '确认功能格局'}</strong><span className="small muted" data-testid="confirm-file"><FileName name={task.file_name} /> · 第 {task.revision ?? 1} 版</span></span>
+        <span className="cf-title">
+          <strong data-testid="confirm-heading">{mode === 'again' ? '修改功能格局' : '确认功能格局'}</strong>
+          <span className="small muted" data-testid="confirm-file" title={windowName ? `原文件：${task.file_name}` : undefined}>
+            {windowName ? windowName : <FileName name={task.file_name} />} · 第 {task.revision ?? 1} 版
+          </span>
+        </span>
       </header>
       {refreshNote && <div className="cf-refreshed" role="status" data-testid="confirm-refreshed">{refreshNote}{restored && <button type="button" className="btn btn-ghost btn-sm" data-testid="confirm-discard" onClick={() => { clearSaved(); setSel(null); setRoomInputs({}); setDoorInputs({}); setDraft(initial); setHist({}); setRuleDrafts({}); setDoorRuleDrafts({}); setRuleCancelled(new Set()); setDoorRuleCancelled(new Set()); setRestored(false); setRefreshNote('') }}>放弃这些改动</button>}<button type="button" className="btn btn-ghost btn-sm" aria-label="关闭提示" onClick={() => setRefreshNote('')}>×</button></div>}
       {stale && <StaleDialog kind="drawing" by={stale.by} message={stale.message} busy={staleBusy} onCancel={() => setStale(null)} onRefresh={() => void refreshStale()} />}

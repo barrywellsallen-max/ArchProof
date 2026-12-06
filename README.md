@@ -19,13 +19,13 @@
 
 ## 下载与安装
 
-当前正式版：**V0.1.3**。三种安装方案任选其一：
+当前正式版：**V0.1.4**。三种安装方案任选其一：
 
 | 方案（点击下载） | 要先安装 | 读图工具 [LibreDWG](https://github.com/LibreDWG/libredwg) |
 |---|---|---|
-| 方案一：[Docker（推荐）V0.1.3](https://github.com/barrywellsallen-max/ArchProof/archive/refs/tags/v0.1.3.zip) | [Docker](https://docs.docker.com/get-docker/)（Windows、macOS 装 [Docker Desktop](https://www.docker.com/products/docker-desktop/)） | 已内置（镜像里已带） |
-| 方案二：[Windows 发布包 V0.1.3](https://github.com/barrywellsallen-max/ArchProof/releases/download/v0.1.3/archproof-local-0.1.3-win64.zip) | [Python 3.12](https://www.python.org/downloads/) | 已内置 |
-| 方案三：[从源码运行 V0.1.3](https://github.com/barrywellsallen-max/ArchProof/archive/refs/tags/v0.1.3.zip) | [Python 3.12](https://www.python.org/downloads/)、[Node.js](https://nodejs.org/zh-cn/download) 20.19 以上 | 需自行安装 [0.13.3](https://github.com/LibreDWG/libredwg/releases/tag/0.13.3) |
+| 方案一：[Docker（推荐）V0.1.4](https://github.com/barrywellsallen-max/ArchProof/archive/refs/tags/v0.1.4.zip) | [Docker](https://docs.docker.com/get-docker/)（Windows、macOS 装 [Docker Desktop](https://www.docker.com/products/docker-desktop/)） | 已内置（镜像里已带） |
+| 方案二：[Windows 发布包 V0.1.4](https://github.com/barrywellsallen-max/ArchProof/releases/download/v0.1.4/archproof-local-0.1.4-win64.zip) | [Python 3.12](https://www.python.org/downloads/) | 已内置 |
+| 方案三：[从源码运行 V0.1.4](https://github.com/barrywellsallen-max/ArchProof/archive/refs/tags/v0.1.4.zip) | [Python 3.12](https://www.python.org/downloads/)、[Node.js](https://nodejs.org/zh-cn/download) 20.19 以上 | 需自行安装 [0.13.3](https://github.com/LibreDWG/libredwg/releases/tag/0.13.3) |
 
 ### 方案一：Docker（推荐）
 

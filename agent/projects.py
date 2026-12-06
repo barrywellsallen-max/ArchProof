@@ -85,7 +85,7 @@ def _row_to_project(row):
         info = clean_project(json.loads(row["info_json"] or "{}"))
     except ValueError:
         info = {}
-    return {
+    out = {
         "id": row["id"],
         "name": row["name"],
         "description": row["description"] or "",
@@ -93,6 +93,9 @@ def _row_to_project(row):
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
+    if "is_demo" in row.keys() and row["is_demo"]:
+        out["demo"] = True
+    return out
 
 
 def _check_name(name):
@@ -153,7 +156,7 @@ def _query_windows(c, owner, project_id=None, ungrouped=False):
     """项目里：本人的窗口 + 项目里全部图纸窗口（图纸窗口按项目共享，成员上传的也在内；规范检索窗口仍只看本人）；不在项目里：只看本人。
     单成员项目里所有窗口都是所有者的，结果与原来相同。"""
     sql = (
-        "SELECT s.id, COALESCE(s.kind, 'qa') AS kind, s.title, s.updated_at, COALESCE(s.info_mismatch, 0) AS info_mismatch, "
+        "SELECT s.id, COALESCE(s.kind, 'qa') AS kind, s.title, s.custom_title, s.updated_at, COALESCE(s.info_mismatch, 0) AS info_mismatch, "
         "(SELECT user_message FROM turns t WHERE t.session_id = s.id ORDER BY idx LIMIT 1) AS first_msg "
         "FROM sessions s WHERE "
         + ("(s.invite_code = ? OR COALESCE(s.kind, 'qa') = 'drawing')" if project_id is not None else "s.invite_code = ?") +
@@ -174,10 +177,12 @@ def _query_windows(c, owner, project_id=None, ungrouped=False):
         item = {
             "id": r["id"],
             "kind": r["kind"] or "qa",
-            "title": r["title"] if r["title"] else (r["first_msg"] or "")[:30],
+            "title": r["custom_title"] if r["custom_title"] else (r["title"] if r["title"] else (r["first_msg"] or "")[:30]),
             "updated_at": r["updated_at"],
             "info_mismatch": bool(r["info_mismatch"]),
         }
+        if r["custom_title"]:
+            item["custom"] = True
         if item["kind"] == "drawing":
             srow = c.execute("SELECT drawing_series_id FROM sessions WHERE id=?", (r["id"],)).fetchone()
             sid = srow["drawing_series_id"] if srow else None
@@ -203,7 +208,7 @@ def sidebar(owner):
     """左栏数据：按 updated_at 倒序的项目列表（含各自窗口）+ 未放入项目的窗口。"""
     with store._lock, store._conn() as c:
         prows = c.execute(
-            "SELECT id, name, updated_at FROM projects "
+            "SELECT id, name, updated_at, COALESCE(is_demo, 0) AS is_demo FROM projects "
             "WHERE (owner=? OR id IN (SELECT project_id FROM project_members WHERE uid=? AND role='member' AND removed_at IS NULL)) "
             "AND COALESCE(deleted, 0)=0 "
             "ORDER BY updated_at DESC, created_at DESC, rowid DESC",
@@ -215,6 +220,7 @@ def sidebar(owner):
                 "name": p["name"],
                 "updated_at": p["updated_at"],
                 "windows": _query_windows(c, owner, project_id=p["id"]),
+                **({"demo": True} if p["is_demo"] else {}),
                 **members.project_flags_in_conn(c, p["id"], owner),     # 只有项目有其他成员时才多 shared / role / member_count
             }
             for p in prows
@@ -417,63 +423,116 @@ def patch_project_info(project_id, owner, patch, base_updated_at=None):
     return merged, changes
 
 
+def _delete_project_in_conn(c, project_id, owner, now=None):
+    """在已持锁的连接内执行项目级联删除（供 delete_project 与示例项目重置共用）。
+    返回 (deleted_windows, purged_drawings, purged_task_ids)，不存在/无权访问返回 None。"""
+    from . import drawing_api
+
+    now = time.time() if now is None else now
+    acc = members.access_in_conn(c, owner, project_id)
+    if acc is None:
+        return None
+    if acc != "owner":
+        raise ProjectError(403, "owner_only", "只有项目所有者可以删除项目")
+    # 项目里的全部图纸窗口（含成员上传的）与所有者自己的窗口；其他成员的规范检索窗口归个人，删除项目时只移出项目
+    wrows = c.execute(
+        "SELECT id, COALESCE(kind, 'qa') AS kind, drawing_series_id FROM sessions "
+        "WHERE project_id=? AND (invite_code=? OR COALESCE(kind, 'qa')='drawing') AND COALESCE(deleted, 0)=0",
+        (project_id, owner),
+    ).fetchall()
+    series_ids = []
+    seen = set()
+    for w in wrows:
+        if w["kind"] == "drawing" and w["drawing_series_id"] and w["drawing_series_id"] not in seen:
+            seen.add(w["drawing_series_id"])
+            series_ids.append(w["drawing_series_id"])
+    # 先全部校验，有任一系列在检查中则整批拒绝
+    for sid_series in series_ids:
+        running = c.execute(
+            "SELECT 1 FROM drawing_tasks WHERE COALESCE(series_id, task_id)=? AND status IN ('queued','running') LIMIT 1",
+            (sid_series,),
+        ).fetchone()
+        if running:
+            raise ProjectError(409, "drawing_running", "这个项目里还有图纸在检查中，请等检查结束后再删除。")
+    purged_task_ids = []
+    purged_drawings = 0
+    for sid_series in series_ids:
+        st, tids, n_purged = drawing_api._purge_series_in_conn(c, sid_series, owner)
+        if st == "running":
+            raise ProjectError(409, "drawing_running", "这个项目里还有图纸在检查中，请等检查结束后再删除。")
+        purged_task_ids.extend(tids)
+        purged_drawings += n_purged
+    deleted_windows = c.execute(
+        "UPDATE sessions SET deleted=1 WHERE project_id=? AND (invite_code=? OR COALESCE(kind, 'qa')='drawing') AND COALESCE(deleted, 0)=0",
+        (project_id, owner),
+    ).rowcount
+    c.execute(      # 其他成员的规范检索窗口：移出项目、仍归本人（单成员项目里没有这样的窗口）
+        "UPDATE sessions SET project_id=NULL, info_mismatch=0 WHERE project_id=? AND COALESCE(deleted, 0)=0",
+        (project_id,),
+    )
+    c.execute("UPDATE projects SET deleted=1, updated_at=? WHERE id=? AND owner=?", (now, project_id, owner))
+    c.execute("DELETE FROM project_members WHERE project_id=?", (project_id,))
+    c.execute("DELETE FROM personal_doc_shares WHERE project_id=?", (project_id,))
+    memory.delete_project_memories_in_conn(c, project_id, owner)
+    check_rules.delete_project_rules_in_conn(c, project_id, owner)
+    events.delete_project_events_in_conn(c, project_id)
+    return deleted_windows, purged_drawings, purged_task_ids
+
+
 def delete_project(project_id, owner):
     """删除项目：若其中有图纸在排队或检查中，返回 409 drawing_running 且不删任何内容；
     否则项目与其中窗口标 deleted=1，图纸窗口按系列清除结果与文件。"""
     from . import drawing_api
 
-    now = time.time()
-    purged_task_ids = []
-    purged_drawings = 0
     with store._lock, store._conn() as c:
-        acc = members.access_in_conn(c, owner, project_id)
-        if acc is None:
-            return None
-        if acc != "owner":
-            raise ProjectError(403, "owner_only", "只有项目所有者可以删除项目")
-        # 项目里的全部图纸窗口（含成员上传的）与所有者自己的窗口；其他成员的规范检索窗口归个人，删除项目时只移出项目
-        wrows = c.execute(
-            "SELECT id, COALESCE(kind, 'qa') AS kind, drawing_series_id FROM sessions "
-            "WHERE project_id=? AND (invite_code=? OR COALESCE(kind, 'qa')='drawing') AND COALESCE(deleted, 0)=0",
-            (project_id, owner),
-        ).fetchall()
-        series_ids = []
-        seen = set()
-        for w in wrows:
-            if w["kind"] == "drawing" and w["drawing_series_id"] and w["drawing_series_id"] not in seen:
-                seen.add(w["drawing_series_id"])
-                series_ids.append(w["drawing_series_id"])
-        # 先全部校验，有任一系列在检查中则整批拒绝
-        for sid_series in series_ids:
-            running = c.execute(
-                "SELECT 1 FROM drawing_tasks WHERE COALESCE(series_id, task_id)=? AND status IN ('queued','running') LIMIT 1",
-                (sid_series,),
-            ).fetchone()
-            if running:
-                raise ProjectError(409, "drawing_running", "这个项目里还有图纸在检查中，请等检查结束后再删除。")
-        for sid_series in series_ids:
-            st, tids, n_purged = drawing_api._purge_series_in_conn(c, sid_series, owner)
-            if st == "running":
-                raise ProjectError(409, "drawing_running", "这个项目里还有图纸在检查中，请等检查结束后再删除。")
-            purged_task_ids.extend(tids)
-            purged_drawings += n_purged
-        deleted_windows = c.execute(
-            "UPDATE sessions SET deleted=1 WHERE project_id=? AND (invite_code=? OR COALESCE(kind, 'qa')='drawing') AND COALESCE(deleted, 0)=0",
-            (project_id, owner),
-        ).rowcount
-        c.execute(      # 其他成员的规范检索窗口：移出项目、仍归本人（单成员项目里没有这样的窗口）
-            "UPDATE sessions SET project_id=NULL, info_mismatch=0 WHERE project_id=? AND COALESCE(deleted, 0)=0",
-            (project_id,),
-        )
-        c.execute("UPDATE projects SET deleted=1, updated_at=? WHERE id=? AND owner=?", (now, project_id, owner))
-        c.execute("DELETE FROM project_members WHERE project_id=?", (project_id,))
-        c.execute("DELETE FROM personal_doc_shares WHERE project_id=?", (project_id,))
-        memory.delete_project_memories_in_conn(c, project_id, owner)
-        check_rules.delete_project_rules_in_conn(c, project_id, owner)
-        events.delete_project_events_in_conn(c, project_id)
+        res = _delete_project_in_conn(c, project_id, owner)
+    if res is None:
+        return None
+    deleted_windows, purged_drawings, purged_task_ids = res
     for tid in purged_task_ids:
         drawing_api.drop_task_artifacts(tid)
     return {"ok": True, "deleted_windows": deleted_windows, "purged_drawings": purged_drawings}
+
+
+def rename_session(sid, owner, title):
+    """窗口重命名（在线版与本地版通用）：去首尾空白后 1–40 字写入 custom_title；空字符串恢复自动标题。
+    权限：规范检索窗口只有本人；共享项目里的图纸窗口只有项目所有者或第 1 版上传人，其余成员 403 owner_only；
+    不存在、已删除或无权查看返回 404 not_found。"""
+    clean = (title or "").strip()
+    with store._lock, store._conn() as c:
+        srow = c.execute(
+            "SELECT id, invite_code, project_id, COALESCE(kind, 'qa') AS kind, title, custom_title, drawing_series_id, COALESCE(deleted, 0) AS deleted "
+            "FROM sessions WHERE id=?",
+            (sid,),
+        ).fetchone()
+        if not srow or srow["deleted"]:
+            raise ProjectError(404, "not_found", "窗口不存在")
+        acc = members.session_access_in_conn(c, srow, owner)
+        if acc is None:
+            raise ProjectError(404, "not_found", "窗口不存在")
+        if srow["kind"] == "drawing" and srow["project_id"]:
+            prow = c.execute("SELECT 1 FROM projects WHERE id=? AND COALESCE(deleted, 0)=0", (srow["project_id"],)).fetchone()
+            if prow:
+                role = members.access_in_conn(c, owner, srow["project_id"])
+                series_id = srow["drawing_series_id"]
+                first = members.first_uploader_in_conn(c, series_id) if series_id else (srow["invite_code"] or "")
+                if role != "owner" and first != owner:
+                    raise ProjectError(403, "owner_only", "只有项目所有者或这份图纸的上传人可以重命名图纸窗口")
+        if len(clean) > NAME_MAX:
+            raise ProjectError(400, "title_too_long", f"窗口名称不能超过 {NAME_MAX} 个字")
+        new_custom = clean if clean else None
+        c.execute("UPDATE sessions SET custom_title=? WHERE id=?", (new_custom, sid))
+        if new_custom:
+            display_title = new_custom
+            custom = True
+        else:
+            auto = srow["title"] or ""
+            if not auto:
+                frow = c.execute("SELECT user_message FROM turns WHERE session_id=? ORDER BY idx LIMIT 1", (sid,)).fetchone()
+                auto = (frow["user_message"] or "")[:30] if frow else ""
+            display_title = auto
+            custom = False
+    return {"id": sid, "title": display_title, "custom": custom}
 
 
 def move_session_to_project(sid, owner, project_id, info_choice=None):

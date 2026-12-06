@@ -1075,6 +1075,16 @@ const s3 = createStage3({ state, send, readBody, addVersion, dstate, taskPayload
 const s4 = createStage4({ state, send, readBody, dstate, addVersion, taskPayload })
 const s5 = createStage5({ state, send, readBody, pjm, dstate, addVersion, viewer: () => state.curViewer || { uid: 'U001', username: 'lin_arch' } })
 pjm.st.ext = s5.ext
+pjm.st.canRenameDrawing = (pid, uploader) => {
+  const me = state.curViewer || { uid: 'U001', username: 'lin_arch' }
+  return s5.isProjectOwner(pid, me.uid) || !uploader || uploader === me.username
+}
+pjm.st.isTaskRunning = taskId => ['queued', 'running'].includes(dstate.tasks.get(taskId)?.status)
+pjm.st.createDemoTask = () => {
+  const t = newTask('me', '测试图纸.dwg', { stair_type: '公共', project: '新建', urban: true, building_type: '住宅' }, { status: 'done' })
+  t.finished = t.created + 20
+  return t.id
+}
 // 个人规范库（docs/个人规范库接口示例/）
 const library = createLibrary({
   root, figDir: FIG_DIR, state, send, readBody, readRaw, parseMultipart, clone,
@@ -1211,6 +1221,13 @@ const server = http.createServer(async (req, res) => {
     if (p === '/__mock/library' && req.method === 'POST') return send(res, 200, library.seed(await readBody(req)))
     if (p === '/__mock/library-share' && req.method === 'POST') return send(res, 200, library.seedShare(await readBody(req)))
     if (p === '/__mock/project' && req.method === 'POST') return send(res, 200, pjm.seed(await readBody(req)))
+    if (p === '/__mock/demo' && req.method === 'POST') {
+      const b = await readBody(req)
+      if ('unavailable' in b) pjm.st.demoUnavailable = !!b.unavailable
+      if ('resetDelayMs' in b) pjm.st.demoResetDelayMs = Number(b.resetDelayMs) || 0
+      if ('template' in b) pjm.st.demoTemplate = b.template
+      return send(res, 200, { ok: true })
+    }
     if (p === '/__mock/stage5' && req.method === 'POST') return send(res, 200, s5.seed(await readBody(req)))      // 阶段 5：成员、操作记录、确认人、给出人的播种
     if (p === '/__mock/stage6' && req.method === 'POST') return send(res, 200, s6.seed(await readBody(req)))      // 阶段 6：播种抓取状态、公告、最近核对时间、回答里的提示
     if (p === '/__mock/stage6' && req.method === 'GET') return send(res, 200, s6.st.log)
@@ -1234,7 +1251,7 @@ const server = http.createServer(async (req, res) => {
       t.finished = t.created + 20
       return send(res, 200, { task_id: t.id })
     }
-    if (p === '/__mock/state') return send(res, 200, { chats: state.chats || [], cancels: state.cancels || [], library: { uploads: library.state.uploads, patches: library.state.patches, confirms: library.state.confirms, retries: library.state.retries, reocrs: library.state.reocrs, deletes: library.state.deletes, figs: library.state.figs, shareSaves: library.state.shareSaves, docs: [...library.state.docs.values()].map(d => ({ id: d.id, name: d.name, template: d.template, confirmed: d.confirmed, info: d.info })) }, feedback: state.feedback, used: state.used, projects: state.projects, resolutions: state.resolutionLog, rechecks: state.rechecks || [], opens: dstate.opens, figs: dstate.figs, plans: dstate.plans, s3: s3.st3, s4: s4.st4, drawing: [...dstate.tasks.values()].map(t => ({ id: t.id, name: t.name, status: t.status, scenario: t.scenario, premise: t.premise, uploaded: t.uploaded, latest: t.latest })), sessions: [...state.sessions.entries()].map(([id, v]) => ({ id, drawingTask: v.drawingTask || null, projectId: v.projectId || null, kind: v.kind || 'qa', deleted: !!v.deleted })), s5: s5.st5.log, s6: s6.st.log, pj: { moves: pjm.st.moves, deletes: pjm.st.deletes, memOps: pjm.st.memOps, exports: pjm.st.exports } })
+    if (p === '/__mock/state') return send(res, 200, { chats: state.chats || [], cancels: state.cancels || [], library: { uploads: library.state.uploads, patches: library.state.patches, confirms: library.state.confirms, retries: library.state.retries, reocrs: library.state.reocrs, deletes: library.state.deletes, figs: library.state.figs, shareSaves: library.state.shareSaves, docs: [...library.state.docs.values()].map(d => ({ id: d.id, name: d.name, template: d.template, confirmed: d.confirmed, info: d.info })) }, feedback: state.feedback, used: state.used, projects: state.projects, resolutions: state.resolutionLog, rechecks: state.rechecks || [], opens: dstate.opens, figs: dstate.figs, plans: dstate.plans, s3: s3.st3, s4: s4.st4, drawing: [...dstate.tasks.values()].map(t => ({ id: t.id, name: t.name, status: t.status, scenario: t.scenario, premise: t.premise, uploaded: t.uploaded, latest: t.latest })), sessions: [...state.sessions.entries()].map(([id, v]) => ({ id, drawingTask: v.drawingTask || null, projectId: v.projectId || null, kind: v.kind || 'qa', deleted: !!v.deleted })), s5: s5.st5.log, s6: s6.st.log, pj: { moves: pjm.st.moves, deletes: pjm.st.deletes, resets: pjm.st.resets, memOps: pjm.st.memOps, exports: pjm.st.exports } })
 
     const local = !!state.config.local
     const providers = { qwen: 'QWEN', deepseek: 'DEEPSEEK', glm: 'GLM' }

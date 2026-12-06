@@ -49,7 +49,7 @@ function shouldClearDrawingCache(url: string, method: string): boolean {
     return true
   }
   if (url.startsWith('/api/session/')) {
-    if (url.endsWith('/resolution') || url.endsWith('/memories')) return false
+    if (url.endsWith('/resolution') || url.endsWith('/memories') || url.endsWith('/title')) return false
     return true
   }
   return false
@@ -60,6 +60,19 @@ function invalidatePanelsForWrite(url: string, method: string): void {
   if (method === 'GET' || method === 'HEAD') return
   if (isAuthTransition(url)) { clearPanelCache(); return }
   if (url.startsWith('/api/projects')) {
+    if (url.endsWith('/demo/reset')) {
+      invalidatePanelPrefix('mem:')
+      invalidatePanelPrefix('project:')
+      invalidatePanelPrefix('check-rules:')
+      invalidatePanelPrefix('proj-my-rules:')
+      invalidatePanelPrefix('members:')
+      invalidatePanelPrefix('events:')
+      invalidatePanelPrefix('proj-counts:')
+      invalidatePanelPrefix('pending-proposals:')
+      invalidatePanelPrefix('rule-places:')
+      invalidatePanelPrefix('lib:')
+      return
+    }
     if (url.includes('/memories')) {
       invalidatePanelPrefix('mem:')
       invalidatePanelPrefix('project:')
@@ -226,6 +239,11 @@ export const patchProject = (id: string, body: Partial<ProjectBody> & { base_upd
   json<ProjectDetail>(`/api/projects/${encodeURIComponent(id)}`, { ...post(body), method: 'PATCH' })
 export const deleteProject = (id: string) =>
   json<{ ok: boolean; deleted_windows: number; purged_drawings: number }>(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE' })
+export const resetDemoProject = (id: string) =>
+  json<{ ok: boolean; project_id: string }>(`/api/projects/${encodeURIComponent(id)}/demo/reset`, post({ confirm: true }))
+/** 窗口重命名：空内容恢复自动标题，上限 40 字 */
+export const renameSession = (sid: string, title: string) =>
+  json<{ id: string; title: string; custom: boolean }>(`/api/session/${encodeURIComponent(sid)}/title`, { ...post({ title }), method: 'PATCH' })
 /** 窗口移入项目。窗口信息与项目信息不一致且没带 info_choice 时后端返回 409 info_mismatch，ApiError.extra.diffs 是差异列表 */
 export const moveSession = (sid: string, projectId: string, infoChoice?: 'use_project' | 'keep') =>
   json<{ ok: boolean; session_id: string; project_id: string; info_mismatch: boolean }>(

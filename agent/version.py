@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import re
 
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 LAUNCHER_ENV = "ZHUCHA_LAUNCHER"
 RELEASES_API_URL = "https://api.github.com/repos/barrywellsallen-max/ArchProof/releases/latest"
 RELEASES_PAGE_URL = "https://github.com/barrywellsallen-max/ArchProof/releases"

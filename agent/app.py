@@ -58,7 +58,7 @@ from retrieval import config
 from retrieval.clause_tools import get_clause
 from retrieval.library import get_library
 
-from . import admin, admin_api, appearance, auth, cancel, check_rules, collab, core, drawing_api, drawing_tools, events, members, memory, personal_api, projects, reg_watch, regbuild_api, render, store, mode, local_api, update_api, version as app_version
+from . import admin, admin_api, appearance, auth, cancel, check_rules, collab, core, demo, drawing_api, drawing_tools, events, members, memory, personal_api, projects, reg_watch, regbuild_api, render, store, mode, local_api, update_api, version as app_version
 
 mode.app_mode()  # 非法模式在启动时失败，不能意外退回无登录保护的模式。
 
@@ -73,6 +73,7 @@ async def lifespan(_app):
     for n in drawing_api.dev_notices():  # V0.5.1：开发期关闭了额度或删除时在启动日志注明
         print(f"[drawing] 注意：{n}", flush=True)
     drawing_api.start_cleaner()          # 图纸上传残留与过期结果：启动时清理一次，之后每小时一次（保留期为 0 时不删除）
+    demo.startup_log()                   # 示例数据包状态提示（无包或校验不过仅打一行日志，不报错）
     personal_api.resume()                # 个人规范库：服务重启前未处理完的文件从断点继续
     if not config.LIBRARY_MISSING:
         reg_watch.start_scheduler()          # 无库时不监测
@@ -250,6 +251,14 @@ class SessionMoveIn(BaseModel):
     info_choice: str | None = None
 
 
+class SessionTitleIn(BaseModel):
+    title: str = ""
+
+
+class DemoResetIn(BaseModel):
+    confirm: bool = False
+
+
 class MemoryCreateIn(BaseModel):
     category: str = ""
     text: str = ""
@@ -382,6 +391,7 @@ async def auth_login(body: AuthLoginIn, request: Request):
         return err(403, "account_disabled", "账号已停用，请联系管理员。")
     auth.login_limiter.success(ip, u)
     await run_in_threadpool(auth.touch_user_login, row["uid"])
+    await run_in_threadpool(demo.ensure_seeded, row["uid"])
     token = await run_in_threadpool(auth.issue_token, row["uid"])
     resp = _login_ok_response(row)
     resp.set_cookie(auth.COOKIE_NAME, token, max_age=auth.TOKEN_TTL_S, httponly=True, samesite="lax", path="/")
@@ -411,6 +421,7 @@ async def auth_register(body: AuthLoginIn, request: Request):
         return err(400, "invalid_input", str(e))
     auth.register_limiter.record(ip)
     auth.login_limiter.success(ip, u)
+    await run_in_threadpool(demo.ensure_seeded, inv["uid"])
     token = await run_in_threadpool(auth.issue_token, inv["uid"])
     resp = JSONResponse({
         "ok": True,
@@ -938,7 +949,9 @@ def delete_session(sid: str, request: Request):
 # ---------- 项目与左栏（阶段 2 任务 ②） ----------
 @app.get("/api/sidebar")
 def get_sidebar(request: Request):
-    return projects.sidebar(request.state.invite["code"])
+    uid = request.state.invite["code"]
+    demo.ensure_seeded(uid)
+    return projects.sidebar(uid)
 
 
 @app.post("/api/projects")
@@ -1002,6 +1015,19 @@ def delete_project_api(project_id: str, request: Request):
     return res
 
 
+@app.post("/api/projects/{project_id}/demo/reset")
+def reset_demo_project_api(project_id: str, request: Request, body: DemoResetIn | None = None):
+    if mode.is_local():
+        return err(404, "not_available", "本地单用户模式没有示例项目")
+    try:
+        new_pid = demo.reset_demo_project(project_id, request.state.invite["code"], confirm=bool(body and body.confirm))
+    except demo.DemoError as e:
+        return err(e.status, e.code, e.message, **e.extra)
+    except projects.ProjectError as e:
+        return err(e.status, e.code, e.message, **e.extra)
+    return {"ok": True, "project_id": new_pid}
+
+
 class MemberAddIn(BaseModel):
     username: str = ""
 
@@ -1060,6 +1086,14 @@ def leave_project_api(project_id: str, request: Request):
 def move_session_api(sid: str, body: SessionMoveIn, request: Request):
     try:
         return projects.move_session_to_project(sid, request.state.invite["code"], body.project_id, body.info_choice)
+    except projects.ProjectError as e:
+        return err(e.status, e.code, e.message, **e.extra)
+
+
+@app.patch("/api/session/{sid}/title")
+def rename_session_api(sid: str, body: SessionTitleIn, request: Request):
+    try:
+        return projects.rename_session(sid, request.state.invite["code"], body.title)
     except projects.ProjectError as e:
         return err(e.status, e.code, e.message, **e.extra)
 

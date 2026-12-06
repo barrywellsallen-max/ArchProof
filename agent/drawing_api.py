@@ -307,7 +307,9 @@ def ensure_schema(c):
                       ("confirm_status", "TEXT"), ("confirm_reason", "TEXT"), ("confirm_version", "INTEGER"),
                       ("confirm_json", "TEXT"), ("confirm_meta_json", "TEXT"), ("carried_json", "TEXT"),
                       # 阶段 3 任务 ③：上传时填写的建筑高度来自项目信息还是用户填写（不放进 premise_json：Premise 不认识这个字段）
-                      ("height_source", "TEXT")):
+                      ("height_source", "TEXT"),
+                      # 示例项目导入标记（12/06）：豁免保留期删除与列表过期过滤，后台统计/记录/报表排除
+                      ("is_demo", "INTEGER DEFAULT 0")):
         if col not in cols:
             c.execute(f"ALTER TABLE drawing_tasks ADD COLUMN {col} {decl}")
             if col == "files_purged":       # 旧库：结果已清除的任务，图纸文件也早已删除
@@ -944,14 +946,15 @@ def task_payload(task_id, code, version=None):
     if t is None or (code is not ADMIN and not members.task_access(t, code)):
         return None
     done = bool(t["finished_at"] and t["status"] == "done")
+    is_demo = bool(t["is_demo"]) if "is_demo" in t.keys() else False
     out = {"task_id": t["task_id"], "status": t["status"], "stage": t["stage"] or "", "file_name": t["file_name"],
            "created_at": t["created_at"], "finished_at": t["finished_at"], "seconds": t["seconds"],
            "counted": bool(t["counted"]), "premise": json.loads(t["premise_json"] or "{}"),
            "recheck_count": t["recheck_count"] or 0, "recheck_limit": recheck_limit(), "plan_ai": bool(t["plan_ai"]),
            # V0.5：图纸文件与检查结果分开计期（阶段 3 起图纸文件 168 小时，12/01 改回 24 小时；检查结果 7 天）；expires_at 为图纸文件到期时刻（沿用旧字段名），results_expire_at 为检查结果到期时刻
-           # V0.5.1：删除开关关闭（保留期 = 0，仅限开发）时两个到期时刻为 null，auto_delete 注明
-           "expires_at": (t["finished_at"] + retention_hours() * 3600) if done and files_auto_delete() else None,
-           "results_expire_at": (t["finished_at"] + result_retention_days() * 86400) if done and results_auto_delete() else None,
+           # V0.5.1：删除开关关闭（保留期 = 0，仅限开发）时两个到期时刻为 null，auto_delete 注明；示例自带图纸同样不自动删除
+           "expires_at": None if is_demo else ((t["finished_at"] + retention_hours() * 3600) if done and files_auto_delete() else None),
+           "results_expire_at": None if is_demo else ((t["finished_at"] + result_retention_days() * 86400) if done and results_auto_delete() else None),
            "auto_delete": {"files": files_auto_delete(), "results": results_auto_delete()},
            "revise_quota": bool(revise_quota_enabled() and quota_enabled()),
            "files_expired": bool(done and not t["purged"] and expired(t)),
@@ -1055,12 +1058,13 @@ def list_tasks(code):
     out = []
     for t in rows:
         done = t["status"] == "done"
+        is_demo = bool(t["is_demo"]) if "is_demo" in t.keys() else False
         keep = result_retention_days() * 86400 if done else retention_hours() * 3600
-        exp = t["finished_at"] + keep if t["finished_at"] and keep else None        # keep = 0：不删除（仅限开发）
+        exp = None if is_demo else (t["finished_at"] + keep if t["finished_at"] and keep else None)        # keep = 0 或示例自带图纸：不删除
         if exp is not None and exp <= now:      # 与 cleanup 同一口径：结束后超过保留时长即视为过期（清理线程每小时才跑一次）
             continue
         out.append({"task_id": t["task_id"], "filename": t["file_name"], "status": t["status"], "created_at": t["created_at"],
-                    "expires_at": exp, "files_expire_at": t["finished_at"] + retention_hours() * 3600 if done and files_auto_delete() else None,
+                    "expires_at": exp, "files_expire_at": None if is_demo else (t["finished_at"] + retention_hours() * 3600 if done and files_auto_delete() else None),
                     "overall": (t["overall"] or None) if done else None,
                     "summary": json.loads(t["summary_json"] or "{}") if done else None,
                     "revision": t["revision"] or 1, "series_id": series_of(t)})
@@ -1320,11 +1324,11 @@ def cleanup():
     cut_files = now - retention_hours() * 3600
     cut_res = now - result_retention_days() * 86400
     with store._lock, store._conn() as c:
-        frows = c.execute("SELECT task_id FROM drawing_tasks WHERE files_purged=0 AND finished_at IS NOT NULL AND finished_at < ?",
+        frows = c.execute("SELECT task_id FROM drawing_tasks WHERE files_purged=0 AND COALESCE(is_demo, 0)=0 AND finished_at IS NOT NULL AND finished_at < ?",
                           (cut_files,)).fetchall() if del_files else []
         for r in frows:
             c.execute("UPDATE drawing_tasks SET files_purged=1 WHERE task_id=?", (r["task_id"],))
-        rows = c.execute("SELECT task_id FROM drawing_tasks WHERE purged=0 AND finished_at IS NOT NULL AND finished_at < ?",
+        rows = c.execute("SELECT task_id FROM drawing_tasks WHERE purged=0 AND COALESCE(is_demo, 0)=0 AND finished_at IS NOT NULL AND finished_at < ?",
                          (cut_res,)).fetchall() if del_res else []
         for r in rows:
             c.execute("DELETE FROM drawing_item_feedback WHERE task_id=?", (r["task_id"],))       # 反馈随检查结果保留，计数留在任务记录

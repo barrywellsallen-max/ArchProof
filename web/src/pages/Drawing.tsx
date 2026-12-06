@@ -4,10 +4,12 @@ import { DrawingUpload } from '../components/drawing/Upload'
 import { DrawingTaskView } from '../components/drawing/TaskView'
 import type { DrawingFocusTarget, DrawingTask, Me, Quota } from '../types'
 
-export function DrawingPane({ taskId, sessionId, me, mobile, back, shared, projectOwner, drawingProjectId, focusTarget, onClearFocus, initialFile, projectId, ensureSession, onStarted, onUnauthorized, onNewCheck, onSeen, onQuota, onSessionsChanged }: {
+export function DrawingPane({ taskId, sessionId, windowName, me, mobile, back, shared, projectOwner, drawingProjectId, focusTarget, onClearFocus, initialFile, projectId, ensureSession, onStarted, onUnauthorized, onNewCheck, onSeen, onQuota, onSessionsChanged }: {
   taskId: string | null
   /** 已知的图纸窗口 session_id（切回时传给评论列表，省去重复请求 /api/drawing/window/{task_id}） */
   sessionId?: string | null
+  /** 自定义窗口名称（已重命名时用于顶栏标题；未重命名时为 undefined） */
+  windowName?: string
   me: Me
   mobile: boolean
   /** 阶段 3 确认页顶栏的返回（"‹ 返回项目" / "‹ 返回首页"） */
@@ -32,5 +34,5 @@ export function DrawingPane({ taskId, sessionId, me, mobile, back, shared, proje
   onSessionsChanged: () => void
 }) {
   if (!taskId) return <DrawingUpload onStarted={onStarted} onUnauthorized={onUnauthorized} initialFile={initialFile} projectId={projectId} ensureSession={ensureSession} />
-  return <DrawingTaskView key={taskId} taskId={taskId} sessionId={sessionId} me={me} mobile={mobile} back={back} shared={shared} projectOwner={projectOwner} drawingProjectId={drawingProjectId} focusTarget={focusTarget} onClearFocus={onClearFocus} onUnauthorized={onUnauthorized} onNewCheck={onNewCheck} onSeen={onSeen} onQuota={onQuota} onSessionsChanged={onSessionsChanged} />
+  return <DrawingTaskView key={taskId} taskId={taskId} sessionId={sessionId} windowName={windowName} me={me} mobile={mobile} back={back} shared={shared} projectOwner={projectOwner} drawingProjectId={drawingProjectId} focusTarget={focusTarget} onClearFocus={onClearFocus} onUnauthorized={onUnauthorized} onNewCheck={onNewCheck} onSeen={onSeen} onQuota={onQuota} onSessionsChanged={onSessionsChanged} />
 }

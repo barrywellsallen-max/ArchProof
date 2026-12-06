@@ -94,6 +94,7 @@ export function createStage5({ state, send, readBody, pjm, dstate, addVersion, v
     if (what === 'members' && !uid && req.method === 'GET') return send(res, 200, { members: e.members, limit: 10 })
     if (what === 'members' && !uid && req.method === 'POST') {
       const b = await readBody(req)
+      if (pr.demo) return send(res, 403, { code: 'demo_project', detail: '示例项目不能添加成员' })
       if (e.viewerRole !== 'owner') return send(res, 403, { code: 'owner_only', detail: '只有项目所有者可以添加或移除成员' })
       const name = String(b.username || '').trim()
       const user = [...state.users.values()].find(u => u.username === name && !u.disabled)

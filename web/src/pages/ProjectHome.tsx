@@ -18,7 +18,7 @@ import { NwBox } from './NewWindow'
 
 type Fold = { info: boolean; mem: boolean; dwg: boolean; members: boolean }
 
-export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, loading, inputLocked, disabledText, disabledReason, busy, extras, onSend, onStartDrawing, onOpenWindow, onOpenDrawing, onOpenMemory, onOpenEvents, onProjectChanged, onLeft, onGone, onUnauthorized }: {
+export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, loading, inputLocked, disabledText, disabledReason, busy, extras, onSend, onStartDrawing, onOpenWindow, onOpenDrawing, onOpenMemory, onOpenEvents, onResetDemo, onProjectChanged, onLeft, onGone, onUnauthorized }: {
   projectId: string
   /** 当前登录的人（成员一栏里认出"你"、单成员项目只显示所有者自己） */
   me: { uid: string; username: string | null }
@@ -40,6 +40,8 @@ export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, 
   onOpenMemory: (p: { id: string; name: string; windows: { qa: number; drawing: number } }) => void
   /** 阶段 5：操作记录页 */
   onOpenEvents: () => void
+  /** 示例项目：打开重置示例确认框 */
+  onResetDemo: (p: { id: string; name: string }) => void
   /** 阶段 5：添加 / 移除成员后刷新左栏 */
   onProjectChanged: () => void
   /** 阶段 5：成员退出项目后（回到新窗口页并刷新左栏） */
@@ -67,7 +69,7 @@ export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, 
   const [counts, setCounts] = useState<Record<string, IssueCounts | null>>(() => getPanelCache<Record<string, IssueCounts | null>>(panelKeys.projectDrawingCounts(projectId)) ?? {})
   const aliveRef = useRef(true)
   useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false } }, [])
-  const sbKey = sidebarProject ? `${sidebarProject.updated_at}:${sidebarProject.name}:${sidebarProject.windows.length}` : ''
+  const sbKey = sidebarProject ? `${sidebarProject.updated_at}:${sidebarProject.name}:${sidebarProject.demo ? 1 : 0}:${sidebarProject.windows.map(w => `${w.id}:${w.title}`).join(',')}` : ''
 
   useEffect(() => {
     let alive = true
@@ -254,6 +256,7 @@ export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, 
 
   const windows: SidebarWindow[] = sidebarProject?.windows ?? detail?.windows ?? []
   const name = detail?.name ?? sidebarProject?.name ?? ''
+  const isDemo = !local && !!(detail?.demo ?? sidebarProject?.demo)
   const memTotal = (detail?.memories_total ?? detail?.memories?.length ?? 0) + rules.length
   const overviewMemories = [...(detail?.memories ?? []).map(m => ({ id: m.id, text: m.text, rule: false })), ...rules.map(r => ({ id: r.rule_id, text: r.text, rule: true }))]
   const role: 'owner' | 'member' = detail?.role === 'member' ? 'member' : 'owner'
@@ -280,7 +283,13 @@ export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, 
           <span className="small muted">项目{shared && !local && <> · <span className="ph-shared" data-testid="ph-shared">共享</span></>}</span>
           <div className="ph-title-row">
             <h1 data-testid="ph-name">{name || '　'}</h1>
+            {isDemo && <span className="sb-demo ph-demo" data-testid="ph-demo">示例</span>}
             <RefreshButton testId="project-refresh" spinning={pageRefreshing} onClick={() => void refreshProjectPage()} />
+            {isDemo && (
+              <button type="button" className="btn btn-secondary ph-reset-demo" data-testid="ph-reset-demo" onClick={() => onResetDemo({ id: projectId, name })}>
+                重置示例
+              </button>
+            )}
           </div>
           {detail?.description ? <p className="muted" data-testid="ph-desc">{detail.description}</p> : null}
         </div>
@@ -322,7 +331,7 @@ export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, 
         testId="overview-card" openTestId="overview-open" closeTestId="overview-close">
         {!local && (
           <FloatSection title={<>成员 <span className="small muted num" data-testid="ov-members-count">{shared ? (members?.length ?? detail?.member_count ?? 0) : 1} 人</span></>} open={fold.members} onToggle={() => toggle('members')} testId="ov-members"
-            right={<button type="button" className="btn btn-secondary small ov-members-btn" data-testid="ov-members-manage" onClick={() => setMemDlgOpen(true)}>{role === 'owner' ? '管理成员' : '查看成员'}</button>}>
+            right={<button type="button" className="btn btn-secondary small ov-members-btn" data-testid="ov-members-manage" onClick={() => setMemDlgOpen(true)}>{role === 'owner' && !isDemo ? '管理成员' : '查看成员'}</button>}>
             <div className="ov-members" data-testid="ov-members-list">
               <span className="av-stack" aria-hidden="true">{shownMembers.map(m => <Avatar key={m.uid} name={m.username} />)}</span>
               <span className="small muted" data-testid="ov-members-names">{shownMembers.map(m => m.username).join('、')}</span>
@@ -392,7 +401,7 @@ export function ProjectHome({ projectId, me, sidebarProject, memRev, quotaText, 
         finally { setRefreshBusy(false) }
       }} />}
       {memDlgOpen && !local && (
-        <MembersDialog projectId={projectId} projectName={name} role={role} meUid={me.uid} onClose={() => setMemDlgOpen(false)}
+        <MembersDialog projectId={projectId} projectName={name} role={role} demo={isDemo} meUid={me.uid} onClose={() => setMemDlgOpen(false)}
           onChanged={() => { setRev(x => x + 1); onProjectChanged() }} onLeft={() => { setMemDlgOpen(false); onLeft() }} onUnauthorized={onUnauthorized} />
       )}
     </main>

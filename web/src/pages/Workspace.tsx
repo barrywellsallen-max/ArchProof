@@ -2,7 +2,7 @@ import { activateWindow, holdWindow, windowBusy, windowExpired } from '../keepAl
 import { WindowLoading } from '../components/WindowLoading'
 import { RetainedDrawing } from '../components/drawing/Retained'
 import { clearDrawingCache, drawingAccount } from '../components/drawing/cache'
-import { clearPanelCache, panelAccount } from '../panelCache'
+import { clearPanelCache, getPanelCache, panelAccount, panelKeys } from '../panelCache'
 import {
   bumpSessionEpoch, chatAccount, clearChatCache, getCachedChatSession, getChatCacheGeneration,
   getSessionDrawingTask, getSessionEpoch, getSessionScroll, invalidateChatSession, putCachedChatSession,
@@ -10,8 +10,8 @@ import {
   updateChatSessionFeedback, updateChatSessionProjectInfo, updateChatSessionResolution,
   type CachedChatSession,
 } from '../chatCache'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ApiError, cancelChat, deleteSession, getDrawingWindow, getProject, getSessionDrawing, getSessionProject, getSidebar, getTurns, libInfo as fetchLibInfo, listSessions, mismatchDiffs, moveSession, patchProject, patchSessionProject, setResolution, staleOf, streamChat } from '../api'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ApiError, cancelChat, deleteSession, getDrawingWindow, getProject, getSessionDrawing, getSessionProject, getSidebar, getTurns, libInfo as fetchLibInfo, listSessions, mismatchDiffs, moveSession, patchProject, patchSessionProject, renameSession, setResolution, staleOf, streamChat } from '../api'
 import { StaleDialog, ViewerContext } from '../collab'
 import { AnswerView } from '../components/AnswerView'
 import { FeedbackBar } from '../components/Feedback'
@@ -22,7 +22,7 @@ import { CitationCard } from '../components/parts'
 import { isMixed } from '../components/tier'
 import { Progress } from '../components/Progress'
 import { ProjectGrid, projectSummary, type Changed } from '../components/ProjectPanel'
-import { DeleteProjectDialog, DeleteWindowDialog, MismatchDialog, ProjectFormDialog } from '../components/ProjectDialogs'
+import { DeleteProjectDialog, DeleteWindowDialog, MismatchDialog, ProjectFormDialog, ResetDemoDialog } from '../components/ProjectDialogs'
 import { ResolutionLine } from '../components/ResolutionLine'
 import { Shell } from '../components/Shell'
 import { Sidebar, SidebarRail, type NavKey } from '../components/Sidebar'
@@ -31,7 +31,7 @@ import { changeLines, copyTextOf, idleStages, mid, newRequestId, newSid, type As
 import { ACCOUNT_HASH, CHAT_HASH, DRAWING_HASH, LIBRARY_HASH, RULES_HASH, SETTINGS_HASH, drawingHash, eventsHash, go, libraryHash, projectHash, rulesHash, type Route } from '../route'
 import { LibTextsContext } from '../library/context'
 import { fieldValue } from '../format'
-import type { DrawingFocusTarget, InfoDiff, LibInfo, MemoryScope, Me, ProjectConflict, ProjectInfo, Quota, Resolution, Scope, SidebarData, SidebarProject, SidebarWindow } from '../types'
+import type { DrawingFocusTarget, InfoDiff, LibInfo, MemoryScope, Me, ProjectConflict, ProjectDetail, ProjectInfo, Quota, Resolution, Scope, SidebarData, SidebarProject, SidebarWindow } from '../types'
 import { AccountPage, LocalSettingsPage } from './Account'
 import { DrawingPane } from './Drawing'
 import { LibraryPane } from './Library'
@@ -73,6 +73,7 @@ type Dlg =
   | null
   | { kind: 'project'; edit?: { id: string }; moveWin?: SidebarWindow }
   | { kind: 'delProject'; p: { id: string; name: string } }
+  | { kind: 'resetDemo'; p: { id: string; name: string } }
   | { kind: 'delWindow'; w: SidebarWindow; error: string; busy: boolean }
   | { kind: 'mismatch'; w: SidebarWindow; p: { id: string; name: string }; diffs: InfoDiff[]; error: string; busy: boolean }
 
@@ -134,6 +135,7 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   // 记忆弹窗、项目首页记忆刷新、项目信息冲突的处理结果、规范检索窗口里选的图纸
   const [memDlg, setMemDlg] = useState<MemoryScope | null>(null)
   const [memRev, setMemRev] = useState(0)
+  const [demoResetRev, setDemoResetRev] = useState(0)
   const [conflictDone, setConflictDone] = useState<Record<string, { kind: 'updated' | 'once'; text: string }>>({})
   const [conflictBusy, setConflictBusy] = useState(false)
   const [conflictErr, setConflictErr] = useState('')
@@ -697,6 +699,64 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
     else refreshSidebar()
   }
 
+  const handleRenameWindow = async (w: SidebarWindow, title: string) => {
+    try {
+      const res = await renameSession(w.id, title)
+      setSidebar(cur => {
+        if (!cur) return cur
+        const patchWin = (x: SidebarWindow): SidebarWindow => {
+          if (x.id !== w.id) return x
+          const next = { ...x, title: res.title }
+          if (res.custom) next.custom = true
+          else delete next.custom
+          return next
+        }
+        return {
+          projects: cur.projects.map(pr => ({ ...pr, windows: pr.windows.map(patchWin) })),
+          windows: cur.windows.map(patchWin),
+        }
+      })
+      refreshSidebar()
+    } catch (e) {
+      if (unauthorized(e)) return
+      throw e
+    }
+  }
+
+  const handleDemoReset = (oldPid: string, newPid: string) => {
+    const oldProj = sidebar?.projects.find(p => p.id === oldPid)
+    const oldDetail = getPanelCache<ProjectDetail>(panelKeys.project(oldPid))
+    const winIds = new Set<string>([
+      ...(oldProj?.windows ?? []).map(w => w.id),
+      ...(oldDetail?.windows ?? []).map(w => w.id),
+    ])
+    for (const wid of winIds) removeChatSession(wid)
+    const taskIds = new Set<string>([
+      ...(oldDetail?.drawings ?? []).map(d => d.task_id).filter(Boolean),
+    ])
+    for (const [tid, wid] of [...taskWindows.current.entries()]) {
+      if (winIds.has(wid)) {
+        taskIds.add(tid)
+        taskWindows.current.delete(tid)
+      }
+    }
+    for (const tid of taskIds) {
+      clearDrawingCache(tid)
+      try {
+        const prefix = `confirm-draft:${me.uid}:${tid}:`
+        for (const k of Object.keys(localStorage)) if (k.startsWith(prefix)) localStorage.removeItem(k)
+      } catch { /* 忽略 */ }
+    }
+    setKeptDrawings(old => old.filter(x => x.project !== oldPid && !winIds.has(x.win ?? '') && !taskIds.has(x.id)))
+    if (winIds.has(sidRef.current)) startFresh()
+    if (pickedProject === oldPid) setPickedProject(newPid)
+    if (fromProject.current === oldPid) fromProject.current = null
+    setDlg(null)
+    setDemoResetRev(x => x + 1)
+    refreshSidebar()
+    go(projectHash(newPid))
+  }
+
   const confirmDeleteWindow = async () => {
     if (dlg?.kind !== 'delWindow') return
     const w = dlg.w
@@ -869,6 +929,7 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
     <>
       {dlg?.kind === 'project' && <ProjectFormDialog project={dlg.edit ?? null} onClose={() => setDlg(null)} onSaved={projectSaved} onMemoryChanged={() => setMemRev(x => x + 1)} onUnauthorized={onUnauthorized} />}
       {dlg?.kind === 'delProject' && <DeleteProjectDialog project={dlg.p} onClose={() => setDlg(null)} onDeleted={projectDeleted} onUnauthorized={onUnauthorized} />}
+      {dlg?.kind === 'resetDemo' && <ResetDemoDialog projectId={dlg.p.id} onClose={() => setDlg(null)} onReset={handleDemoReset} onUnauthorized={onUnauthorized} />}
       {dlg?.kind === 'delWindow' && <DeleteWindowDialog title={dlg.w.title || '（空）'} drawing={dlg.w.kind === 'drawing'} error={dlg.error} busy={dlg.busy} onCancel={() => setDlg(null)} onConfirm={confirmDeleteWindow} />}
       {dlg?.kind === 'mismatch' && (
         <MismatchDialog projectName={dlg.p.name} diffs={dlg.diffs} error={dlg.error} busy={dlg.busy} onCancel={() => setDlg(null)}
@@ -881,6 +942,7 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   )
   const newProjectDlg = () => setDlg({ kind: 'project' })
   const editProjectDlg = (p: { id: string; name: string }) => setDlg({ kind: 'project', edit: { id: p.id } })
+  const resetDemoDlg = (p: { id: string; name: string }) => setDlg({ kind: 'resetDemo', p })
   const deleteProjectDlg = (p: { id: string; name: string }) => setDlg({ kind: 'delProject', p })
   const backToApp = () => go(CHAT_HASH)
   const projectsList: SidebarProject[] = sidebar?.projects ?? []
@@ -1171,8 +1233,8 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
 
   const projectCol = inProject ? (
     <div className="chat-col" data-testid="project-col">
-      <ProjectHome projectId={route.id} me={{ uid: me.uid, username: me.username }} sidebarProject={projectsList.find(p => p.id === route.id) ?? null} memRev={memRev}
-        onOpenEvents={() => go(eventsHash(route.id))} onProjectChanged={refreshSidebar} onLeft={() => newWindow()}
+      <ProjectHome projectId={route.id} me={{ uid: me.uid, username: me.username }} sidebarProject={projectsList.find(p => p.id === route.id) ?? null} memRev={memRev + demoResetRev}
+        onOpenEvents={() => go(eventsHash(route.id))} onResetDemo={resetDemoDlg} onProjectChanged={refreshSidebar} onLeft={() => newWindow()}
         quotaText={me.remaining === null ? '问答不限次数' : `今日还可提问 ${Math.max(0, me.remaining)} 条`}
         loading={loading} inputLocked={noQuota || libraryBlocked} disabledText={noQuota || keysMissing || libraryBlocked} disabledReason={libraryBlocked ? '请先生成规范库或选择可用的个人库' : noQuota ? '今天的提问次数已用完' : '请先在设置中填写 API Key'} busy={busy}
         extras={<>{quotaBanner}{libraryMissing && scopeRow}{libraryMissing && <LibraryNotice />}<KeyNotice /></>}
@@ -1220,14 +1282,24 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
   useEffect(() => {
     if (!awayFromChat && expiredChat.current === sid) doOpenSession(sid)
   }, [awayFromChat, sid, doOpenSession])
+  const sidebarWinMap = useMemo(() => {
+    const m = new Map<string, SidebarWindow>()
+    if (!sidebar) return m
+    for (const w of sidebar.windows) m.set(w.id, w)
+    for (const pr of sidebar.projects) for (const w of pr.windows) m.set(w.id, w)
+    return m
+  }, [sidebar])
+
   const retainedCols = keptDrawings.map(entry => {
     const win = entry.win ?? taskWindows.current.get(entry.id)
     const project = sidebar?.projects.find(p => p.windows.some(w => w.id === win))
     const backProject = sidebar?.projects.find(p => p.id === entry.project)
+    const winObj = win ? sidebarWinMap.get(win) : undefined
+    const windowName = winObj?.custom ? winObj.title : undefined
     const active = entry.id === activeDrawingId
     return <RetainedDrawing key={entry.id} active={active} host={drawingHost}>
       <div className="chat-col" data-testid="drawing-col">
-        <DrawingPane taskId={entry.id} sessionId={win ?? null} me={me} mobile={mobile}
+        <DrawingPane taskId={entry.id} sessionId={win ?? null} windowName={windowName} me={me} mobile={mobile}
           back={backProject ? { label: '‹ 返回项目', onBack: () => openProject(backProject.id) } : { label: '‹ 返回首页', onBack: () => newWindow() }}
           shared={!!project?.shared} projectOwner={!project?.shared || project.role === 'owner'}
           drawingProjectId={project?.id ?? backProject?.id ?? null}
@@ -1280,9 +1352,10 @@ export function Workspace({ me, standardsCount, route, onUnauthorized, onLogout,
     onNewWindow: () => newWindow(), onNewProject: newProjectDlg,
     onLibrary: openLibraryPage, onRules: openRulesPage, onAccount: () => { setDrawer(false); go(ACCOUNT_HASH) }, onSettings: () => { setDrawer(false); go(SETTINGS_HASH) },
     onOpenWindow: (w: SidebarWindow) => { void openWindow(w) }, onOpenProject: (p: SidebarProject) => openProject(p.id),
-    onEditProject: editProjectDlg, onDeleteProject: deleteProjectDlg,
+    onEditProject: editProjectDlg, onResetDemo: resetDemoDlg, onDeleteProject: deleteProjectDlg,
     onMove: (w: SidebarWindow, p: SidebarProject) => { void doMove(w, { id: p.id, name: p.name }) },
     onNewProjectAndMove: (w: SidebarWindow) => setDlg({ kind: 'project', moveWin: w }),
+    onRenameWindow: handleRenameWindow,
     onDeleteWindow: (w: SidebarWindow) => setDlg({ kind: 'delWindow', w, error: '', busy: false }),
   }
 

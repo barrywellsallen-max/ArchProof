@@ -52,7 +52,7 @@ def load(db_path, since=None):
         r["major"], r["years"], r["org"] = admin_stats._tags(r.pop("tags_json", None))
         r["dt_file"] = files.get(r.get("drawing_task_id") or "", "")
     c.close()
-    rows = [r for r in rows if not r.get("opening")]       # 图纸核对的开场回答（10/22）不是用户提问，不计入统计与导出
+    rows = [r for r in rows if not r.get("opening") and not r.get("is_demo")]       # 图纸核对的开场回答与示例导入轮次不计入统计与导出
     if since:
         t0 = datetime.strptime(since, "%Y-%m-%d").replace(tzinfo=BJ).timestamp()
         rows = [r for r in rows if r["created_at"] >= t0]

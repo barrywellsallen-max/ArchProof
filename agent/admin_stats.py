@@ -84,12 +84,12 @@ def overview(range_name="7d"):
         rows = c.execute(
             "SELECT t.id, t.created_at, t.session_id, t.answer_mode, t.feedback, t.total_ms, t.is_timeout, t.is_fallback, t.is_degraded, "
             "t.seq, u.uid, u.tags_json, s.resolution, COALESCE(t.uses_personal, 0) AS uses_personal FROM turns t JOIN users u ON u.uid = t.invite_code "
-            "LEFT JOIN sessions s ON s.id = t.session_id WHERE t.created_at >= ? AND " + store.OPENING_FILTER + " AND " + store.QA_FILTER,
+            "LEFT JOIN sessions s ON s.id = t.session_id WHERE t.created_at >= ? AND " + store.OPENING_FILTER + " AND " + store.QA_FILTER + " AND " + store.DEMO_FILTER,
             (since,)).fetchall()
         total_users = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
         n_task = task_count()
         done_users = c.execute("SELECT COUNT(*) FROM (SELECT t.invite_code FROM turns t JOIN users u ON u.uid = t.invite_code "
-                               "GROUP BY t.invite_code HAVING MAX(t.seq) >= ?)", (n_task,)).fetchone()[0]
+                               "WHERE " + store.DEMO_FILTER + " GROUP BY t.invite_code HAVING MAX(t.seq) >= ?)", (n_task,)).fetchone()[0]
     turns = len(rows)
     users = {r["uid"] for r in rows}
     up = sum(1 for r in rows if r["feedback"] == 1)
@@ -175,9 +175,9 @@ def drawing_overview(since):
     with store._lock, store._conn() as c:
         _ensure_drawing(c)
         rows = c.execute("SELECT d.status, d.whole_status, d.seconds, d.feedback_counts_json, d.parent_task_id, d.converted_from "
-                         "FROM drawing_tasks d JOIN users u ON u.uid = d.code WHERE d.created_at >= ?", (since,)).fetchall()
+                         "FROM drawing_tasks d JOIN users u ON u.uid = d.code WHERE d.created_at >= ? AND COALESCE(d.is_demo, 0) = 0", (since,)).fetchall()
         trows = c.execute("SELECT t.feedback FROM turns t JOIN users u ON u.uid = t.invite_code "
-                          "WHERE t.created_at >= ? AND COALESCE(t.drawing_task_id, '') != '' AND " + store.OPENING_FILTER, (since,)).fetchall()
+                          "WHERE t.created_at >= ? AND COALESCE(t.drawing_task_id, '') != '' AND " + store.OPENING_FILTER + " AND " + store.DEMO_FILTER, (since,)).fetchall()
     turns = len(trows)
     up, down = sum(1 for r in trows if r["feedback"] == 1), sum(1 for r in trows if r["feedback"] == -1)
     done = [r for r in rows if r["status"] == "done"]
@@ -202,7 +202,8 @@ def drawing_stats():
     with store._lock, store._conn() as c:
         _ensure_drawing(c)
         rows = c.execute("SELECT d.status, d.whole_status, d.overall, d.counted, d.day, d.seconds, d.code, d.recheck_count, "
-                         "d.parent_task_id, d.converted_from FROM drawing_tasks d JOIN users u ON u.uid = d.code").fetchall()
+                         "d.parent_task_id, d.converted_from FROM drawing_tasks d JOIN users u ON u.uid = d.code "
+                         "WHERE COALESCE(d.is_demo, 0) = 0").fetchall()
     out = {"total": len(rows), "by_status": {}, "by_whole": {}, "by_overall": {}, "counted": 0, "by_day": {}, "users": 0,
            "rechecks": sum(r["recheck_count"] or 0 for r in rows),
            "revisions": sum(1 for r in rows if r["parent_task_id"] or r["converted_from"]),
@@ -225,7 +226,7 @@ def has_user_drawing_task(task_id):
     """图纸任务是否属于 users 表中的有效账号（排除已归档的旧邀请码任务）。"""
     with store._lock, store._conn() as c:
         _ensure_drawing(c)
-        return bool(c.execute("SELECT 1 FROM drawing_tasks d JOIN users u ON u.uid = d.code WHERE d.task_id = ?", (task_id,)).fetchone())
+        return bool(c.execute("SELECT 1 FROM drawing_tasks d JOIN users u ON u.uid = d.code WHERE d.task_id = ? AND COALESCE(d.is_demo, 0) = 0", (task_id,)).fetchone())
 
 
 # ---------- 日志（规范检索 + 图纸自查，10/22 合并） ----------
@@ -283,7 +284,7 @@ def _where(f):
     """对话轮的筛选 → (SQL, 参数)。f：uid、major、date_from、date_to、mode、feedback（up/down/none）、abnormal、resolution、kind（task/self）、
     module（all/qa/drawing）。module=drawing 时只看关联了图纸任务的对话轮，问答专用筛选项忽略。"""
     module = _module(f)
-    sql, args = [store.OPENING_FILTER], []     # 不含图纸核对的开场回答（不是用户提问）
+    sql, args = [store.OPENING_FILTER, store.DEMO_FILTER], []     # 不含图纸核对的开场回答与示例导入轮次
     if module == "qa":
         sql.append("COALESCE(t.drawing_task_id, '') = ''")
     elif module == "drawing":
@@ -312,7 +313,7 @@ def _task_where(f):
     module = _module(f)
     if module == "qa" or (module == "all" and _qa_filtered(f)):
         return None
-    sql, args = ["1=1"], []
+    sql, args = ["COALESCE(d.is_demo, 0) = 0"], []
     _common(f, sql, args, "d.created_at")
     if f.get("abnormal") in (True, 1, "1", "true"):
         sql.append(DRAWING_ABNORMAL_SQL)
@@ -379,7 +380,7 @@ COLS = ("t.id, t.session_id, t.created_at, u.uid, u.tags_json, t.user_message, t
         "t.total_ms, t.is_timeout, t.is_fallback, t.is_degraded, s.resolution, t.seq, t.drawing_task_id, t.uses_personal, t.anchor_json, t.deleted, " + FILE_OF_TURN)
 DCOLS = ("d.task_id, d.created_at, d.file_name, d.status, d.whole_status, d.overall, d.seconds, d.counted, d.recheck_count, d.error, "
          "d.item_counts_json, u.uid, u.tags_json, " + DRAWING_STATUS_SQL + " AS st, " + DRAWING_ABNORMAL_SQL + " AS abn, "
-         "(SELECT COUNT(*) FROM turns x WHERE x.drawing_task_id = d.task_id AND COALESCE(x.opening, 0) = 0) AS chat_turns")
+         "(SELECT COUNT(*) FROM turns x WHERE x.drawing_task_id = d.task_id AND COALESCE(x.opening, 0) = 0 AND COALESCE(x.is_demo, 0) = 0) AS chat_turns")
 
 
 def logs(f, page=1, page_size=20):
@@ -415,7 +416,7 @@ def log_detail(turn_id):
     with store._lock, store._conn() as c:
         _ensure_drawing(c)
         r = c.execute(f"SELECT t.*, u.uid, u.tags_json, s.resolution, {FILE_OF_TURN} "
-                      f"{FROM} WHERE t.id = ?", (turn_id,)).fetchone()
+                      f"{FROM} WHERE t.id = ? AND {store.DEMO_FILTER}", (turn_id,)).fetchone()
     if not r:
         return None
     loads = lambda x, d: json.loads(x) if x else d   # noqa: E731
@@ -500,11 +501,11 @@ def users():
             "SELECT u.uid, u.username, u.tags_json, u.disabled, u.must_change, u.created_at, u.last_login_at, "
             "COALESCE(d.count, 0) AS used_today, "
             "(SELECT COUNT(*) FROM projects p WHERE p.owner = u.uid AND COALESCE(p.deleted, 0) = 0) AS projects_count, "
-            "(SELECT COUNT(*) FROM turns t WHERE t.invite_code = u.uid AND COALESCE(t.opening, 0) = 0 AND " + store.QA_FILTER + ") AS turns, "
-            "(SELECT COUNT(*) FROM turns t WHERE t.invite_code = u.uid AND t.feedback = 1 AND COALESCE(t.opening, 0) = 0 AND " + store.QA_FILTER + ") AS up, "
-            "(SELECT COUNT(*) FROM turns t WHERE t.invite_code = u.uid AND t.feedback = -1 AND COALESCE(t.opening, 0) = 0 AND " + store.QA_FILTER + ") AS down, "
-            "(SELECT COUNT(*) FROM turns t WHERE t.invite_code = u.uid AND COALESCE(t.opening, 0) = 0 AND NOT " + store.QA_FILTER + ") AS drawing_turns, "
-            "(SELECT MAX(created_at) FROM turns t WHERE t.invite_code = u.uid) AS last_turn_at "
+            "(SELECT COUNT(*) FROM turns t WHERE t.invite_code = u.uid AND COALESCE(t.opening, 0) = 0 AND " + store.QA_FILTER + " AND " + store.DEMO_FILTER + ") AS turns, "
+            "(SELECT COUNT(*) FROM turns t WHERE t.invite_code = u.uid AND t.feedback = 1 AND COALESCE(t.opening, 0) = 0 AND " + store.QA_FILTER + " AND " + store.DEMO_FILTER + ") AS up, "
+            "(SELECT COUNT(*) FROM turns t WHERE t.invite_code = u.uid AND t.feedback = -1 AND COALESCE(t.opening, 0) = 0 AND " + store.QA_FILTER + " AND " + store.DEMO_FILTER + ") AS down, "
+            "(SELECT COUNT(*) FROM turns t WHERE t.invite_code = u.uid AND COALESCE(t.opening, 0) = 0 AND NOT " + store.QA_FILTER + " AND " + store.DEMO_FILTER + ") AS drawing_turns, "
+            "(SELECT MAX(created_at) FROM turns t WHERE t.invite_code = u.uid AND " + store.DEMO_FILTER + ") AS last_turn_at "
             "FROM users u LEFT JOIN usage_daily d ON d.code = u.uid AND d.day = ? ORDER BY u.created_at, u.rowid", (day,)).fetchall()
     lib = personal_api.admin_user_stats()       # 个人规范库（10/28）：文件数、总页数、处理状态、OCR 页数（不含文件内容）
     empty = {"docs": 0, "pages": 0, "ocr_pages": 0, "by_status": {}}

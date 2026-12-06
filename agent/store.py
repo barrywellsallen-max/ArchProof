@@ -23,14 +23,15 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY, created_at REAL, updated_at REAL,
   project_json TEXT DEFAULT '{}', summary TEXT DEFAULT '', summarized_turns INTEGER DEFAULT 0,
-  state_json TEXT DEFAULT '{}', invite_code TEXT DEFAULT '', deleted INTEGER DEFAULT 0
+  state_json TEXT DEFAULT '{}', invite_code TEXT DEFAULT '', deleted INTEGER DEFAULT 0,
+  custom_title TEXT
 );
 CREATE TABLE IF NOT EXISTS turns (
   id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, idx INTEGER, created_at REAL,
   user_message TEXT, rewritten TEXT, route TEXT, answer_mode TEXT, answer TEXT,
   tools_json TEXT, citations_json TEXT, stages_json TEXT, tokens INTEGER,
   project_json TEXT, result_json TEXT, feedback INTEGER, feedback_reason TEXT, invite_code TEXT DEFAULT '', full_json TEXT,
-  deleted INTEGER DEFAULT 0
+  deleted INTEGER DEFAULT 0, is_demo INTEGER DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_turns_session ON turns(session_id, idx);
 CREATE TABLE IF NOT EXISTS feedback (
@@ -43,7 +44,8 @@ CREATE INDEX IF NOT EXISTS idx_resolutions_session ON resolutions(session_id);
 CREATE TABLE IF NOT EXISTS projects (
   id TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL,
   description TEXT DEFAULT '', info_json TEXT DEFAULT '{}',
-  created_at REAL, updated_at REAL, deleted INTEGER DEFAULT 0
+  created_at REAL, updated_at REAL, deleted INTEGER DEFAULT 0,
+  is_demo INTEGER DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_projects_owner ON projects(owner, deleted, updated_at);
 CREATE TABLE IF NOT EXISTS memories (
@@ -241,7 +243,13 @@ def init():
                                 # V0.10 第五节（删除评论）：软删除评论串（第一轮及回复），后台对话记录仍保留
                                 ("turns", "deleted", "INTEGER DEFAULT 0"),
                                 ("users", "appearance_json", "TEXT"),
-                                ("invites", "appearance_json", "TEXT")):   # 旧库补列
+                                ("invites", "appearance_json", "TEXT"),
+                                # 示例项目与窗口重命名（12/06）
+                                ("sessions", "custom_title", "TEXT"),
+                                ("projects", "is_demo", "INTEGER DEFAULT 0"),
+                                ("turns", "is_demo", "INTEGER DEFAULT 0"),
+                                ("users", "demo_seeded", "INTEGER DEFAULT 0"),
+                                ("drawing_tasks", "is_demo", "INTEGER DEFAULT 0")):   # 旧库补列
             if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
                 continue
             if col not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
@@ -302,15 +310,16 @@ def _backfill_drawing_windows(c):
 
 
 def _recompute_seq(c):
-    """按 10/22 口径重算提问序号：每个邀请码的规范检索对话轮按时间编号 1、2、3……；开场回答与图纸自查模块的对话轮为 0。
+    """按 10/22 口径重算提问序号：每个邀请码的规范检索对话轮按时间编号 1、2、3……；开场回答、图纸自查模块与示例导入的对话轮为 0。
     只更新与口径不一致的行（幂等）。"""
-    rows = c.execute("SELECT id, invite_code, seq, COALESCE(opening, 0) AS op, COALESCE(drawing_task_id, '') AS dt FROM turns "
+    rows = c.execute("SELECT id, invite_code, seq, COALESCE(opening, 0) AS op, COALESCE(drawing_task_id, '') AS dt, "
+                     "COALESCE(is_demo, 0) AS is_demo FROM turns "
                      "ORDER BY invite_code, created_at, id").fetchall()
     n, code = 0, None
     for r in rows:
         if r["invite_code"] != code:
             code, n = r["invite_code"], 0
-        if r["op"] or r["dt"]:
+        if r["op"] or r["dt"] or r["is_demo"]:
             want = 0
         else:
             n += 1
@@ -391,7 +400,8 @@ def get_session(sid, create=True, owner="", project_id=None, kind="qa"):
     return {"id": row["id"], "project": json.loads(row["project_json"] or "{}"), "summary": row["summary"] or "",
             "summarized_turns": row["summarized_turns"] or 0, "state": json.loads(row["state_json"] or "{}"),
             "invite_code": row["invite_code"] or "",
-            "project_id": row["project_id"], "kind": row["kind"] or "qa", "title": row["title"] or "",
+            "project_id": row["project_id"], "kind": row["kind"] or "qa",
+            "title": (row["custom_title"] if "custom_title" in row.keys() and row["custom_title"] else row["title"]) or "",
             "drawing_series_id": row["drawing_series_id"], "info_mismatch": int(row["info_mismatch"] or 0),
             "deleted": int(row["deleted"] or 0)}
 
@@ -427,13 +437,14 @@ def count_turns(sid):
 
 OPENING_FILTER = "COALESCE(t.opening, 0) = 0"     # 统计口径：排除图纸核对的开场回答（不是用户提问）
 QA_FILTER = "COALESCE(t.drawing_task_id, '') = ''"   # 规范检索模块的对话轮（10/22：图纸自查模块的对话轮单独统计）
+DEMO_FILTER = "COALESCE(t.is_demo, 0) = 0"           # 示例项目导入的轮次不计入管理后台统计、日志与报表
 
 
 def add_turn(sid, rec):
     with _lock, _conn() as c:
         idx = c.execute("SELECT COALESCE(MAX(idx), -1) + 1 FROM turns WHERE session_id=?", (sid,)).fetchone()[0]
         code = rec.get("invite_code", "")
-        seq = c.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM turns WHERE invite_code=?", (code,)).fetchone()[0]   # 该邀请码的第几条提问
+        seq = c.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM turns WHERE invite_code=? AND COALESCE(is_demo, 0) = 0", (code,)).fetchone()[0]   # 该邀请码的第几条提问
         opening = 1 if rec.get("opening") else 0
         if opening or rec.get("drawing_task_id"):
             # 图纸核对的开场回答、图纸自查模块的对话轮（10/22）：不占"规定任务"提问序号，不计入规范检索的统计（在图纸统计中单独计数）
@@ -515,11 +526,11 @@ def list_sessions(invite_code):
     drawing_task_id：会话关联的图纸自查任务（第 6 步，存在会话状态中），未关联为 None。"""
     with _lock, _conn() as c:
         rows = c.execute(
-            "SELECT s.id, s.updated_at, s.resolution, s.state_json, (SELECT COUNT(*) FROM turns t WHERE t.session_id = s.id) AS n, "
+            "SELECT s.id, s.updated_at, s.resolution, s.state_json, s.custom_title, (SELECT COUNT(*) FROM turns t WHERE t.session_id = s.id) AS n, "
             "(SELECT user_message FROM turns t WHERE t.session_id = s.id ORDER BY idx LIMIT 1) AS first_msg "
             "FROM sessions s WHERE s.invite_code = ? AND COALESCE(s.deleted, 0) = 0 ORDER BY s.updated_at DESC",
             (invite_code,)).fetchall()
-    return [{"id": r["id"], "title": (r["first_msg"] or "")[:30], "updated_at": r["updated_at"], "turns": r["n"],
+    return [{"id": r["id"], "title": r["custom_title"] if r["custom_title"] else (r["first_msg"] or "")[:30], "updated_at": r["updated_at"], "turns": r["n"],
              "resolution": r["resolution"], "drawing_task_id": _state_of(r["state_json"]).get("drawing_task_id")}
             for r in rows if r["n"] > 0]
 
@@ -674,7 +685,7 @@ def add_feedback(session_id, turn_id, rating, reason=""):
 def feedback_stats(session_id=None):
     """采用率：按每轮最新评价计算（turns.feedback），点赞轮数 / 有评价的轮数。"""
     sql = ("SELECT SUM(feedback = 1), SUM(feedback = -1) FROM turns WHERE feedback IS NOT NULL AND COALESCE(opening, 0) = 0 "
-           "AND COALESCE(drawing_task_id, '') = ''")       # 规范检索口径：不含图纸自查模块的对话轮（10/22）
+           "AND COALESCE(drawing_task_id, '') = '' AND COALESCE(is_demo, 0) = 0")       # 规范检索口径：不含图纸自查模块与示例导入的对话轮
     args = ()
     if session_id:
         sql += " AND session_id=?"
